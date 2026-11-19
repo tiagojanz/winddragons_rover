@@ -1492,11 +1492,11 @@ private:
     uint16_t ancCol = UI_CYAN;
     if (ancSt == ANCHOR_DEPLOYING)
       ancCol = UI_ORANGE;
-    else if (ancSt == ANCHOR_LOWERED)
+    else if (ancSt == ANCHOR_DEPLOYED)
       ancCol = UI_YELLOW;
-    else if (ancSt == ANCHOR_RETRIEVING)
+    else if (ancSt == ANCHOR_RETRACTING)
       ancCol = UI_MAGENTA;
-    else if (ancSt == ANCHOR_STOWED)
+    else if (ancSt == ANCHOR_RETRACTED)
       ancCol = UI_GREEN;
 
     canvas->setTextSize(2);

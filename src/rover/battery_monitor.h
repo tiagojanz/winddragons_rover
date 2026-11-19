@@ -80,7 +80,9 @@ public:
         analogReadResolution(12);
         analogSetAttenuation(ADC_11db);
         pinMode(PIN_C6_ADC_VOLT, INPUT);
-        pinMode(PIN_C6_ADC_CURR, INPUT);
+        if (PIN_C6_ADC_CURR >= 0) {
+            pinMode(PIN_C6_ADC_CURR, INPUT);
+        }
         lastUpdateMs = millis();
         update();
     }
@@ -119,7 +121,9 @@ public:
             uint32_t sumV = 0, sumI = 0;
             for (int i = 0; i < 15; i++) {
                 sumV += analogReadMilliVolts(PIN_C6_ADC_VOLT);
-                sumI += analogReadMilliVolts(PIN_C6_ADC_CURR);
+                if (PIN_C6_ADC_CURR >= 0) {
+                    sumI += analogReadMilliVolts(PIN_C6_ADC_CURR);
+                }
                 delayMicroseconds(100);
             }
             float mvV = (float)sumV / 15.0f;

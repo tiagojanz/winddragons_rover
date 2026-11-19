@@ -9,7 +9,7 @@ Placa de suporte de **100.0 × 100.0 mm** (2 camadas, KiCad 10) com **`ESP32-C6-
 1. **Carregamento 2S LiPo via USB-C + Painel Solar (5V–6V) + Buck 5.0V dedicado à eletrónica**
    - Entrada dual com díodos Schottky anti-retorno `B5819W` (`D_USB` + `D_SOL`).
    - Carregador boost **IP2326** (`U_CHG`) para bateria **LiPo 2S (7.4V / 8.4V)** com balanceamento ativo integrado ligado diretamente à ficha **JST-XH 3 pinos (`J_LIPO_2S`)** com resistência de balanceamento `R_BAL = 10R`.
-   - Proteção na descarga com fusível rearmável **1.5A PTC (`F1`)**, proteção contra inversão de polaridade com **PMOS AO3401A (`Q_PROT`)**, interruptor deslizante **`SW_PWR`** em paralelo com header **`J_SW_EXT`** (para interruptor estanque externo no casco), e conversor buck síncrono **MT2492 (`U_BUCK`, `5.00V 2A`)** exclusivo para os ESP32 / LoRa / GPS / sensores.
+   - Proteção na descarga com fusível rearmável **1.5A / 16V PTC (`F1`, LCSC `C883133`)**, proteção contra inversão de polaridade com **PMOS AO3401A (`Q_PROT`)**, interruptor deslizante **`SW_PWR`** em paralelo com header **`J_SW_EXT`** (para interruptor estanque externo no casco) com divisor `R_SW_PU = 100k / R_SW_PD = 100k` (`4.20V` máx. no pino `EN` `< 6.0V` máx.), e conversor buck síncrono **MT2492 (`U_BUCK`, `5.00V 2A`)** exclusivo para os ESP32 / LoRa / GPS / sensores.
    - Os servos e ESC continuam completamente isolados do buck da eletrónica, alimentados pelo BEC externo em **`J_PWR_SRV` (`BEC IN`)**.
 2. **Sub-placa destacável estendida para Guincho + Anchor Hall com cabo único de 6 condutores**
    - Sub-placa de `76.0 × 7.2 mm` (`X=14.0..90.0 mm`, `Y=92.8..100.0 mm`) destacável por ranhuras e 3 abas (`4.0 mm`) com micro-furos de corte em `Y=92.2 mm`.
@@ -22,18 +22,18 @@ Placa de suporte de **100.0 × 100.0 mm** (2 camadas, KiCad 10) com **`ESP32-C6-
    - **Separação física do clique do Joystick (`JOY_SW` no `IO23`) e correção dos pinos do switch tátil**: os pinos do clique central do `JOY1` passaram de `IO9_BOOT` para o pino dedicado **`IO23` (`J2` Pino 5, `/JOY_SW`)**, desligando o sinal não usado `PPS` de `J6` Pino 1. Além disso, verificou-se no switch tátil `6.5 × 4.5 mm` do `RKJXV122400R` que as pistas horizontais são interligadas internamente (`Pads 7–9` e `Pads 8–10`); por isso, a V2 usa ligação diagonal segura (**`Pad 7 = GND`**, **`Pad 10 = /JOY_SW`**, **`Pads 8/9` isolados**) evitando o curto permanente de V1 (`7/8=GND` vs `9/10=sig`). Isto evita entrar acidentalmente em *Download Boot Mode* e deixa **5 entradas digitais independentes** no Master Waveshare ESP32-C6-LCD-1.47 (`JOY_SW=IO23`, `SW1=IO18`, `SW2=IO19`, `SW3=IO20`, `SW4=IO9`).
 4. **Serigrafia dupla face (`F.SilkS` + `B.SilkS`) à prova de erros**
    - Todas as etiquetas dos módulos, headers, interruptores e pinouts estão impressas nas **duas faces** da PCB.
-   - Todos os pinos **GND** têm uma **barra branca sólida** junto ao pad nas duas faces (incluindo `U_HALL` Pin 3 `GND`, `J_BAL_MOT`, `J_IMU`, `J_SOLAR`, `J_LIPO_2S`, `SRV_WIN`, `SRV_RCK`, `J_WINCH_HUB/SUB`, `RC SERVOS`, `SENSORS (IO)`, `BEC IN`, `SX1278` e `LC29H`).
-   - **`RC SERVOS (5V BEC)` na borda esquerda em bloco `3×5` a 90° tipo recetor RC** (`ESC`, `RUD`, `WIN`, `RCK`, `STRB`): 3 filas sobrepostas na horizontal para encaixar fichas de servo diretamente pela lateral (**em baixo `-`: `GND`** na coluna exterior com barra branca, **meio `+`: `+5V BEC`**, **em cima `S`: `SIG`** na coluna interior), fisicamente separado da caixa **`SENSORS (IO)`** (`WTR`, `LIM` — sem +5V no pino central para nunca ligar um servo por engano).
+   - Todos os pinos **GND** têm uma **barra branca sólida** junto ao pad nas duas faces (incluindo `U_HALL` Pin 3 `GND`, `J_BAL_MOT`, `J_IMU`, `J_SOLAR`, `J_LIPO_2S`, `SRV_WIN`, `SRV_RCK`, `J_WINCH_HUB/SUB`, `RC SERVOS`, `BEC IN`, `LIM`, `WTR`, `SX1278` e `LC29H`).
+   - **`RC SERVOS (5V BEC)` na borda esquerda em bloco `3×5` a 90° tipo recetor RC** (`ESC`, `RUD`, `WIN`, `RCK`, `STRB`): 3 filas sobrepostas na horizontal para encaixar fichas de servo diretamente pela lateral (**em baixo `-`: `GND`** na coluna exterior com barra branca, **meio `+`: `+5V BEC`**, **em cima `S`: `SIG`** na coluna interior), completamente isolado dos sensores **`WTR` / `LIM`** e da entrada **`BEC IN`**, que foram movidos para a **borda superior em fichas JST-XH brancas a 90° (`S2B-XH-A`)**.
 5. **Monitorização LiPo do Motor 3S–6S por célula via `2× ADS1115` com Auto-Deteção (`J_BAL_MOT` lateral a 90°, dispensa Power Module)**
    - O antigo header `J_BATT` do Power Module foi removido; em seu lugar foi integrado o conector **`J_BAL_MOT`** (`PinHeader 1×7` a **90° lateral**, `2.54 mm`, aberto sem abas) na **borda esquerda junto aos botões `SW1..SW4`** para encaixar lateralmente através do chassis (`Pin 1: GND` em baixo com barra branca sólida e pad quadrado; `1S..6S` a subir), ligado a **dois ADCs I2C de 16 bits (`ADS1115IDGSR`, LCSC `C37593`)**.
-   - Auto-deteta automaticamente baterias **2S, 3S, 4S, 5S ou 6S** (cada canal não ligado é puxado a `0.000V` pelos divisores), calcula tensão total e tensão individual por célula (`C1..C6`), e protege a massa de balanceamento localmente junto ao pino 1 com fusível rearmável **`F_BAL` (`1.5A PTC`)**.
+   - Auto-deteta automaticamente baterias **2S, 3S, 4S, 5S ou 6S** (cada canal não ligado é puxado a `0.000V` pelos divisores), calcula tensão total e tensão individual por célula (`C1..C6`), e protege a massa de balanceamento localmente junto ao pino 1 com fusível rearmável **`F_BAL` (`0.5A / 30V PTC`, `BSMD1206-050-30V`, LCSC `C883126`)**.
 6. **ESP32-C6 Onboard (`ESP32-C6-WROOM-1-N8`, `U_C6`) + `JOY1` (`RKJXV122400R`) montados de fábrica pela JLCPCB**
    - Os antigos headers `J_DK_L` / `J_DK_R` (DevKitC-1 externo) foram substituídos pelo módulo **`ESP32-C6-WROOM-1-N8` (`U_C6`, LCSC `C5366877`)** montado diretamente na face `Top` (`F.Cu`) com zona *keepout* limpa na antena PCB inferior.
    - Alimentação dedicada de `+3.3V` via **`AMS1117-3.3` (`U_LDO`, LCSC `C6186`)** com entrada dual-OR Schottky (**`D_LDO_USB`** a partir de `/VBUS_USB` + **`D_LDO_5V`** a partir de `/+5V` do buck), `2× 22uF` (`C_LDO_IN`, `C_LDO_OUT`), `100nF` (`C_C6_VDD`, `C_C6_EN`), pull-ups `10k` (`R_C6_EN`, `R_IO8_PU`) e botões **`SW_C6_BOOT` / `SW_C6_RST`** (`SKRKAEE020`, LCSC `C115357`). Permite gravar e depurar o `U_C6` apenas com cabo USB-C ligado, mesmo sem bateria 2S.
    - **USB-C único para carregamento e flashing**: os pinos `DM/DP` do `IP2326` ficaram flutuantes e `/USB_DP` + `/USB_DN` da `J_USBC` ligam diretamente à porta nativa *USB Serial/JTAG* do `U_C6` (`GPIO13` / `U_C6:14` e `GPIO12` / `U_C6:13`).
-   - **Adaptação de firmware (`#ifdef CARRIER_PCB_V2` em `include/config_common.h`)**:
-     - `PIN_INTER_ESP_C6_TX = 3` (`U_C6:26`, `GPIO3` em vez de `GPIO13` que passa a USB D+; `PIN_INTER_ESP_C6_RX` mantém `22`).
-     - `PIN_C6_WATER_SENS = 10` (`U_C6:11`, alinhado com a V2 sem conflito com `SERVO_RUDDER` no `GPIO15`).
+   - **Adaptação de firmware (`#ifdef CARRIER_PCB_V2` em `include/config_common.h`) e alvos PlatformIO (`platformio.ini`: `rover_lafvin_v2`, `rover_c6_v2`, `base_lafvin_v2`, `base_c6_v2`)**:
+     - `PIN_INTER_ESP_C6_TX = 3` (`U_C6:26`, `GPIO3` em vez de `GPIO13` que passa a USB D+; `PIN_INTER_ESP_C6_RX` mantém `22`; `PIN_C6_ADC_CURR = -1` para evitar conflito com `GPIO3`).
+     - `PIN_C6_WATER_SENS = 10` (`U_C6:11`, entrada **digital** alinhada com a V2 sem conflito com `SERVO_RUDDER` no `GPIO15`; no `ESP32-C6`, o `ADC1` existe apenas em `GPIO0..6`).
      - `PIN_JOYSTICK_SW = 23` (`GPIO23` dedicado ao clique central do joystick).
    - O joystick **`JOY1` (`RKJXV122400R`, LCSC `C918854`)** foi incluído diretamente na BOM e no CPL (face `Top`) para montagem de fábrica pela JLCPCB.
 
@@ -95,7 +95,7 @@ Como o sensor Hall precisa de `3.3V` + sinal e os dois servos precisam de `5V` +
 Para dispensar o Power Module externo e monitorizar **célula a célula** baterias entre **3S e 6S** (ou 2S), a V2 integra dois ADCs **`ADS1115IDGSR`** (`16-bit`, partilhando o barramento I2C `IO1 = SDA` / `IO11 = SCL` do `GY-BNO055` com pull-ups dedicados `R_I2C_SDA = 10k` e `R_I2C_SCL = 10k` para funcionar mesmo sem IMU ligado):
 
 - **Ficha universal `J_BAL_MOT` lateral na borda esquerda** (`PinHeader 1×7` em **ângulo reto 90°**, `2.54 mm`, aberta sem abas): posicionada verticalmente ao lado dos botões (`SW1..SW4`) para saída direta pelo chassis; aceita fichas JST-XH **3S (4 pinos), 4S (5 pinos), 5S (6 pinos) e 6S (7 pinos)** sem cortar plástico. **Alinhar sempre o fio preto (`GND`) com o pino inferior `Pin 1 (GND)`** (pad quadrado + barra branca sólida em baixo: de baixo para cima `1: GND | 2: 1S | 3: 2S | 4: 3S | 5: 4S | 6: 5S | 7: 6S`).
-- **Proteção `F_BAL`**: colocada logo junto ao `Pin 1 (GND)` (`1.5A PTC`, `< 0.15 Ω`, queda de tensão desprezável) para impedir correntes destrutivas caso a massa principal do ESC falhe.
+- **Proteção `F_BAL`**: colocada logo junto ao `Pin 1 (GND)` (`0.5A / 30V PTC`, `BSMD1206-050-30V`, LCSC `C883126`, queda `< 0.7 mV` com `< 0.8 mA` de consumo nos divisores) para suportar Packs até **6S (`25.2V`)** com margem e impedir correntes destrutivas caso a massa principal do ESC falhe.
 
 ### Mapeamento I2C, Divisores (1% / 0805) e Filtros Anti-Aliasing (`100nF`)
 
@@ -144,7 +144,10 @@ Para dispensar o Power Module externo e monitorizar **célula a célula** bateri
 
 Todos os ficheiros prontos para upload encontram-se em [`jlcpcb_pcba/`](./jlcpcb_pcba/):
 
-1. **Upload Gerber**: carregar [`Dual_ESP_Carrier_V2_Gerber.zip`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_Gerber.zip) na JLCPCB (2 camadas, `100.0 × 100.0 mm`, `1.6 mm` FR4, cor à escolha — verde ou preto mate ficam excelentes com a serigrafia branca dupla face).
+- **Pacote Único JLCONE / JLCDFM**: [`Dual_ESP_Carrier_V2_JLCPCB_One.zip`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_JLCPCB_One.zip) — contém na raiz os **9 Gerbers de fabrico + 2 ficheiros de furação Excellon (`PTH.drl`, `NPTH.drl`) + `BOM.csv` + `CPL.csv`**.
+- **Ficheiros individuais (Checkout Web em 2 passos)**: [`Dual_ESP_Carrier_V2_Gerber.zip`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_Gerber.zip) (Gerbers/Drill limpos), [`Dual_ESP_Carrier_V2_BOM.csv`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_BOM.csv) e [`Dual_ESP_Carrier_V2_CPL.csv`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_CPL.csv).
+
+1. **Upload Gerber (ou Pacote Único)**: carregar [`Dual_ESP_Carrier_V2_JLCPCB_One.zip`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_JLCPCB_One.zip) na app **JLCONE** / **JLCDFM**, ou carregar [`Dual_ESP_Carrier_V2_Gerber.zip`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_Gerber.zip) na etapa inicial da encomenda web JLCPCB (2 camadas, `100.0 × 100.0 mm`, `1.6 mm` FR4, cor à escolha — verde ou preto mate ficam excelentes com a serigrafia branca dupla face).
 2. **Ativar "PCB Assembly"**:
    - **Assembly Side**: **Top Side** *(todos os **86 componentes** estão exclusivamente na layer `Top` / `F.Cu`: 84 SMD incluindo **`U_LORA` Ra-02** + soldadura THT de `J_USBC` e `JOY1`)*.
    - **PCBA Type**: **Economic / Standard PCBA** conforme indicado na cotação JLCPCB para os módulos `ESP32-C6-WROOM-1-N8` e `Ra-02` e soldadura THT mista de `JOY1` e das patilhas de `J_USBC`.
@@ -153,13 +156,14 @@ Todos os ficheiros prontos para upload encontram-se em [`jlcpcb_pcba/`](./jlcpcb
      - **`U_LORA`** (`Ai-Thinker Ra-02`, SX1278 433 MHz, **LCSC `C90039`**) + **`C_LORA`** (`100nF`, **LCSC `C49678`**): rádio LoRa onboard com conector coaxial **IPEX / U.FL** integrado na face Top *(usar pigtail IPEX→SMA; **nunca alimentar ou transmitir sem antena 433 MHz ligada ao U.FL**)*.
      - **`U_LDO`** (`AMS1117-3.3`, SOT-223, **LCSC `C6186`**) + **`D_LDO_USB` / `D_LDO_5V`** (`B5819W`, **LCSC `C8598`**), `2× 22uF`, `100nF`, `R_C6_EN` / `R_IO8_PU` (`10k`).
      - **`JOY1`** (`RKJXV122400R`, Alps THT na face Top, **LCSC `C918854`**): joystick PS5 completo montado de fábrica.
-     - **`U_ADS1` / `U_ADS2`** (`ADS1115IDGSR`, MSOP-10, **LCSC `C37593`**): os dois ADCs I2C de 16 bits (`0x48` e `0x49`) + divisores/filtros/`F_BAL`/`10k` pull-ups.
+     - **`U_ADS1` / `U_ADS2`** (`ADS1115IDGSR`, MSOP-10, **LCSC `C37593`**): os dois ADCs I2C de 16 bits (`0x48` e `0x49`) + divisores/filtros/`F_BAL` (`0.5A/30V`, **LCSC `C883126`**)/`10k` pull-ups.
+     - **`F1`** (`1.5A/16V`, **LCSC `C883133`**) e **`R_SW_PU`** (`100k`, **LCSC `C17407`**): proteção da 2S e divisor seguro (`4.20V` máx.) no pino `EN` do buck `MT2492`.
      - **`J_USBC`** (`TYPE-C-31-M-12`, **LCSC `C165948`**): conector USB-C com 16 pinos SMD + 4 patilhas mecânicas THT de blindagem.
      - **`SW_PWR`** (`MSK12C02`, **LCSC `C431540`**): interruptor deslizante SMD `ON/OFF` na borda direita.
      - **`SW1..SW4`, `SW_C6_BOOT`, `SW_C6_RST`** (`6× SKRKAEE020`, **LCSC `C115357`**): os 4 botões frontais + 2 botões dedicados de `BOOT`/`RST` do `U_C6`.
      - **`U_HALL`** (`DRV5032FADBZR`, **LCSC `C140921`**) + todos os restantes passivos, buck e carregador.
 3. **Carregar BOM & CPL**:
-   - BOM: [`Dual_ESP_Carrier_V2_BOM.csv`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_BOM.csv) (**32 linhas agrupadas / 86 peças** com códigos **LCSC Part #**).
+   - BOM: [`Dual_ESP_Carrier_V2_BOM.csv`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_BOM.csv) (**33 linhas agrupadas / 86 peças** com códigos **LCSC Part #**).
    - CPL: [`Dual_ESP_Carrier_V2_CPL.csv`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_CPL.csv) (**86 linhas**, correspondência 1-para-1 exata com a BOM, todas na layer `Top`).
 4. **Conferir visualmente no JLCPCB Component Placement Viewer** antes de finalizar:
    - **`U_C6` (`C5366877`, ESP32-C6-WROOM-1-N8)**: confirmar a antena PCB voltada **para baixo (sul)** sobre a zona `ANTENNA KEEPOUT` e Pino 1 (`GND`) no canto superior direito (`180°` no CPL).
@@ -176,10 +180,11 @@ Todos os ficheiros prontos para upload encontram-se em [`jlcpcb_pcba/`](./jlcpcb
 
 ### Componentes Through-Hole (THT) e Módulos a soldar manualmente após receção
 - **`J_SOLAR`** (`JST S2B-XH-A` 2 pinos, 2.50 mm, **90° lateral** na borda direita) — Entrada solar 5V–6V
+- **`J_PWR_SRV` (`BEC IN`), `J_LIMIT` (`LIM`), `J_WATER` (`WTR`)** (`3× JST S2B-XH-A` 2 pinos, 2.50 mm, **90° lateral** na borda superior) — Entrada BEC 5V para servos, fim-de-curso da âncora e sensor de água (mesmo tipo branco polarizado da entrada solar)
 - **`J_LIPO_2S`** (`JST S3B-XH-A` 3 pinos, 2.50 mm, **90° lateral** na borda direita) — Ficha de balanceamento LiPo 2S
 - **`J_IMU`** (`JST S4B-XH-A` 4 pinos, 2.50 mm, **90° lateral** na borda esquerda) — Ficha dedicada ao IMU GY-BNO055 (`GND, 3V3, SDA, SCL`)
 - **`J_BAL_MOT`** (`PinHeader 1×7` em ângulo reto **90° lateral**, 2.54 mm) — Balanceamento LiPo Motor 3S–6S na borda esquerda junto aos botões (`GND` em baixo, `1S..6S` a subir)
 - **`J1` / `J2`** (1×9, 2.54 mm) — Waveshare ESP32-C6-LCD-1.47 (Master, Front side em 2× sockets fêmea 1×9, `36.37 × 20.32 mm` — 100% compatível pino-a-pino; nota: a Waveshare recomenda brilho contínuo do backlight <= 50%)
 - **`J6`** (1×7, 2.54 mm) — GPS Quectel LC29H (Back side)
 - **Antena LoRa**: Pigtail coaxial **IPEX (U.FL) → SMA fêmea** ligado diretamente à ficha U.FL do módulo **`U_LORA` (`Ra-02`)** na face Top.
-- **Headers 2.54 mm** — Bloco **`3×5` em ângulo reto 90° (3 filas sobrepostas `- / + / S`)** na borda esquerda para `ESC`, `RUD`, `WIN`, `RCK`, `STRB` (ex.: strip `3×40` a 90° cortado a 5 colunas), `J_WINCH_HUB` (`1×6` lateral a **90°** na borda esquerda alinhado abaixo dos servos), `J_WATER` (1×2), `J_LIMIT` (1×2), `J_PWR_SRV` (1×2), `J_SW_EXT` (1×2), `J_PWR_ESP` (1×2) e na sub-placa `J_WINCH_SUB` (1×6), `SRV_WIN` (1×3), `SRV_RCK` (1×3).
+- **Headers 2.54 mm** — Bloco **`3×5` em ângulo reto 90° (3 filas sobrepostas `- / + / S`)** na borda esquerda para `ESC`, `RUD`, `WIN`, `RCK`, `STRB` (ex.: strip `3×40` a 90° cortado a 5 colunas), `J_WINCH_HUB` (`1×6` lateral a **90°** na borda esquerda alinhado abaixo dos servos), `J_SW_EXT` (1×2), `J_PWR_ESP` (1×2) e na sub-placa `J_WINCH_SUB` (1×6), `SRV_WIN` (1×3), `SRV_RCK` (1×3).

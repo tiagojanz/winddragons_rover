@@ -107,16 +107,20 @@
 #define PIN_C6_LORA_DIO0 0 // GPIO 0
 #define PIN_C6_LORA_RST -1 // Sem reset externo
 
-// Power Module (LiPo 6S) via ADC interno do ESP32-C6
-#define PIN_C6_ADC_VOLT 2 // GPIO 2
-#define PIN_C6_ADC_CURR 3 // GPIO 3
+// Power Module (LiPo 6S) via ADC interno do ESP32-C6 (V1); na V2 usa 2x ADS1115 I2C
+#define PIN_C6_ADC_VOLT 2 // GPIO 2 (na V2: opcional divisor 2S via JP_2S_ADC)
+#ifdef CARRIER_PCB_V2
+#define PIN_C6_ADC_CURR -1 // Desativado na V2: GPIO 3 dedicado a PIN_INTER_ESP_C6_TX
+#else
+#define PIN_C6_ADC_CURR 3 // GPIO 3 (V1 Power Module corrente)
+#endif
 #define BATT_VOLT_DIVIDER 10.803f
 #define BATT_AMPS_PER_VOLT 27.32f
 #define BATT_CURR_OFFSET_MV 6.5f
 
 // Sensor de Água
 #ifdef CARRIER_PCB_V2
-#define PIN_C6_WATER_SENS 10 // GPIO 10 (Entrada Analógica - Carrier PCB V2)
+#define PIN_C6_WATER_SENS 10 // GPIO 10 (Entrada Digital - Carrier PCB V2; ADC1 no C6 e apenas GPIO 0..6)
 #else
 #define PIN_C6_WATER_SENS 15 // GPIO 15 (Entrada Analógica)
 #endif

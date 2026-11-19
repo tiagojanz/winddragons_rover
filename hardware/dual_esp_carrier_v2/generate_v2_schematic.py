@@ -487,17 +487,17 @@ def build_symbol_catalog():
         pins=[
             ("13", "VIN", -12.70, 15.24, 0, 2.54),
             ("12", "EN", -12.70, 12.70, 0, 2.54),
-            ("8", "VSET", -12.70, 10.16, 0, 2.54),
+            ("8", "VIN_UV", -12.70, 10.16, 0, 2.54),
             ("11", "ISET", -12.70, 7.62, 0, 2.54),
             ("4", "NTC", -12.70, 5.08, 0, 2.54),
             ("6", "LED", -12.70, 2.54, 0, 2.54),
-            ("1", "NC1", -12.70, 0, 0, 2.54),
-            ("2", "NC2", -12.70, -2.54, 0, 2.54),
-            ("3", "NC3", -12.70, -5.08, 0, 2.54),
-            ("5", "NC5", -12.70, -7.62, 0, 2.54),
-            ("7", "NC7", -12.70, -10.16, 0, 2.54),
-            ("9", "DP_NC", -12.70, -12.70, 0, 2.54),
-            ("10", "DM_NC", -12.70, -15.24, 0, 2.54),
+            ("1", "DM", -12.70, 0, 0, 2.54),
+            ("2", "DP", -12.70, -2.54, 0, 2.54),
+            ("3", "VSET", -12.70, -5.08, 0, 2.54),
+            ("5", "BAT_STAT", -12.70, -7.62, 0, 2.54),
+            ("7", "TIME_SET", -12.70, -10.16, 0, 2.54),
+            ("9", "VIN_OV", -12.70, -12.70, 0, 2.54),
+            ("10", "CON_SEL", -12.70, -15.24, 0, 2.54),
             ("14", "BST", 12.70, 15.24, 180, 2.54),
             ("15", "LX1", 12.70, 12.70, 180, 2.54),
             ("16", "LX2", 12.70, 10.16, 180, 2.54),
@@ -1183,7 +1183,7 @@ def populate_schematic(sb):
     # ==========================================================================
     sb.add_section_box(
         "5. MOTOR LIPO 3S-6S CELL MONITOR (2x ADS1115 16-BIT I2C)",
-        "J_BAL_MOT 90-deg Input + F_BAL 1.5A PTC + 6x RC Dividers (GAIN_ONE) + ADS1115 (0x48 & 0x49) + I2C Pull-Ups",
+        "J_BAL_MOT 90-deg Input + F_BAL 0.5A/30V PTC + 6x RC Dividers (GAIN_ONE) + ADS1115 (0x48 & 0x49) + I2C Pull-Ups",
         113, 97, 217, 224,
     )
     sb.place("Conn_01x07_R", "J_BAL_MOT", 120, 121)
@@ -1399,7 +1399,7 @@ def populate_schematic(sb):
     # ==========================================================================
     sb.add_section_box(
         "7. 2S BATTERY PROTECTION, POWER SWITCH & MT2492 5.0V 2A BUCK",
-        "1.5A PTC + AO3401A Reverse-Polarity PMOS + Parallel Power Switches + MT2492 Buck + Optional 2S ADC",
+        "1.5A/16V PTC + AO3401A Reverse-Polarity PMOS + Parallel Power Switches + MT2492 Buck + Optional 2S ADC",
         222, 95, 324, 156,
     )
     sb.place("Fuse_Horiz", "F1", 232, 107, ref_offset=(0, -2.54), val_offset=(0, 2.54))

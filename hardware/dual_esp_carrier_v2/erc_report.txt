@@ -1,4 +1,4 @@
-ERC report (2026-11-18T20:55:22, Encoding UTF8)
+ERC report (2026-11-19T11:06:33, Encoding UTF8)
 Report includes: Errors, Warnings, Exclusions
 
 ***** Sheet /
@@ -161,13 +161,13 @@ Report includes: Errors, Warnings, Exclusions
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Capacitor_SMD'
     ; warning
     @(533.40 mm, 396.24 mm): Símbolo C_ADS2 [C_Vert]
-[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_PinHeader_2.54mm'
+[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_JST'
     ; warning
     @(576.58 mm, 439.42 mm): Símbolo J_PWR_SRV [Conn_01x02_R]
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_PinHeader_2.54mm'
     ; warning
     @(576.58 mm, 472.44 mm): Símbolo WIN [Conn_01x03_R]
-[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_PinHeader_2.54mm'
+[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_JST'
     ; warning
     @(576.58 mm, 505.46 mm): Símbolo J_WATER [Conn_01x02_R]
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'MountingHole'
@@ -197,7 +197,7 @@ Report includes: Errors, Warnings, Exclusions
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Package_TO_SOT_SMD'
     ; warning
     @(614.68 mm, 350.52 mm): Símbolo U_BUCK [MT2492]
-[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_PinHeader_2.54mm'
+[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_JST'
     ; warning
     @(617.22 mm, 505.46 mm): Símbolo J_LIMIT [Conn_01x02_R]
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Package_TO_SOT_SMD'

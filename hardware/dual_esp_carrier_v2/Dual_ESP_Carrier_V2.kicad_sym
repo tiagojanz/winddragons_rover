@@ -2144,7 +2144,7 @@
 		(pin passive line
 			(at -12.7 10.16 0)
 			(length 2.54)
-			(name "VSET"
+			(name "VIN_UV"
 				(effects (font (size 1.016 1.016)))
 			)
 			(number "8"
@@ -2184,7 +2184,7 @@
 		(pin passive line
 			(at -12.7 0 0)
 			(length 2.54)
-			(name "NC1"
+			(name "DM"
 				(effects (font (size 1.016 1.016)))
 			)
 			(number "1"
@@ -2194,7 +2194,7 @@
 		(pin passive line
 			(at -12.7 -2.54 0)
 			(length 2.54)
-			(name "NC2"
+			(name "DP"
 				(effects (font (size 1.016 1.016)))
 			)
 			(number "2"
@@ -2204,7 +2204,7 @@
 		(pin passive line
 			(at -12.7 -5.08 0)
 			(length 2.54)
-			(name "NC3"
+			(name "VSET"
 				(effects (font (size 1.016 1.016)))
 			)
 			(number "3"
@@ -2214,7 +2214,7 @@
 		(pin passive line
 			(at -12.7 -7.62 0)
 			(length 2.54)
-			(name "NC5"
+			(name "BAT_STAT"
 				(effects (font (size 1.016 1.016)))
 			)
 			(number "5"
@@ -2224,7 +2224,7 @@
 		(pin passive line
 			(at -12.7 -10.16 0)
 			(length 2.54)
-			(name "NC7"
+			(name "TIME_SET"
 				(effects (font (size 1.016 1.016)))
 			)
 			(number "7"
@@ -2234,7 +2234,7 @@
 		(pin passive line
 			(at -12.7 -12.7 0)
 			(length 2.54)
-			(name "DP_NC"
+			(name "VIN_OV"
 				(effects (font (size 1.016 1.016)))
 			)
 			(number "9"
@@ -2244,7 +2244,7 @@
 		(pin passive line
 			(at -12.7 -15.24 0)
 			(length 2.54)
-			(name "DM_NC"
+			(name "CON_SEL"
 				(effects (font (size 1.016 1.016)))
 			)
 			(number "10"
