@@ -1474,6 +1474,9 @@ void loop() {
                              roverConfig.getLedBrightness());
           interSerial.println(roverConfig.buildLedModeAnimsCommand());
           interSerial.println(roverConfig.buildC6LedCfgCommand());
+          interSerial.printf("CMD:WIND_CFG:%.1f:%.3f\n",
+                             roverConfig.getWindDirOffsetDeg(),
+                             roverConfig.getWindSpeedFactor());
           interSerial.flush();
         } else if (strncmp(rxBuf, "LED_MODES:", 10) == 0) {
           lastUartRxTime = now;
@@ -1560,6 +1563,27 @@ void loop() {
                                (uint8_t)calSys, (uint8_t)calMag, cmpOff,
                                (uint8_t)calGyro, (uint8_t)calAccel, cmpRawHead,
                                (uint8_t)i2cAddr);
+          }
+        } else if (strncmp(rxBuf, "WIND_STAT:", 10) == 0) {
+          lastUartRxTime = now;
+          int wReady = 0, wTrueValid = 0;
+          float awsKn = 0.0f, gustKn = 0.0f, awaDeg = 0.0f;
+          float twsKn = 0.0f, twdDeg = 0.0f, wOff = 0.0f, wFac = 1.0f;
+          uint32_t wMag = 0;
+          unsigned long wPulses = 0;
+          int n = sscanf(rxBuf + 10,
+                         "%d:%f:%f:%f:%f:%f:%d:%u:%f:%f:%lu",
+                         &wReady, &awsKn, &gustKn, &awaDeg, &twsKn, &twdDeg,
+                         &wTrueValid, &wMag, &wOff, &wFac, &wPulses);
+          if (n >= 8) {
+            gps.setWindData(wReady != 0, awsKn, gustKn, awaDeg, twsKn, twdDeg,
+                            wTrueValid != 0, (uint8_t)wMag, wOff, wFac,
+                            (uint32_t)wPulses);
+            if (n >= 10 && now > 8000 &&
+                (fabsf(wOff - roverConfig.getWindDirOffsetDeg()) > 0.15f ||
+                 fabsf(wFac - roverConfig.getWindSpeedFactor()) > 0.005f)) {
+              roverConfig.setWindCalibration(wOff, wFac, true);
+            }
           }
         } else if (strncmp(rxBuf, "HOME_STAT:", 10) == 0) {
           lastUartRxTime = now;

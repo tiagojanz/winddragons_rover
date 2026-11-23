@@ -44,6 +44,8 @@ struct RoverConfig {
                            // 100%)
   String c6ModeColors[7];  // Cores #RRGGBB para cada MotorStatus
                            // (0=IDLE..6=FAILSAFE)
+  float windDirOffsetDeg;  // Offset angular do catavento AS5600 (-180..+180 deg)
+  float windSpeedFactor;   // Fator multiplicador de calibração da velocidade do vento (0.10..5.00)
 };
 
 static constexpr const char *DEFAULT_C6_MODE_COLORS[7] = {
@@ -93,6 +95,8 @@ public:
       _config.ledModeAnims[i] = DEFAULT_ROVER_LED_MODE_ANIMS[i];
       _config.c6ModeColors[i] = DEFAULT_C6_MODE_COLORS[i];
     }
+    _config.windDirOffsetDeg = 0.0f;
+    _config.windSpeedFactor = 1.0f;
   }
 
   static String normalizeHexColor(const String &raw, const char *fallback) {
@@ -165,6 +169,8 @@ public:
       return String(DEFAULT_C6_MODE_COLORS[0]);
     return _config.c6ModeColors[idx];
   }
+  float getWindDirOffsetDeg() const { return _config.windDirOffsetDeg; }
+  float getWindSpeedFactor() const { return _config.windSpeedFactor; }
 
   void setRoverId(uint8_t id) { _config.roverId = id; }
 
@@ -196,6 +202,20 @@ public:
     if (pulsesPerRev >= 1 && pulsesPerRev <= 24)
       _config.anchorPulsesPerRev = pulsesPerRev;
     saveConfig();
+  }
+
+  void setWindCalibration(float offsetDeg, float speedFactor,
+                          bool save = true) {
+    while (offsetDeg > 180.0f)
+      offsetDeg -= 360.0f;
+    while (offsetDeg <= -180.0f)
+      offsetDeg += 360.0f;
+    _config.windDirOffsetDeg = offsetDeg;
+    if (speedFactor >= 0.10f && speedFactor <= 5.00f) {
+      _config.windSpeedFactor = speedFactor;
+    }
+    if (save)
+      saveConfig();
   }
 
   void setRackConfig(uint8_t engagedAngle, uint8_t releasedAngle,
@@ -431,6 +451,15 @@ public:
         _config.c6ModeColors[i] =
             normalizeHexColor(raw, DEFAULT_C6_MODE_COLORS[i]);
       }
+      _config.windDirOffsetDeg = prefs.getFloat("wnd_off", 0.0f);
+      while (_config.windDirOffsetDeg > 180.0f)
+        _config.windDirOffsetDeg -= 360.0f;
+      while (_config.windDirOffsetDeg <= -180.0f)
+        _config.windDirOffsetDeg += 360.0f;
+      _config.windSpeedFactor = prefs.getFloat("wnd_fac", 1.0f);
+      if (_config.windSpeedFactor < 0.10f || _config.windSpeedFactor > 5.00f) {
+        _config.windSpeedFactor = 1.0f;
+      }
       prefs.end();
       Serial.printf(
           "[CONFIG] Carregado da memoria NVS -> ID: %u | SSID AP: %s | Brilho: "
@@ -491,6 +520,8 @@ public:
       snprintf(key, sizeof(key), "c6l_m%u", i);
       prefs.putString(key, _config.c6ModeColors[i]);
     }
+    prefs.putFloat("wnd_off", _config.windDirOffsetDeg);
+    prefs.putFloat("wnd_fac", _config.windSpeedFactor);
     prefs.end();
 
     // Guarda no Cartão MicroSD
@@ -660,6 +691,22 @@ public:
         idx++;
       }
     }
+    if (doc["wind_dir_offset_deg"].is<float>() ||
+        doc["wind_dir_offset_deg"].is<int>()) {
+      float wOff = doc["wind_dir_offset_deg"].as<float>();
+      while (wOff > 180.0f)
+        wOff -= 360.0f;
+      while (wOff <= -180.0f)
+        wOff += 360.0f;
+      _config.windDirOffsetDeg = wOff;
+    }
+    if (doc["wind_speed_factor"].is<float>() ||
+        doc["wind_speed_factor"].is<int>()) {
+      float wFac = doc["wind_speed_factor"].as<float>();
+      if (wFac >= 0.10f && wFac <= 5.00f) {
+        _config.windSpeedFactor = wFac;
+      }
+    }
 
     Serial.printf(
         "[CONFIG] Carregado de /config.json (MicroSD) -> ID: %u | SSID AP: %s "
@@ -715,6 +762,8 @@ public:
     for (uint8_t i = 0; i < 7; i++) {
       c6Colors.add(_config.c6ModeColors[i]);
     }
+    doc["wind_dir_offset_deg"] = _config.windDirOffsetDeg;
+    doc["wind_speed_factor"] = _config.windSpeedFactor;
 
     String jsonStr;
     serializeJsonPretty(doc, jsonStr);

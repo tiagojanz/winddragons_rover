@@ -36,6 +36,14 @@ Placa de suporte de **100.0 × 100.0 mm** (2 camadas, KiCad 10) com **`ESP32-C6-
      - `PIN_C6_WATER_SENS = 10` (`U_C6:11`, entrada **digital** alinhada com a V2 sem conflito com `SERVO_RUDDER` no `GPIO15`; no `ESP32-C6`, o `ADC1` existe apenas em `GPIO0..6`).
      - `PIN_JOYSTICK_SW = 23` (`GPIO23` dedicado ao clique central do joystick).
    - O joystick **`JOY1` (`RKJXV122400R`, LCSC `C918854`)** foi incluído diretamente na BOM e no CPL (face `Top`) para montagem de fábrica pela JLCPCB.
+7. **Sub-placa Destacável do Anemómetro Magnético Coaxial (`ANEMO_SUB`, `25.20 × 9.20 mm`) + Ficha `J_WIND` (`S4B-XH-A`) + Modelo 3D `.step` para Onshape**
+   - Integrada no painel superior direito (`X = 64.80..90.00 mm`, `Y = 0.00..9.20 mm`) dentro dos mesmos `100.0 × 100.0 mm` (**\$0 extra de PCB**), com ranhuras fresadas de `1.20 mm` e `2×` abas de `4.0 mm` com micro-furos (`STAMP16..STAMP25`).
+   - Eletrónica **100% Top-SMT** (face inferior `B.Cu` totalmente lisa sem pinos THT, permitindo colagem ou assento a plano dentro de câmara estanque `IP68` sem furos passantes de veios):
+     - **`U_WDIR`** (`AS5600-ASOM`, LCSC `C79815`, I2C `0x36`) exatamente no centro coaxial `(80.00, 4.60)` para medir direção `0°–359.9°` (12-bit).
+     - **`U_WSPD`** (`DRV5033AJQDBZR`, LCSC `C2655041`, Hall contínuo `20 kHz` open-drain + pull-up `R_WPU = 10k` `C17414`) exatamente no raio de órbita **`R = 8.00 mm`** (`88.00, 4.60`).
+     - **`U_WCNT`** (`PCF8583T/5,518`, LCSC `C163722`, I2C `0x50`) em modo Contador de Eventos BCD por hardware (`0..999,999` pulsos sem necessidade de MCU no topo do mastro).
+     - **`J_WIND_SUB`** (4× pads SMD `GND, 3V3, SDA, SCL` em `66.20, 4.60`) ligada por 4 fios dentro do mastro à ficha dedicada **`J_WIND`** (`JST S4B-XH-A` 90° lateral na borda esquerda, partilhando o barramento I2C `IO1 = SDA / IO11 = SCL` de `J_IMU` sem cabos em Y).
+   - Exporta automaticamente [`Anemometer_SubBoard_3D.step`](./Anemometer_SubBoard_3D.step) com origem exata centrada em `U_WDIR` (`80.00, 4.60`) para importação direta no `cad.onshape.com` segundo o guia completo [`ONSHAPE_ANEMOMETER_GUIDE.md`](./ONSHAPE_ANEMOMETER_GUIDE.md).
 
 ---
 
@@ -120,20 +128,24 @@ Para dispensar o Power Module externo e monitorizar **célula a célula** bateri
 ## 5. Verificação & Ficheiros Gerados
 
 - **ERC Esquemático (`kicad-cli sch erc --severity-all`)**:
-  - **`0 errors`** (todas as 113 instâncias, 374 pinos e 89 nets mapeados com paridade total em [`Dual_ESP_Carrier_V2.kicad_sch`](./Dual_ESP_Carrier_V2.kicad_sch)).
+  - **`0 errors`** (todas as **121 instâncias, 407 pinos e 94 nets** mapeados com paridade total em [`Dual_ESP_Carrier_V2.kicad_sch`](./Dual_ESP_Carrier_V2.kicad_sch)).
 - **DRC PCB + Paridade com Esquemático (`kicad-cli pcb drc --schematic-parity --refill-zones`)**:
   - **`0 errors`**
   - **`0 unconnected pads`**
-  - **`0 Footprint errors`** (paridade 100% entre PCB e esquemático, incluindo os 25 pinos `<NC>` com `no_connect` — entre eles `~RESET` e `DIO1..DIO5` do `U_LORA` — e furos `H1..H4` + `H_HALL`)
+  - **`0 Footprint errors`** (paridade 100% entre PCB e esquemático, incluindo os pinos `<NC>` com `no_connect` — entre eles `~RESET` e `DIO1..DIO5` do `U_LORA`, `OUT` do `U_WDIR`, `OSCO`/`~INT` do `U_WCNT` — e furos `H1..H4`, `H_HALL`, `STAMP1..STAMP25`)
   - Sem trilhos soltos (`0 track_dangling`), sem vias soltas (`0 via_dangling`), sem sobreposição de courtyards (`0 courtyards_overlap`) e sem pontes de máscara de solda (`0 solder_mask_bridge`).
+- **Auditoria DFM (`hardware/audit_dfm.py --assembly smd-reflow`)**:
+  - **`0 DANGER`**, `5 WARNING`, `17 INFO` (todos os itens pré-existentes da V2, margem mínima limpa).
 - **Esquemático & Biblioteca Local (`A1`, 9 blocos funcionais)**:
   - [`Dual_ESP_Carrier_V2.kicad_sch`](./Dual_ESP_Carrier_V2.kicad_sch) ([`Dual_ESP_Carrier_V2.kicad_sym`](./Dual_ESP_Carrier_V2.kicad_sym) + [`sym-lib-table`](./sym-lib-table))
   - [`Dual_ESP_Carrier_V2_schematic.pdf`](./Dual_ESP_Carrier_V2_schematic.pdf) | [`Dual_ESP_Carrier_V2_schematic.svg`](./Dual_ESP_Carrier_V2_schematic.svg) | [`Dual_ESP_Carrier_V2_schematic.png`](./Dual_ESP_Carrier_V2_schematic.png)
   - Script gerador: [`generate_v2_schematic.py`](./generate_v2_schematic.py)
-- **Renders 3D**:
+- **Renders 3D & CAD Onshape**:
   - [Dual_ESP_Carrier_V2_3d_iso.png](./Dual_ESP_Carrier_V2_3d_iso.png)
   - [Dual_ESP_Carrier_V2_3d_top.png](./Dual_ESP_Carrier_V2_3d_top.png)
   - [Dual_ESP_Carrier_V2_3d_bottom.png](./Dual_ESP_Carrier_V2_3d_bottom.png)
+  - [Anemometer_SubBoard_3D.step](./Anemometer_SubBoard_3D.step) (`25.20 × 9.20 mm` centrado em `AS5600` `(0,0)`, para importar no `cad.onshape.com`)
+  - [ONSHAPE_ANEMOMETER_GUIDE.md](./ONSHAPE_ANEMOMETER_GUIDE.md) (Guia CAD paramétrico completo + BOM mecânica/magnética)
 - **PCB KiCad 10**:
   - [Dual_ESP_Carrier_V2.kicad_pcb](./Dual_ESP_Carrier_V2.kicad_pcb)
   - Script gerador: [build_v2_pcb.py](./build_v2_pcb.py)
@@ -149,7 +161,7 @@ Todos os ficheiros prontos para upload encontram-se em [`jlcpcb_pcba/`](./jlcpcb
 
 1. **Upload Gerber (ou Pacote Único)**: carregar [`Dual_ESP_Carrier_V2_JLCPCB_One.zip`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_JLCPCB_One.zip) na app **JLCONE** / **JLCDFM**, ou carregar [`Dual_ESP_Carrier_V2_Gerber.zip`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_Gerber.zip) na etapa inicial da encomenda web JLCPCB (2 camadas, `100.0 × 100.0 mm`, `1.6 mm` FR4, cor à escolha — verde ou preto mate ficam excelentes com a serigrafia branca dupla face).
 2. **Ativar "PCB Assembly"**:
-   - **Assembly Side**: **Top Side** *(todos os **86 componentes** estão exclusivamente na layer `Top` / `F.Cu`: 84 SMD incluindo **`U_LORA` Ra-02** + soldadura THT de `J_USBC` e `JOY1`)*.
+   - **Assembly Side**: **Top Side** *(todos os **92 componentes** estão exclusivamente na layer `Top` / `F.Cu`: 90 SMD incluindo **`U_LORA` Ra-02** e **`ANEMO_SUB`** + soldadura THT de `J_USBC` e `JOY1`)*.
    - **PCBA Type**: **Economic / Standard PCBA** conforme indicado na cotação JLCPCB para os módulos `ESP32-C6-WROOM-1-N8` e `Ra-02` e soldadura THT mista de `JOY1` e das patilhas de `J_USBC`.
    - **Já incluídos de fábrica na montagem JLCPCB (`BOM.csv` + `CPL.csv`)**:
      - **`U_C6`** (`ESP32-C6-WROOM-1-N8`, **LCSC `C5366877`**): MCU escravo onboard montado na face Top (com zona *keepout* livre sob a antena PCB).
@@ -161,10 +173,10 @@ Todos os ficheiros prontos para upload encontram-se em [`jlcpcb_pcba/`](./jlcpcb
      - **`J_USBC`** (`TYPE-C-31-M-12`, **LCSC `C165948`**): conector USB-C com 16 pinos SMD + 4 patilhas mecânicas THT de blindagem.
      - **`SW_PWR`** (`MSK12C02`, **LCSC `C431540`**): interruptor deslizante SMD `ON/OFF` na borda direita.
      - **`SW1..SW4`, `SW_C6_BOOT`, `SW_C6_RST`** (`6× SKRKAEE020`, **LCSC `C115357`**): os 4 botões frontais + 2 botões dedicados de `BOOT`/`RST` do `U_C6`.
-     - **`U_HALL`** (`DRV5032FADBZR`, **LCSC `C140921`**) + todos os restantes passivos, buck e carregador.
+     - **`U_HALL`** (`DRV5032FADBZR`, **LCSC `C140921`**) + sub-placa **`ANEMO_SUB`** (`U_WDIR` `AS5600-ASOM` **LCSC `C79815`**, `U_WCNT` `PCF8583T` **LCSC `C163722`**, `U_WSPD` `DRV5033AJQDBZR` **LCSC `C2655041`**, `R_WPU` `10k`, `C_W1`/`C_W2` `100nF`) + todos os restantes passivos, buck e carregador.
 3. **Carregar BOM & CPL**:
-   - BOM: [`Dual_ESP_Carrier_V2_BOM.csv`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_BOM.csv) (**33 linhas agrupadas / 86 peças** com códigos **LCSC Part #**).
-   - CPL: [`Dual_ESP_Carrier_V2_CPL.csv`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_CPL.csv) (**86 linhas**, correspondência 1-para-1 exata com a BOM, todas na layer `Top`).
+   - BOM: [`Dual_ESP_Carrier_V2_BOM.csv`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_BOM.csv) (**36 linhas agrupadas / 92 peças** com códigos **LCSC Part #**).
+   - CPL: [`Dual_ESP_Carrier_V2_CPL.csv`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_CPL.csv) (**92 linhas**, correspondência 1-para-1 exata com a BOM, todas na layer `Top`).
 4. **Conferir visualmente no JLCPCB Component Placement Viewer** antes de finalizar:
    - **`U_C6` (`C5366877`, ESP32-C6-WROOM-1-N8)**: confirmar a antena PCB voltada **para baixo (sul)** sobre a zona `ANTENNA KEEPOUT` e Pino 1 (`GND`) no canto superior direito (`180°` no CPL).
    - **`U_LORA` (`C90039`, Ai-Thinker Ra-02)**: confirmar Pino 1 (`GND`) e ficha IPEX/U.FL na zona **inferior (sul)** do módulo (`180°` no CPL), alinhados sobre os 16 pads castelados sem tocar no `C_BIN` à direita.
@@ -183,6 +195,7 @@ Todos os ficheiros prontos para upload encontram-se em [`jlcpcb_pcba/`](./jlcpcb
 - **`J_PWR_SRV` (`BEC IN`), `J_LIMIT` (`LIM`), `J_WATER` (`WTR`)** (`3× JST S2B-XH-A` 2 pinos, 2.50 mm, **90° lateral** na borda superior) — Entrada BEC 5V para servos, fim-de-curso da âncora e sensor de água (mesmo tipo branco polarizado da entrada solar)
 - **`J_LIPO_2S`** (`JST S3B-XH-A` 3 pinos, 2.50 mm, **90° lateral** na borda direita) — Ficha de balanceamento LiPo 2S
 - **`J_IMU`** (`JST S4B-XH-A` 4 pinos, 2.50 mm, **90° lateral** na borda esquerda) — Ficha dedicada ao IMU GY-BNO055 (`GND, 3V3, SDA, SCL`)
+- **`J_WIND`** (`JST S4B-XH-A` 4 pinos, 2.50 mm, **90° lateral** na borda esquerda) — Ficha dedicada ao Anemómetro Magnético Coaxial (`GND, 3V3, SDA, SCL`, partilha I2C `GPIO1/GPIO11` com `J_IMU` e `ADS1115`)
 - **`J_BAL_MOT`** (`PinHeader 1×7` em ângulo reto **90° lateral**, 2.54 mm) — Balanceamento LiPo Motor 3S–6S na borda esquerda junto aos botões (`GND` em baixo, `1S..6S` a subir)
 - **`J1` / `J2`** (1×9, 2.54 mm) — Waveshare ESP32-C6-LCD-1.47 (Master, Front side em 2× sockets fêmea 1×9, `36.37 × 20.32 mm` — 100% compatível pino-a-pino; nota: a Waveshare recomenda brilho contínuo do backlight <= 50%)
 - **`J6`** (1×7, 2.54 mm) — GPS Quectel LC29H (Back side)

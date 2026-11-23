@@ -1385,6 +1385,16 @@ private:
       canvas->print("GPS: Sem Fix");
     }
 
+    canvas->setTextColor(UI_LIGHTGREY);
+    canvas->setCursor(10, cardY + 109);
+    if (r->wind_active) {
+      canvas->setTextColor(UI_CYAN);
+      canvas->printf("VNT:%.1fkn %03.0fd %s", r->wind_speed_knots,
+                     r->wind_dir_deg, r->wind_true ? "RL" : "AP");
+    } else {
+      canvas->print("VNT: --");
+    }
+
     // --- Painel Direito: Opções de 1 linha (Modo, Comando, Ancora, SET RTL,
     // Remover) (x=150, w=166, h=122) ---
     canvas->fillRect(150, cardY, 166, cardH, UI_PANEL_BG);
@@ -2877,6 +2887,19 @@ private:
     canvas->setCursor(34, cardY + 95);
     canvas->printf("[%s]",
                    navMode == 0 ? "MANUAL" : (navMode == 1 ? "HOLD" : "RTL"));
+
+    canvas->setTextColor(UI_LIGHTGREY);
+    canvas->setCursor(8, cardY + 108);
+    canvas->print("VNT:");
+    canvas->setCursor(34, cardY + 108);
+    if (selected->wind_active) {
+      canvas->setTextColor(UI_CYAN);
+      canvas->printf("%.1fkn %03.0fd (%s)", selected->wind_speed_knots,
+                     selected->wind_dir_deg,
+                     selected->wind_true ? "REAL" : "APAR");
+    } else {
+      canvas->print("--");
+    }
 
     // Card Direito: Painel de Controlo / Joystick Inputs (w=154, h=122)
     canvas->fillRect(162, cardY, 154, cardH, UI_PANEL_BG);

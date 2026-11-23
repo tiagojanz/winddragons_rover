@@ -69,7 +69,7 @@ private:
 
         // 1. Construir requestBody num bloco isolado para libertar o JsonDocument antes do handshake TLS
         String requestBody;
-        requestBody.reserve(512);
+        requestBody.reserve(768);
         {
             JsonDocument doc;
             doc["station_id"] = macStr;
@@ -108,6 +108,13 @@ private:
                 rObj["pitch"] = serialized(String(r.pitch_deg, 1));
                 rObj["compass_cal_sys"] = r.compass_cal_sys;
                 rObj["compass_cal_mag"] = r.compass_cal_mag;
+                if (r.wind_active) {
+                    rObj["wind_active"] = true;
+                    rObj["wind_true"] = r.wind_true;
+                    rObj["wind_speed_kn"] = serialized(String(r.wind_speed_knots, 1));
+                    rObj["wind_gust_kn"] = serialized(String(r.wind_gust_knots, 1));
+                    rObj["wind_dir_deg"] = serialized(String(r.wind_dir_deg, 1));
+                }
                 rObj["battery_pct"] = r.battery_pct;
                 rObj["battery_voltage"] = serialized(String(r.battery_voltage, 2));
                 rObj["motor_status"] = get_motor_status_str(r.motor_status);

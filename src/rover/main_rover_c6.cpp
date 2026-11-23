@@ -9,6 +9,7 @@
 #include <WiFi.h>
 
 #include "actuators.h"
+#include "anemometer_i2c.h"
 #include "battery_monitor.h"
 #include "compass_bno055.h"
 #include "config_common.h"
@@ -34,6 +35,7 @@ bool joystickEnabled = false;
 // Periféricos
 GPSTracker gps;
 CompassBNO055 compass;
+AnemometerI2C anemometer;
 ActuatorController actuators;
 BatteryMonitor battery;
 Adafruit_NeoPixel rgbLed(1, PIN_RGB_LED, NEO_GRB + NEO_KHZ800);
@@ -127,6 +129,21 @@ void sendCompassStatToMaster() {
            compass.getCalAccel(), compass.getRawHeading(),
            compass.getI2cAddress());
   interSerial.print(cmpLine);
+}
+
+void sendWindStatToMaster() {
+  char wndLine[160];
+  // Formato:
+  // WIND_STAT:<ready>:<awsKn>:<gustKn>:<awaDeg>:<twsKn>:<twdDeg>:<trueValid>:<magStat>:<offDeg>:<fac>:<pulses>
+  snprintf(wndLine, sizeof(wndLine),
+           "WIND_STAT:%d:%.2f:%.2f:%.1f:%.2f:%.1f:%d:%u:%.1f:%.3f:%lu\n",
+           anemometer.isReady() ? 1 : 0, anemometer.getApparentSpeedKnots(),
+           anemometer.getGustKnots(), anemometer.getApparentDirDeg(),
+           anemometer.getTrueSpeedKnots(), anemometer.getTrueDirDeg(),
+           anemometer.isTrueWindValid() ? 1 : 0, anemometer.getMagStatus(),
+           anemometer.getDirOffsetDeg(), anemometer.getSpeedFactor(),
+           (unsigned long)anemometer.getTotalPulses());
+  interSerial.print(wndLine);
 }
 
 // Estado de controlo e navegação
@@ -636,6 +653,25 @@ void sendLoRaTelemetry() {
   packet.compass_flags = pack_compass_flags(
       compass.isReady(), compass.getCalSys(), compass.getCalMag(),
       compass.getCalGyro(), compass.getCalAccel(), hasHomeSet);
+
+  // Telemetria do Anemómetro Magnético Coaxial (TWS/TWD ou AWS/AWA + Rajada 3s)
+  float wSpd = anemometer.getEffectiveSpeedKnots();
+  float wGust = anemometer.getGustKnots();
+  float wDir = anemometer.getEffectiveDirDeg();
+  while (wDir >= 360.0f)
+    wDir -= 360.0f;
+  while (wDir < 0.0f)
+    wDir += 360.0f;
+  packet.wind_speed_kn10 =
+      static_cast<uint16_t>(constrain(roundf(wSpd * 10.0f), 0.0f, 6500.0f));
+  packet.wind_gust_kn10 =
+      static_cast<uint16_t>(constrain(roundf(wGust * 10.0f), 0.0f, 6500.0f));
+  packet.wind_dir_deg10 =
+      static_cast<uint16_t>(constrain(roundf(wDir * 10.0f), 0.0f, 3599.0f));
+  packet.wind_flags = pack_wind_flags(
+      anemometer.isReady(), anemometer.isTrueWindValid(),
+      anemometer.getMagStatus(), anemometer.isDirReady(),
+      anemometer.isSpdReady());
 
   packet.checksum =
       calculate_checksum(reinterpret_cast<const uint8_t *>(&packet),
@@ -1173,11 +1209,18 @@ void setup() {
   gps.begin(false);
   Serial.println("[GPS ] GPS Quectel preparado (modo bancada/simulado)");
 
-  // 4b. Bússola 9-DOF GY-BNO055 na ilha J_EXP (SDA=GPIO1,
+  // 4b. Bússola 9-DOF GY-BNO055 na ilha J_IMU/J_EXP (SDA=GPIO1,
   // SCL=GPIO11)
   float cmpOffset = c6Prefs.getFloat("cmp_off", 0.0f);
   compass.setHeadingOffset(cmpOffset);
   compass.begin(PIN_C6_EXP_SDA, PIN_C6_EXP_SCL);
+
+  // 4c. Anemómetro Magnético Coaxial I2C na porta J_WIND (AS5600 0x36 +
+  // PCF8583 0x50 partilhando Wire a 100 kHz)
+  float wndOff = c6Prefs.getFloat("wnd_off", 0.0f);
+  float wndFac = c6Prefs.getFloat("wnd_fac", 1.0f);
+  anemometer.setCalibration(wndOff, wndFac);
+  anemometer.begin(PIN_C6_EXP_SDA, PIN_C6_EXP_SCL, false);
 
   // 5. Atuadores (Direct PWM / PCA9685)
   float ancDiam = c6Prefs.getFloat("anc_diam", 30.0f);
@@ -1780,6 +1823,50 @@ void handleIncomingCommand(const char *cmdStr) {
              compass.getRawHeading(), compass.getHeadingOffset(),
              compass.getRoll(), compass.getPitch(), compass.getCalSys(),
              compass.getCalGyro(), compass.getCalAccel(), compass.getCalMag());
+  } else if (strcmp(cmdStr, "CMD:WIND_ZERO") == 0) {
+    float newOff = anemometer.zeroCurrentDirection();
+    c6Prefs.putFloat("wnd_off", newOff);
+    sendWindStatToMaster();
+    printLog("[C6 ROVER] ★ Catavento AS5600 alinhado a Proa (0.0°) | "
+             "Offset=%.1f° gravado em NVS\n",
+             newOff);
+  } else if (strncmp(cmdStr, "CMD:WIND_CFG:", 13) == 0) {
+    float off = anemometer.getDirOffsetDeg();
+    float fac = anemometer.getSpeedFactor();
+    int n = sscanf(cmdStr + 13, "%f:%f", &off, &fac);
+    if (n >= 1) {
+      anemometer.setCalibration(off, (n >= 2) ? fac : anemometer.getSpeedFactor());
+      c6Prefs.putFloat("wnd_off", anemometer.getDirOffsetDeg());
+      c6Prefs.putFloat("wnd_fac", anemometer.getSpeedFactor());
+      sendWindStatToMaster();
+      printLog("[C6 ROVER] ★ Calibracao Vento gravada em NVS: Offset=%.1f° | "
+               "Fator=%.3f\n",
+               anemometer.getDirOffsetDeg(), anemometer.getSpeedFactor());
+    }
+  } else if (strcmp(cmdStr, "CMD:WIND_REINIT") == 0) {
+    bool ok = anemometer.reinit();
+    sendWindStatToMaster();
+    printLog("[C6 ROVER] ★ Re-scan I2C Anemometro J_WIND: %s (AS5600=%s, "
+             "PCF8583=%s)\n",
+             ok ? "ONLINE" : "OFFLINE",
+             anemometer.isDirReady() ? "OK" : "NO",
+             anemometer.isSpdReady() ? "OK" : "NO");
+  } else if (strcmp(cmdStr, "CMD:WIND_DIAG") == 0) {
+    anemometer.update();
+    sendWindStatToMaster();
+    printLog("[C6 DIAG] ANEMOMETRO J_WIND (SDA=GPIO%d, SCL=GPIO%d): %s | "
+             "AS5600(0x36)=%s Iman=%s | PCF8583(0x50)=%s Pulsos=%lu | "
+             "Aparente=%.1f kn @ %.0f° (Raj=%.1f kn) | Real=%.1f kn @ %.0f° "
+             "(Valid=%d) | Off=%.1f° Fac=%.3f\n",
+             PIN_C6_EXP_SDA, PIN_C6_EXP_SCL,
+             anemometer.isReady() ? "ONLINE" : "OFFLINE",
+             anemometer.isDirReady() ? "OK" : "NO", anemometer.getMagStatusStr(),
+             anemometer.isSpdReady() ? "OK" : "NO",
+             (unsigned long)anemometer.getTotalPulses(),
+             anemometer.getApparentSpeedKnots(), anemometer.getApparentDirDeg(),
+             anemometer.getGustKnots(), anemometer.getTrueSpeedKnots(),
+             anemometer.getTrueDirDeg(), anemometer.isTrueWindValid() ? 1 : 0,
+             anemometer.getDirOffsetDeg(), anemometer.getSpeedFactor());
   } else if (strncmp(cmdStr, "CMD:OTA:", 8) == 0) {
     // Formato esperado: CMD:OTA:<ssid>|<pass>|<url>
     char otaSsid[64] = "";
@@ -1831,6 +1918,18 @@ void loop() {
                      compass.getCalMag(), compass.getHeadingOffset(),
                      compass.getCalGyro(), compass.getCalAccel(),
                      compass.getRawHeading(), compass.getI2cAddress());
+  anemometer.update();
+  bool headingValidForWind =
+      compass.isReady() || (gps.hasFix() && gps.getSpeedKnots() >= 0.5f);
+  anemometer.updateTrueWind(gps.getHeading(), headingValidForWind,
+                            gps.getSpeedKnots(), gps.getGpsCourse(),
+                            gps.hasFix());
+  gps.setWindData(anemometer.isReady(), anemometer.getApparentSpeedKnots(),
+                  anemometer.getGustKnots(), anemometer.getApparentDirDeg(),
+                  anemometer.getTrueSpeedKnots(), anemometer.getTrueDirDeg(),
+                  anemometer.isTrueWindValid(), anemometer.getMagStatus(),
+                  anemometer.getDirOffsetDeg(), anemometer.getSpeedFactor(),
+                  anemometer.getTotalPulses());
   battery.update();
   actuators.update();
   updateStrobeLeds(now);
@@ -1959,6 +2058,7 @@ void loop() {
           interSerial.print(pong);
           sendLoraStatToMaster();
           sendCompassStatToMaster();
+          sendWindStatToMaster();
           sendHomeStatToMaster();
           printLog("[C6 ROVER] <<< %s | >>> PONG: Bat=%.2fV / "
                    "%.2fA (%d%%) "
@@ -2146,6 +2246,10 @@ void loop() {
       printLog("[C6] ★ Offset da bussola definido para %.1f° e "
                "guardado em NVS\n",
                compass.getHeadingOffset());
+    } else if (cmd == "WIND") {
+      handleIncomingCommand("CMD:WIND_DIAG");
+    } else if (cmd == "WIND_ZERO") {
+      handleIncomingCommand("CMD:WIND_ZERO");
     }
   }
 }

@@ -1,4 +1,4 @@
-ERC report (2026-11-19T11:06:33, Encoding UTF8)
+ERC report (2026-11-23T09:33:37, Encoding UTF8)
 Report includes: Errors, Warnings, Exclusions
 
 ***** Sheet /
@@ -14,27 +14,45 @@ Report includes: Errors, Warnings, Exclusions
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'RF_Module'
     ; warning
     @(86.36 mm, 375.92 mm): Símbolo U_LORA [Ra02_LoRa]
+[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_PinHeader_2.54mm'
+    ; warning
+    @(116.84 mm, 487.68 mm): Símbolo J6 [Conn_01x07_L]
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'PS5_joystick'
     ; warning
     @(132.08 mm, 223.52 mm): Símbolo JOY1 [Alps_RKJXV122400R]
-[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_PinHeader_2.54mm'
+[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Capacitor_SMD'
     ; warning
-    @(147.32 mm, 487.68 mm): Símbolo J6 [Conn_01x07_L]
+    @(147.32 mm, 375.92 mm): Símbolo C_LORA [C_Vert]
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_PinHeader_2.54mm'
     ; warning
     @(149.86 mm, 78.74 mm): Símbolo J2 [Conn_01x09_R]
-[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Capacitor_SMD'
-    ; warning
-    @(157.48 mm, 375.92 mm): Símbolo C_LORA [C_Vert]
 [isolated_pin_label]: Label connected to only one pin
     ; warning
     @(162.56 mm, 81.28 mm): Rótulo 'IO12_FREE'
 [isolated_pin_label]: Label connected to only one pin
     ; warning
     @(162.56 mm, 83.82 mm): Rótulo 'IO13_FREE'
+[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_Wire'
+    ; warning
+    @(172.72 mm, 467.36 mm): Símbolo J_WIND_SUB [Conn_01x04_R]
+[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Package_TO_SOT_SMD'
+    ; warning
+    @(172.72 mm, 518.16 mm): Símbolo U_WSPD [DRV5032]
+[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Resistor_SMD'
+    ; warning
+    @(185.42 mm, 538.48 mm): Símbolo R_WPU [R_Vert]
+[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Capacitor_SMD'
+    ; warning
+    @(203.20 mm, 462.28 mm): Símbolo C_W1 [C_Vert_Flip]
+[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Capacitor_SMD'
+    ; warning
+    @(218.44 mm, 462.28 mm): Símbolo C_W2 [C_Vert_Flip]
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_JST'
     ; warning
-    @(228.60 mm, 370.84 mm): Símbolo J_IMU [Conn_01x04_L]
+    @(228.60 mm, 345.44 mm): Símbolo J_IMU [Conn_01x04_L]
+[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_JST'
+    ; warning
+    @(228.60 mm, 393.70 mm): Símbolo J_WIND [Conn_01x04_L]
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'PS4_joystick'
     ; warning
     @(233.68 mm, 53.34 mm): Símbolo SW1 [SW_Push_H]
@@ -47,6 +65,12 @@ Report includes: Errors, Warnings, Exclusions
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'PS4_joystick'
     ; warning
     @(233.68 mm, 121.92 mm): Símbolo SW4 [SW_Push_H]
+[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Package_SO'
+    ; warning
+    @(243.84 mm, 477.52 mm): Símbolo U_WCNT [PCF8583T]
+[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Package_SO'
+    ; warning
+    @(243.84 mm, 535.94 mm): Símbolo U_WDIR [AS5600]
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_PinHeader_2.54mm'
     ; warning
     @(304.80 mm, 307.34 mm): Símbolo J_BAL_MOT [Conn_01x07_R]
@@ -354,7 +378,7 @@ Report includes: Errors, Warnings, Exclusions
     ; warning
     @(807.72 mm, 182.88 mm): Símbolo J_LIPO_2S [Conn_01x03_L]
 
- ** ERC messages: 117  Errors 0  Warnings 117
+ ** ERC messages: 125  Errors 0  Warnings 125
 
  ** Ignored checks:
     - Global label only appears once in the schematic

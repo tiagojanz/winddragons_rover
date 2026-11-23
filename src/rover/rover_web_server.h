@@ -440,6 +440,62 @@ private:
                    "{\"status\":\"error\",\"success\":false}");
     });
 
+    // Configuração e Calibração do Anemómetro Magnético Coaxial (AS5600 + PCF8583)
+    _server.on("/api/wind/calibrate", HTTP_POST, [this]() {
+      if (_server.hasArg("plain")) {
+        JsonDocument doc;
+        if (!deserializeJson(doc, _server.arg("plain"))) {
+          if (doc["zero"].as<bool>()) {
+            if (_commandQueueCb)
+              _commandQueueCb("CMD:WIND_ZERO");
+            _server.send(
+                200, "application/json",
+                "{\"status\":\"ok\",\"success\":true,\"msg\":\"Direção atual "
+                "do catavento definida como 0° (Proa) e gravada em NVS!\"}");
+            return;
+          } else if (doc["reinit"].as<bool>()) {
+            if (_commandQueueCb)
+              _commandQueueCb("CMD:WIND_REINIT");
+            _server.send(
+                200, "application/json",
+                "{\"status\":\"ok\",\"success\":true,\"msg\":\"Re-scan I2C e "
+                "reinicialização do anemómetro (AS5600/PCF8583) solicitados!\"}");
+            return;
+          } else if (doc["diag"].as<bool>()) {
+            if (_commandQueueCb)
+              _commandQueueCb("CMD:WIND_DIAG");
+            _server.send(
+                200, "application/json",
+                "{\"status\":\"ok\",\"success\":true,\"msg\":\"Relatório de "
+                "diagnóstico do anemómetro enviado para a Consola!\"}");
+            return;
+          } else if (doc["offset"].is<float>() || doc["offset"].is<int>() ||
+                     doc["factor"].is<float>() || doc["factor"].is<int>()) {
+            float off = (doc["offset"].is<float>() || doc["offset"].is<int>())
+                            ? doc["offset"].as<float>()
+                            : _config.getWindDirOffsetDeg();
+            float fac = (doc["factor"].is<float>() || doc["factor"].is<int>())
+                            ? doc["factor"].as<float>()
+                            : _config.getWindSpeedFactor();
+            _config.setWindCalibration(off, fac, true);
+            char cmd[64];
+            snprintf(cmd, sizeof(cmd), "CMD:WIND_CFG:%.1f:%.3f",
+                     _config.getWindDirOffsetDeg(),
+                     _config.getWindSpeedFactor());
+            if (_commandQueueCb)
+              _commandQueueCb(cmd);
+            _server.send(
+                200, "application/json",
+                "{\"status\":\"ok\",\"success\":true,\"msg\":\"Calibração do "
+                "anemómetro guardada em NVS e SD!\"}");
+            return;
+          }
+        }
+      }
+      _server.send(400, "application/json",
+                   "{\"status\":\"error\",\"success\":false}");
+    });
+
     // Controle de atuadores
     _server.on("/api/control/actuator", [this]() { handleApiActuator(); });
     _server.on("/api/control/action", [this]() { handleApiAction(); });
@@ -2829,6 +2885,21 @@ private:
     cmp["cal_accel"] = _gps.getCompassCalAccel();
     cmp["cal_mag"] = _gps.getCompassCalMag();
     cmp["i2c_addr"] = _gps.getCompassI2cAddr();
+
+    JsonObject wnd = doc["wind"].to<JsonObject>();
+    wnd["active"] = _gps.hasWind();
+    wnd["true_valid"] = _gps.isWindTrue();
+    wnd["speed_kn"] = _gps.getWindSpeedKnots();
+    wnd["gust_kn"] = _gps.getWindGustKnots();
+    wnd["dir_deg"] = _gps.getWindDirDeg();
+    wnd["aws_kn"] = _gps.getApparentWindSpeedKnots();
+    wnd["awa_deg"] = _gps.getApparentWindDirDeg();
+    wnd["tws_kn"] = _gps.getTrueWindSpeedKnots();
+    wnd["twd_deg"] = _gps.getTrueWindDirDeg();
+    wnd["mag_status"] = _gps.getWindMagStatus();
+    wnd["offset_deg"] = _gps.getWindDirOffset();
+    wnd["speed_factor"] = _gps.getWindSpeedFactor();
+    wnd["pulses"] = _gps.getWindPulses();
 
     JsonObject b = doc["battery"].to<JsonObject>();
     b["pct"] = _battery.getPercentage();

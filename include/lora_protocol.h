@@ -160,11 +160,20 @@ struct __attribute__((packed)) PacketTelemetry {
     int16_t  pitch_deg10;    // Pitch angle in degrees * 10 (e.g. +5.3° -> 53)
     uint8_t  compass_flags;  // Bit 7: active (1=BNO055, 0=GPS_COG), Bit 6: home_set (1=Home RTL set), Bits 5..4: cal_sys (0..3), Bits 3..2: cal_mag (0..3), Bits 1..0: cal_imu (0..3)
 
+    // Contactless Coaxial Magnetic Anemometer (AS5600 0x36 + PCF8583 0x50)
+    uint16_t wind_speed_kn10; // Wind speed (TWS if true_wind else AWS) in knots * 10
+    uint16_t wind_gust_kn10;  // 3s Wind gust in knots * 10
+    uint16_t wind_dir_deg10;  // Wind direction (TWD if true_wind else AWA) in degrees * 10 (0..3599)
+    uint8_t  wind_flags;      // Bit 7: active, Bit 6: true_wind (1=TWS/TWD, 0=AWS/AWA), Bits 3..2: mag_status (0..3), Bit 1: dir_ok, Bit 0: spd_ok
+
     uint16_t checksum;
 };
 
-// Size of legacy PacketTelemetry before BNO055 fields were added (for backward-compatible RX)
-static constexpr size_t LORA_LEGACY_TELEMETRY_SIZE = sizeof(PacketTelemetry) - 5;
+static_assert(sizeof(PacketTelemetry) == 42, "PacketTelemetry must be 42 bytes");
+
+// Sizes of earlier PacketTelemetry revisions for backward-compatible RX
+static constexpr size_t LORA_V2_BNO_TELEMETRY_SIZE = sizeof(PacketTelemetry) - 7;
+static constexpr size_t LORA_LEGACY_TELEMETRY_SIZE = sizeof(PacketTelemetry) - 12;
 
 inline uint8_t pack_compass_flags(bool active, uint8_t cal_sys, uint8_t cal_mag, uint8_t cal_gyro = 0, uint8_t cal_accel = 0, bool home_set = false) {
     uint8_t imu = (cal_gyro < cal_accel) ? cal_gyro : cal_accel;
@@ -193,6 +202,35 @@ inline uint8_t unpack_compass_cal_mag(uint8_t flags) {
 
 inline uint8_t unpack_compass_cal_imu(uint8_t flags) {
     return flags & 0x03;
+}
+
+inline uint8_t pack_wind_flags(bool active, bool trueWind, uint8_t magStatus,
+                               bool dirOk = true, bool spdOk = true) {
+    return (active ? 0x80 : 0x00) |
+           (trueWind ? 0x40 : 0x00) |
+           ((magStatus & 0x03) << 2) |
+           (dirOk ? 0x02 : 0x00) |
+           (spdOk ? 0x01 : 0x00);
+}
+
+inline bool unpack_wind_active(uint8_t flags) {
+    return (flags & 0x80) != 0;
+}
+
+inline bool unpack_wind_true(uint8_t flags) {
+    return (flags & 0x40) != 0;
+}
+
+inline uint8_t unpack_wind_mag_status(uint8_t flags) {
+    return (flags >> 2) & 0x03;
+}
+
+inline bool unpack_wind_dir_ok(uint8_t flags) {
+    return (flags & 0x02) != 0;
+}
+
+inline bool unpack_wind_spd_ok(uint8_t flags) {
+    return (flags & 0x01) != 0;
 }
 
 // ------------------------------------------

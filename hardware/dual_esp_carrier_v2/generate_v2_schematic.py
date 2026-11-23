@@ -433,7 +433,7 @@ def build_symbol_catalog():
         ],
     ))
 
-    # --- DRV5032FADBZR Hall Sensor (SOT-23: 1=VCC, 2=OUT, 3=GND) ---
+    # --- DRV5032FADBZR / DRV5033AJQDBZR Hall Sensor (SOT-23: 1=VCC, 2=OUT, 3=GND) ---
     add(SymDef(
         "DRV5032", "U", ref_at=(0, 5.08, 0), val_at=(0, -5.08, 0),
         pin_names_hide=False, pin_numbers_hide=False, pin_names_offset=0.508,
@@ -442,6 +442,40 @@ def build_symbol_catalog():
             ("1", "VCC", -7.62, 2.54, 0, 2.54),
             ("3", "GND", -7.62, -2.54, 0, 2.54),
             ("2", "OUT", 7.62, 0, 180, 2.54),
+        ],
+    ))
+
+    # --- PCF8583T RTC / I2C Hardware Event Counter (SOIC-8: 0x50) ---
+    add(SymDef(
+        "PCF8583T", "U", ref_at=(0, 7.62, 0), val_at=(0, -7.62, 0),
+        pin_names_hide=False, pin_numbers_hide=False, pin_names_offset=0.508,
+        graphics=[rect_gr(-6.35, 6.35, 6.35, -6.35, w=0.254, fill="background")],
+        pins=[
+            ("8", "VDD", -8.89, 3.81, 0, 2.54),
+            ("1", "OSCI", -8.89, 1.27, 0, 2.54),
+            ("2", "OSCO", -8.89, -1.27, 0, 2.54),
+            ("4", "VSS", -8.89, -3.81, 0, 2.54),
+            ("5", "SDA", 8.89, 3.81, 180, 2.54),
+            ("6", "SCL", 8.89, 1.27, 180, 2.54),
+            ("7", "~{INT}", 8.89, -1.27, 180, 2.54),
+            ("3", "A0", 8.89, -3.81, 180, 2.54),
+        ],
+    ))
+
+    # --- AS5600-ASOM 12-bit Magnetic Rotary Encoder (SOIC-8: 0x36) ---
+    add(SymDef(
+        "AS5600", "U", ref_at=(0, 7.62, 0), val_at=(0, -7.62, 0),
+        pin_names_hide=False, pin_numbers_hide=False, pin_names_offset=0.508,
+        graphics=[rect_gr(-6.35, 6.35, 6.35, -6.35, w=0.254, fill="background")],
+        pins=[
+            ("1", "VDD5V", -8.89, 3.81, 0, 2.54),
+            ("2", "VDD3V3", -8.89, 1.27, 0, 2.54),
+            ("3", "OUT", -8.89, -1.27, 0, 2.54),
+            ("4", "GND", -8.89, -3.81, 0, 2.54),
+            ("6", "SDA", 8.89, 3.81, 180, 2.54),
+            ("7", "SCL", 8.89, 1.27, 180, 2.54),
+            ("5", "PGO", 8.89, -1.27, 180, 2.54),
+            ("8", "DIR", 8.89, -3.81, 180, 2.54),
         ],
     ))
 
@@ -1090,24 +1124,48 @@ def populate_schematic(sb):
     sb.label("GND", g(66), g(94), angle=0, justify="left")
 
     # ==========================================================================
-    # BLOCK 3: ONBOARD AI-THINKER RA-02 LORA 433MHz, LC29H GNSS & GY-BNO055 IMU
+    # BLOCK 3: ONBOARD AI-THINKER RA-02 LORA 433MHz, LC29H GNSS, IMU & WIND ANEMOMETER
     # ==========================================================================
     sb.add_section_box(
-        "3. ONBOARD AI-THINKER RA-02 LORA 433MHz, LC29H GNSS & GY-BNO055 IMU",
-        "Factory-Mounted SX1278 Ra-02 (IPEX/U.FL, SPI), Back GNSS UART Port (J6) & Left-Edge I2C IMU Port (J_IMU)",
+        "3. RA-02 LORA, LC29H GNSS, IMU, WIND PORT & BREAKAWAY ANEMOMETER SUB-BOARD",
+        "SX1278 Ra-02 (SPI), Back GNSS (J6), I2C Ports (J_IMU, J_WIND) & Top-Right Breakaway Coaxial Anemometer",
         6, 117, 108, 224,
     )
     sb.place("Ra02_LoRa", "U_LORA", 34, 148, ref_offset=(0, -13.97), val_offset=(0, 13.97))
     sb.auto_pin("U_LORA", length_g=4)
-    sb.place("C_Vert", "C_LORA", 62, 148, ref_offset=(2.54, -1.27), val_offset=(2.54, 1.27))
+    sb.place("C_Vert", "C_LORA", 58, 148, ref_offset=(2.54, -1.27), val_offset=(2.54, 1.27))
     sb.stub("C_LORA", "1", length_g=2, side="U")
     sb.stub("C_LORA", "2", length_g=2, side="D")
 
-    sb.place("Conn_01x04_L", "J_IMU", 90, 146)
+    sb.place("Conn_01x04_L", "J_IMU", 90, 136)
     sb.auto_pin("J_IMU", length_g=4)
 
-    sb.place("Conn_01x07_L", "J6", 58, 192)
+    sb.place("Conn_01x04_L", "J_WIND", 90, 155)
+    sb.auto_pin("J_WIND", length_g=4)
+
+    sb.place("Conn_01x07_L", "J6", 46, 192)
     sb.auto_pin("J6", length_g=4)
+
+    # Breakaway Coaxial Magnetic Anemometer Sub-Board (right bottom of Block 3)
+    sb.add_section_box("", "", 62, 169, 106, 222, solid=True)
+    sb.add_text("BREAKAWAY ANEMOMETER SUB-BOARD (I2C 0x36 + 0x50)", 64, 172, size=1.397, bold=True)
+    sb.place("Conn_01x04_R", "J_WIND_SUB", 68, 184)
+    sb.auto_pin("J_WIND_SUB", length_g=3)
+    sb.place("C_Vert_Flip", "C_W1", 80, 182, ref_offset=(2.54, -1.27), val_offset=(2.54, 1.27))
+    sb.stub("C_W1", "2", length_g=1, side="U")
+    sb.stub("C_W1", "1", length_g=1, side="D")
+    sb.place("C_Vert_Flip", "C_W2", 86, 182, ref_offset=(2.54, -1.27), val_offset=(2.54, 1.27))
+    sb.stub("C_W2", "2", length_g=1, side="U")
+    sb.stub("C_W2", "1", length_g=1, side="D")
+    sb.place("R_Vert", "R_WPU", 73, 212, ref_offset=(-2.54, -1.27), val_offset=(-2.54, 1.27))
+    sb.stub("R_WPU", "1", length_g=1, side="U")
+    sb.stub("R_WPU", "2", length_g=1, side="D")
+    sb.place("DRV5032", "U_WSPD", 68, 204, ref_offset=(0, -5.08), val_offset=(0, 5.08))
+    sb.auto_pin("U_WSPD", length_g=2)
+    sb.place("PCF8583T", "U_WCNT", 96, 188, ref_offset=(0, -8.89), val_offset=(0, 8.89))
+    sb.auto_pin("U_WCNT", length_g=3)
+    sb.place("AS5600", "U_WDIR", 96, 211, ref_offset=(0, -8.89), val_offset=(0, 8.89))
+    sb.auto_pin("U_WDIR", length_g=3)
 
     # ==========================================================================
     # BLOCK 4: ONBOARD ESP32-C6-WROOM-1-N8 SLAVE & DUAL-OR 3.3V LDO (Col 2 Top)

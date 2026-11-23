@@ -16,7 +16,11 @@ public:
         compassActive(false), compassHeading(0.0f),
         compassRawHeading(0.0f), compassRoll(0.0f), compassPitch(0.0f),
         compassOffset(0.0f), compassCalSys(0), compassCalGyro(0),
-        compassCalAccel(0), compassCalMag(0), compassI2cAddr(0x28) {
+        compassCalAccel(0), compassCalMag(0), compassI2cAddr(0x28),
+        windActive(false), windTrue(false), windAppSpeedKn(0.0f),
+        windGustKn(0.0f), windAppDirDeg(0.0f), windTrueSpeedKn(0.0f),
+        windTrueDirDeg(0.0f), windMagStatus(0), windDirOffset(0.0f),
+        windSpeedFactor(1.0f), windPulses(0) {
     rawSentence[0] = '\0';
     lastValidSentence[0] = '\0';
   }
@@ -228,6 +232,41 @@ public:
   uint8_t getCompassCalMag() const { return compassCalMag; }
   float getCompassOffset() const { return compassOffset; }
   uint8_t getCompassI2cAddr() const { return compassI2cAddr; }
+
+  void setWindData(bool active, float appSpeedKn, float gustKn,
+                   float appDirDeg, float trueSpeedKn, float trueDirDeg,
+                   bool trueValid, uint8_t magStatus = 0, float offsetDeg = 0.0f,
+                   float speedFactor = 1.0f, uint32_t pulses = 0) {
+    windActive = active;
+    windTrue = trueValid;
+    windAppSpeedKn = appSpeedKn;
+    windGustKn = gustKn;
+    windAppDirDeg = appDirDeg;
+    windTrueSpeedKn = trueSpeedKn;
+    windTrueDirDeg = trueDirDeg;
+    windMagStatus = magStatus;
+    windDirOffset = offsetDeg;
+    windSpeedFactor = speedFactor;
+    windPulses = pulses;
+  }
+
+  bool hasWind() const { return windActive; }
+  bool isWindTrue() const { return windTrue; }
+  float getWindSpeedKnots() const {
+    return windTrue ? windTrueSpeedKn : windAppSpeedKn;
+  }
+  float getWindGustKnots() const { return windGustKn; }
+  float getWindDirDeg() const {
+    return windTrue ? windTrueDirDeg : windAppDirDeg;
+  }
+  float getApparentWindSpeedKnots() const { return windAppSpeedKn; }
+  float getApparentWindDirDeg() const { return windAppDirDeg; }
+  float getTrueWindSpeedKnots() const { return windTrueSpeedKn; }
+  float getTrueWindDirDeg() const { return windTrueDirDeg; }
+  uint8_t getWindMagStatus() const { return windMagStatus; }
+  float getWindDirOffset() const { return windDirOffset; }
+  float getWindSpeedFactor() const { return windSpeedFactor; }
+  uint32_t getWindPulses() const { return windPulses; }
 
   float getGpsCourse() {
     if (isHwEnabled && (isLocked || gps.charsProcessed() > 0)) {
@@ -442,4 +481,16 @@ private:
   uint8_t compassCalAccel;
   uint8_t compassCalMag;
   uint8_t compassI2cAddr;
+
+  bool windActive;
+  bool windTrue;
+  float windAppSpeedKn;
+  float windGustKn;
+  float windAppDirDeg;
+  float windTrueSpeedKn;
+  float windTrueDirDeg;
+  uint8_t windMagStatus;
+  float windDirOffset;
+  float windSpeedFactor;
+  uint32_t windPulses;
 };

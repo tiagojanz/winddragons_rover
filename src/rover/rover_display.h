@@ -2207,22 +2207,21 @@ private:
   }
 
   // =========================================================================
-  // OPERAÇÃO -> NAVEGAÇÃO (GPS & BÚSSOLA BNO055)
+  // OPERAÇÃO -> NAVEGAÇÃO (GPS, BÚSSOLA BNO055 & ANEMÓMETRO I2C)
   // =========================================================================
   void renderNavPage(GPSTracker &gps, uint8_t motorStatus) {
     int cardY = 26;
     int cardH = 122;
 
-    // --- Left Card: Status, Speed & Heading (x=4..158) ---
+    // --- Left Card: GPS, Speed, Heading & Wind (x=4..158) ---
     canvas->fillRect(4, cardY, 154, cardH, UI_PANEL_BG);
     canvas->drawRect(4, cardY, 154, cardH, UI_CARD_BG);
 
     canvas->setTextColor(UI_LIGHTGREY);
     canvas->setTextSize(1);
-    canvas->setCursor(10, cardY + 6);
+    canvas->setCursor(10, cardY + 4);
     canvas->print("ESTADO GPS:");
-
-    canvas->setCursor(10, cardY + 18);
+    canvas->setCursor(10, cardY + 13);
     canvas->setTextSize(2);
     if (gps.hasFix()) {
       canvas->setTextColor(UI_GREEN);
@@ -2234,52 +2233,82 @@ private:
 
     canvas->setTextColor(UI_LIGHTGREY);
     canvas->setTextSize(1);
-    canvas->setCursor(10, cardY + 44);
+    canvas->setCursor(10, cardY + 33);
     canvas->print("VELOCIDADE:");
-    canvas->setCursor(10, cardY + 56);
+    canvas->setCursor(10, cardY + 42);
     canvas->setTextSize(2);
     canvas->setTextColor(UI_CYAN);
     canvas->printf("%.1f kn", gps.getSpeedKnots());
 
     canvas->setTextColor(UI_LIGHTGREY);
     canvas->setTextSize(1);
-    canvas->setCursor(10, cardY + 82);
+    canvas->setCursor(10, cardY + 62);
     canvas->print(gps.hasCompass() ? "PROA (BNO055):" : "RUMO DA PROA:");
-    canvas->setCursor(10, cardY + 94);
+    canvas->setCursor(10, cardY + 71);
     canvas->setTextSize(2);
     canvas->setTextColor(UI_WHITE);
     canvas->printf("%.0f deg", gps.getHeading());
 
-    // --- Right Card: Coordinates & Mode (x=162..316) ---
+    canvas->setTextColor(UI_LIGHTGREY);
+    canvas->setTextSize(1);
+    canvas->setCursor(10, cardY + 91);
+    canvas->print(gps.hasWind() ? (gps.isWindTrue() ? "VENTO REAL:" : "VENTO APAR:")
+                                : "VENTO (J_WIND):");
+    canvas->setCursor(10, cardY + 100);
+    canvas->setTextSize(2);
+    if (gps.hasWind()) {
+      canvas->setTextColor(UI_CYAN);
+      canvas->printf("%.1fkn %03.0fd", gps.getWindSpeedKnots(),
+                     gps.getWindDirDeg());
+    } else {
+      canvas->setTextColor(UI_LIGHTGREY);
+      canvas->print("SEM SENSOR");
+    }
+
+    // --- Right Card: Mode, Coordinates & Wind Gust (x=162..316) ---
     canvas->fillRect(162, cardY, 154, cardH, UI_PANEL_BG);
     canvas->drawRect(162, cardY, 154, cardH, UI_CARD_BG);
 
     canvas->setTextColor(UI_LIGHTGREY);
     canvas->setTextSize(1);
-    canvas->setCursor(168, cardY + 6);
+    canvas->setCursor(168, cardY + 4);
     canvas->print("MODO OPERACIONAL:");
-    canvas->setCursor(168, cardY + 18);
+    canvas->setCursor(168, cardY + 13);
     canvas->setTextSize(2);
     canvas->setTextColor(UI_YELLOW);
     canvas->printf("%.12s", get_motor_status_str(motorStatus));
 
     canvas->setTextColor(UI_LIGHTGREY);
     canvas->setTextSize(1);
-    canvas->setCursor(168, cardY + 44);
+    canvas->setCursor(168, cardY + 33);
     canvas->print("LATITUDE:");
-    canvas->setCursor(168, cardY + 56);
+    canvas->setCursor(168, cardY + 42);
     canvas->setTextSize(2);
     canvas->setTextColor(UI_WHITE);
     canvas->printf("%.5f", gps.getLatitude());
 
     canvas->setTextColor(UI_LIGHTGREY);
     canvas->setTextSize(1);
-    canvas->setCursor(168, cardY + 82);
+    canvas->setCursor(168, cardY + 62);
     canvas->print("LONGITUDE:");
-    canvas->setCursor(168, cardY + 94);
+    canvas->setCursor(168, cardY + 71);
     canvas->setTextSize(2);
     canvas->setTextColor(UI_WHITE);
     canvas->printf("%.5f", gps.getLongitude());
+
+    canvas->setTextColor(UI_LIGHTGREY);
+    canvas->setTextSize(1);
+    canvas->setCursor(168, cardY + 91);
+    canvas->print("RAJADA (3S):");
+    canvas->setCursor(168, cardY + 100);
+    canvas->setTextSize(2);
+    if (gps.hasWind()) {
+      canvas->setTextColor(gps.getWindGustKnots() >= 15.0f ? UI_YELLOW : UI_GREEN);
+      canvas->printf("%.1f kn", gps.getWindGustKnots());
+    } else {
+      canvas->setTextColor(UI_LIGHTGREY);
+      canvas->print("--.- kn");
+    }
 
     renderFooter("<-X / Clique BOOT: Voltar a Operacao");
   }

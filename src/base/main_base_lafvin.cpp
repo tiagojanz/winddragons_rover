@@ -323,20 +323,22 @@ void handleUartFromC6() {
 
         if (strncmp(rxBuf, "TELEM:", 6) == 0) {
           // Formato:
-          // TELEM:<id>:<voltMv>:<pct>:<lat7>:<lng7>:<spdCmS>:<head10>:<sats>:<fix>:<motSt>:<ancSt>:<depthCm>:<cmdId>:<rssi>:<snr>[:<roll10>:<pitch10>:<cmpFlags>]
+          // TELEM:<id>:<voltMv>:<pct>:<lat7>:<lng7>:<spdCmS>:<head10>:<sats>:<fix>:<motSt>:<ancSt>:<depthCm>:<cmdId>:<rssi>:<snr>[:<roll10>:<pitch10>:<cmpFlags>[:<wSpd10>:<wGust10>:<wDir10>:<wFlags>]]
           uint32_t roverId = 0, batMv = 0, batPct = 0, spdCmS = 0, head10 = 0;
           uint32_t sats = 0, fix = 0, motSt = 0, ancSt = 0, depthCm = 0,
                    cmdId = 0, cmpFlags = 0;
+          uint32_t wSpd10 = 0, wGust10 = 0, wDir10 = 0, wFlags = 0;
           long lat7 = 0, lng7 = 0;
           float rssi = 0.0f, snr = 0.0f;
           int roll10 = 0, pitch10 = 0;
 
-          int parsed =
-              sscanf(rxBuf + 6,
-                     "%u:%u:%u:%ld:%ld:%u:%u:%u:%u:%u:%u:%u:%u:%f:%f:%d:%d:%u",
-                     &roverId, &batMv, &batPct, &lat7, &lng7, &spdCmS, &head10,
-                     &sats, &fix, &motSt, &ancSt, &depthCm, &cmdId, &rssi, &snr,
-                     &roll10, &pitch10, &cmpFlags);
+          int parsed = sscanf(
+              rxBuf + 6,
+              "%u:%u:%u:%ld:%ld:%u:%u:%u:%u:%u:%u:%u:%u:%f:%f:%d:%d:%u:%u:%u:"
+              "%u:%u",
+              &roverId, &batMv, &batPct, &lat7, &lng7, &spdCmS, &head10, &sats,
+              &fix, &motSt, &ancSt, &depthCm, &cmdId, &rssi, &snr, &roll10,
+              &pitch10, &cmpFlags, &wSpd10, &wGust10, &wDir10, &wFlags);
           if (parsed >= 12 && roverId > 0) {
             PacketTelemetry pkt;
             memset(&pkt, 0, sizeof(pkt));
@@ -358,15 +360,26 @@ void handleUartFromC6() {
             pkt.roll_deg10 = (int16_t)roll10;
             pkt.pitch_deg10 = (int16_t)pitch10;
             pkt.compass_flags = (uint8_t)cmpFlags;
+            if (parsed >= 22) {
+              pkt.wind_speed_kn10 = (uint16_t)wSpd10;
+              pkt.wind_gust_kn10 = (uint16_t)wGust10;
+              pkt.wind_dir_deg10 = (uint16_t)wDir10;
+              pkt.wind_flags = (uint8_t)wFlags;
+            }
 
             loraReady = true;
             fleet.updateTelemetry(pkt, (int16_t)rssi);
             printLog(
                 "[BASE LAFVIN] <<< Telemetria Rover #%u (Bat: %.2fV %u%% "
-                "| Proa: %.1f° [%s] Roll:%.1f° Pitch:%.1f° | RSSI: %.1f dBm)\n",
+                "| Proa: %.1f° [%s] Vento: %.1fkn @ %.0f° [%s] | RSSI: %.1f "
+                "dBm)\n",
                 roverId, batMv / 1000.0f, batPct, head10 / 10.0f,
                 unpack_compass_active((uint8_t)cmpFlags) ? "BNO055" : "GPS",
-                roll10 / 10.0f, pitch10 / 10.0f, rssi);
+                pkt.wind_speed_kn10 / 10.0f, pkt.wind_dir_deg10 / 10.0f,
+                unpack_wind_active(pkt.wind_flags)
+                    ? (unpack_wind_true(pkt.wind_flags) ? "REAL" : "APAR")
+                    : "OFF",
+                rssi);
           }
         } else if (strncmp(rxBuf, "PONG:OTA:", 9) == 0) {
           printLog("[BASE LAFVIN] ★ C6 OTA: %s\n", rxBuf + 9);
