@@ -171,8 +171,8 @@ void sendHomeStatToMaster() {
   // Formato: HOME_STAT:<hasHomeSet>:<homeLat7>:<homeLng7>
   long hLat7 = static_cast<long>(homeLat * 10000000.0);
   long hLng7 = static_cast<long>(homeLng * 10000000.0);
-  snprintf(hmLine, sizeof(hmLine), "HOME_STAT:%d:%ld:%ld\n",
-           hasHomeSet ? 1 : 0, hLat7, hLng7);
+  snprintf(hmLine, sizeof(hmLine), "HOME_STAT:%d:%ld:%ld\n", hasHomeSet ? 1 : 0,
+           hLat7, hLng7);
   interSerial.print(hmLine);
 }
 
@@ -303,8 +303,10 @@ static void renderNauticalAnimMask(uint8_t mask, uint32_t now, uint16_t nLeds,
   }
 
   // Se Strobe Náutico (Bit 0) estiver selecionado:
-  // - Quando isolado: duplo-flash branco (40ms ON, 60ms OFF, 40ms ON, 460ms OFF)
-  // - Quando combinado com outras animações: sobrepõe o duplo-flash branco na janela ativa (0..40ms e 100..140ms)
+  // - Quando isolado: duplo-flash branco (40ms ON, 60ms OFF, 40ms ON, 460ms
+  // OFF)
+  // - Quando combinado com outras animações: sobrepõe o duplo-flash branco na
+  // janela ativa (0..40ms e 100..140ms)
   //   e executa as restantes animações nos 460ms restantes do ciclo!
   if (mask & NAV_ANIM_STROBE) {
     uint32_t strobePhase = now % 600;
@@ -355,10 +357,10 @@ static void renderNauticalAnimMask(uint8_t mask, uint32_t now, uint16_t nLeds,
                                     NAV_ANIM_POLICE,  NAV_ANIM_BUOY};
   for (uint8_t b = 0; b < 6; b++) {
     if (baseMask & candidateBits[b]) {
-      // Se Boia estiver combinada com outra animação mas buoyLightRole for NONE,
-      // ignorar o slot da boia para não criar pausa apagada
-      if (candidateBits[b] == NAV_ANIM_BUOY && buoyLightRole == BUOY_ROLE_NONE &&
-          baseMask != NAV_ANIM_BUOY) {
+      // Se Boia estiver combinada com outra animação mas buoyLightRole for
+      // NONE, ignorar o slot da boia para não criar pausa apagada
+      if (candidateBits[b] == NAV_ANIM_BUOY &&
+          buoyLightRole == BUOY_ROLE_NONE && baseMask != NAV_ANIM_BUOY) {
         continue;
       }
       activeBits[bitCount++] = candidateBits[b];
@@ -392,9 +394,8 @@ static void renderNauticalAnimMask(uint8_t mask, uint32_t now, uint16_t nLeds,
       ledForceRefresh = false;
       uint16_t half = nLeds / 2;
       for (uint16_t i = 0; i < nLeds; i++) {
-        strobeLeds.setPixelColor(i, (i < half)
-                                        ? strobeLeds.Color(255, 0, 0)
-                                        : strobeLeds.Color(0, 255, 0));
+        strobeLeds.setPixelColor(i, (i < half) ? strobeLeds.Color(255, 0, 0)
+                                               : strobeLeds.Color(0, 255, 0));
       }
       strobeLeds.show();
     }
@@ -426,15 +427,12 @@ static void renderNauticalAnimMask(uint8_t mask, uint32_t now, uint16_t nLeds,
     wasLit = true;
     lastPhaseLit = true;
     ledForceRefresh = false;
-    uint8_t cR = (ledSolidR == 0 && ledSolidG == 0 && ledSolidB == 0)
-                     ? 6
-                     : ledSolidR;
-    uint8_t cG = (ledSolidR == 0 && ledSolidG == 0 && ledSolidB == 0)
-                     ? 182
-                     : ledSolidG;
-    uint8_t cB = (ledSolidR == 0 && ledSolidG == 0 && ledSolidB == 0)
-                     ? 212
-                     : ledSolidB;
+    uint8_t cR =
+        (ledSolidR == 0 && ledSolidG == 0 && ledSolidB == 0) ? 6 : ledSolidR;
+    uint8_t cG =
+        (ledSolidR == 0 && ledSolidG == 0 && ledSolidB == 0) ? 182 : ledSolidG;
+    uint8_t cB =
+        (ledSolidR == 0 && ledSolidG == 0 && ledSolidB == 0) ? 212 : ledSolidB;
     uint16_t periodSteps = (nLeds > 1) ? ((nLeds - 1) * 2) : 1;
     uint16_t step = (now / 70) % periodSteps;
     int head = (step < nLeds) ? step : (periodSteps - step);
@@ -492,9 +490,9 @@ static void renderNauticalAnimMask(uint8_t mask, uint32_t now, uint16_t nLeds,
           if (half == 0)
             half = 1;
           for (uint16_t i = 0; i < nLeds; i++) {
-            strobeLeds.setPixelColor(
-                i, (i < half) ? strobeLeds.Color(255, 0, 0)
-                              : strobeLeds.Color(0, 255, 0));
+            strobeLeds.setPixelColor(i, (i < half)
+                                            ? strobeLeds.Color(255, 0, 0)
+                                            : strobeLeds.Color(0, 255, 0));
           }
         } else {
           uint32_t color = 0;
@@ -607,8 +605,9 @@ void updateStrobeLeds(uint32_t now) {
     }
     renderNauticalAnimMask(ledTestMask, now, nLeds, wasLit);
   }
-  // Prioridade 3: Execução Automática por Modo de Operação (0=IDLE .. 6=FAILSAFE)
-  // Permite executar qualquer animação ou combinação de animações configurada para o modo atual!
+  // Prioridade 3: Execução Automática por Modo de Operação (0=IDLE ..
+  // 6=FAILSAFE) Permite executar qualquer animação ou combinação de animações
+  // configurada para o modo atual!
   else {
     if (lastRenderedMode != LED_MODE_OFF) {
       lastRenderedMode = LED_MODE_OFF;
@@ -668,10 +667,10 @@ void sendLoRaTelemetry() {
       static_cast<uint16_t>(constrain(roundf(wGust * 10.0f), 0.0f, 6500.0f));
   packet.wind_dir_deg10 =
       static_cast<uint16_t>(constrain(roundf(wDir * 10.0f), 0.0f, 3599.0f));
-  packet.wind_flags = pack_wind_flags(
-      anemometer.isReady(), anemometer.isTrueWindValid(),
-      anemometer.getMagStatus(), anemometer.isDirReady(),
-      anemometer.isSpdReady());
+  packet.wind_flags =
+      pack_wind_flags(anemometer.isReady(), anemometer.isTrueWindValid(),
+                      anemometer.getMagStatus(), anemometer.isDirReady(),
+                      anemometer.isSpdReady());
 
   packet.checksum =
       calculate_checksum(reinterpret_cast<const uint8_t *>(&packet),
@@ -810,15 +809,17 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
       if (cmd->target_lat_deg7 != 0 || cmd->target_lng_deg7 != 0) {
         setRoverHome(cmd->target_lat_deg7 / 10000000.0,
                      cmd->target_lng_deg7 / 10000000.0);
-        printLog("[C6 ROVER] ★ Posicao Home/RTL definida via LoRa (coordenadas): "
-                 "%.6f, %.6f\n",
-                 homeLat, homeLng);
+        printLog(
+            "[C6 ROVER] ★ Posicao Home/RTL definida via LoRa (coordenadas): "
+            "%.6f, %.6f\n",
+            homeLat, homeLng);
       } else if (setRoverHomeFromCurrentGps()) {
         printLog("[C6 ROVER] ★ Posicao Home/RTL definida via LoRa (GPS atual): "
                  "%.6f, %.6f\n",
                  homeLat, homeLng);
       } else {
-        printLog("[C6 ROVER] ⚠ SET_HOME via LoRa: Sem coordenadas GPS validas!\n");
+        printLog(
+            "[C6 ROVER] ⚠ SET_HOME via LoRa: Sem coordenadas GPS validas!\n");
       }
       break;
     case ACTION_ALARM:
@@ -847,8 +848,9 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
       break;
     case ACTION_SET_BUOY_ROLE: { // 18: SET BUOY ROLE (LEDs de Regata)
 #if defined(PIN_STROBE_LEDS) && (PIN_STROBE_LEDS >= 0)
-      uint8_t newRole = (uint8_t)(cmd->target_depth_cm > 0 ? cmd->target_depth_cm
-                                                           : cmd->duration_s);
+      uint8_t newRole =
+          (uint8_t)(cmd->target_depth_cm > 0 ? cmd->target_depth_cm
+                                             : cmd->duration_s);
       if (newRole > BUOY_ROLE_GATE)
         newRole = BUOY_ROLE_NONE;
       buoyLightRole = newRole;
@@ -884,10 +886,10 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
       ledForceRefresh = true;
       updateStrobeLeds(millis());
       char syncMsg[96];
-      snprintf(syncMsg, sizeof(syncMsg),
-               "LED_MODES:%u:%u:%u:%u:%u:%u:%u\n", ledModeAnims[0],
-               ledModeAnims[1], ledModeAnims[2], ledModeAnims[3],
-               ledModeAnims[4], ledModeAnims[5], ledModeAnims[6]);
+      snprintf(syncMsg, sizeof(syncMsg), "LED_MODES:%u:%u:%u:%u:%u:%u:%u\n",
+               ledModeAnims[0], ledModeAnims[1], ledModeAnims[2],
+               ledModeAnims[3], ledModeAnims[4], ledModeAnims[5],
+               ledModeAnims[6]);
       interSerial.print(syncMsg);
       printLog("[C6 ROVER] ★ Animacoes Nauticas por Modo definidas via LoRa: "
                "[%u, %u, %u, %u, %u, %u, %u]\n",
@@ -956,7 +958,8 @@ void updateAutonomousNavigation() {
       } else {
         currentMotorStatus = MOTOR_IDLE;
       }
-      printLog("[C6 ROVER] ★ Chegada a Home/Destino concluida (Dist=%.2fm <= Raio=%.2fm)!\n",
+      printLog("[C6 ROVER] ★ Chegada a Home/Destino concluida (Dist=%.2fm <= "
+               "Raio=%.2fm)!\n",
                distM, waypointArrivalRadiusM);
     } else {
       double targetCourse = gps.courseTo(navTargetLat, navTargetLng);
@@ -1231,7 +1234,8 @@ void setup() {
     c6Prefs.putUChar("rck_rel", RACK_POS_RELEASED);
     c6Prefs.putBool("rck_inv", RACK_SERVO_INVERTED_DEFAULT);
     c6Prefs.putUChar("rck_ver", RACK_CONFIG_SAFE_VERSION);
-    Serial.println("[ACT ] Calibracao antiga da cremalheira limpa -> Iniciado em neutro seguro (90° / 1500 us)");
+    Serial.println("[ACT ] Calibracao antiga da cremalheira limpa -> Iniciado "
+                   "em neutro seguro (90° / 1500 us)");
   }
   uint8_t rckEng = c6Prefs.getUChar("rck_eng", RACK_POS_ENGAGED);
   uint8_t rckRel = c6Prefs.getUChar("rck_rel", RACK_POS_RELEASED);
@@ -1377,15 +1381,17 @@ void handleIncomingCommand(const char *cmdStr) {
       navTargetLat = homeLat;
       navTargetLng = homeLng;
       currentMotorStatus = MOTOR_RTL;
-      printLog("[C6 ROVER] ★ Modo RTL ativado -> Regressar a Home (%.6f, %.6f)\n",
-               homeLat, homeLng);
+      printLog(
+          "[C6 ROVER] ★ Modo RTL ativado -> Regressar a Home (%.6f, %.6f)\n",
+          homeLat, homeLng);
     } else {
       printLog("[C6 ROVER] ⚠ CMD:MODE:RTL ignorado: Home nao definido!\n");
     }
   } else if (strcmp(cmdStr, "CMD:SET_HOME") == 0) {
     if (setRoverHomeFromCurrentGps()) {
-      printLog("[C6 ROVER] ★ Posicao Home/RTL definida (GPS atual): %.6f, %.6f\n",
-               homeLat, homeLng);
+      printLog(
+          "[C6 ROVER] ★ Posicao Home/RTL definida (GPS atual): %.6f, %.6f\n",
+          homeLat, homeLng);
     } else {
       printLog("[C6 ROVER] ⚠ CMD:SET_HOME: Sem coordenadas GPS!\n");
     }
@@ -1397,8 +1403,9 @@ void handleIncomingCommand(const char *cmdStr) {
       printLog("[C6 ROVER] ★ Posicao Home/RTL definida em RAM: %.6f, %.6f\n",
                homeLat, homeLng);
     } else if (setRoverHomeFromCurrentGps()) {
-      printLog("[C6 ROVER] ★ Posicao Home/RTL definida (GPS atual): %.6f, %.6f\n",
-               homeLat, homeLng);
+      printLog(
+          "[C6 ROVER] ★ Posicao Home/RTL definida (GPS atual): %.6f, %.6f\n",
+          homeLat, homeLng);
     }
   } else if (strcmp(cmdStr, "CMD:CLEAR_HOME") == 0) {
     clearRoverHome();
@@ -1418,7 +1425,8 @@ void handleIncomingCommand(const char *cmdStr) {
       }
       c6Prefs.putFloat("rtl_rad", waypointArrivalRadiusM);
       c6Prefs.putFloat("hold_rad", stationKeepingToleranceM);
-      printLog("[C6 ROVER] ★ Raio de chegada RTL=%.1fm | Hold=%.1fm gravado em NVS\n",
+      printLog("[C6 ROVER] ★ Raio de chegada RTL=%.1fm | Hold=%.1fm gravado em "
+               "NVS\n",
                waypointArrivalRadiusM, stationKeepingToleranceM);
     }
   } else if (strncmp(cmdStr, "CMD:TX_TELEM", 12) == 0) {
@@ -1464,7 +1472,8 @@ void handleIncomingCommand(const char *cmdStr) {
       rel = constrain(rel, 0, 180);
       bool invBool = (inv != 0);
       if (eng == 10 && rel == 160) {
-        printLog("[C6 ROVER] ⚠ Ignorada config legada extrema (10°/160°) vinda do Master; mantido neutro seguro 90°\n");
+        printLog("[C6 ROVER] ⚠ Ignorada config legada extrema (10°/160°) vinda "
+                 "do Master; mantido neutro seguro 90°\n");
       } else {
         actuators.setRackConfig((uint8_t)eng, (uint8_t)rel, invBool, true);
         c6Prefs.putUChar("rck_eng", (uint8_t)eng);
@@ -1703,8 +1712,9 @@ void handleIncomingCommand(const char *cmdStr) {
     }
     ledForceRefresh = true;
     updateStrobeLeds(now);
-    printLog("[C6 ROVER] ★ Teste Combinacao Animacoes WS2812B Mask=0x%02X (%u)\n",
-             ledTestMask, ledTestMask);
+    printLog(
+        "[C6 ROVER] ★ Teste Combinacao Animacoes WS2812B Mask=0x%02X (%u)\n",
+        ledTestMask, ledTestMask);
 #endif
   } else if (strncmp(cmdStr, "CMD:C6LED:BRIGHT:", 17) == 0) {
     int brt = atoi(cmdStr + 17);
@@ -1835,7 +1845,8 @@ void handleIncomingCommand(const char *cmdStr) {
     float fac = anemometer.getSpeedFactor();
     int n = sscanf(cmdStr + 13, "%f:%f", &off, &fac);
     if (n >= 1) {
-      anemometer.setCalibration(off, (n >= 2) ? fac : anemometer.getSpeedFactor());
+      anemometer.setCalibration(off,
+                                (n >= 2) ? fac : anemometer.getSpeedFactor());
       c6Prefs.putFloat("wnd_off", anemometer.getDirOffsetDeg());
       c6Prefs.putFloat("wnd_fac", anemometer.getSpeedFactor());
       sendWindStatToMaster();
@@ -1848,8 +1859,7 @@ void handleIncomingCommand(const char *cmdStr) {
     sendWindStatToMaster();
     printLog("[C6 ROVER] ★ Re-scan I2C Anemometro J_WIND: %s (AS5600=%s, "
              "PCF8583=%s)\n",
-             ok ? "ONLINE" : "OFFLINE",
-             anemometer.isDirReady() ? "OK" : "NO",
+             ok ? "ONLINE" : "OFFLINE", anemometer.isDirReady() ? "OK" : "NO",
              anemometer.isSpdReady() ? "OK" : "NO");
   } else if (strcmp(cmdStr, "CMD:WIND_DIAG") == 0) {
     anemometer.update();
@@ -1860,7 +1870,8 @@ void handleIncomingCommand(const char *cmdStr) {
              "(Valid=%d) | Off=%.1f° Fac=%.3f\n",
              PIN_C6_EXP_SDA, PIN_C6_EXP_SCL,
              anemometer.isReady() ? "ONLINE" : "OFFLINE",
-             anemometer.isDirReady() ? "OK" : "NO", anemometer.getMagStatusStr(),
+             anemometer.isDirReady() ? "OK" : "NO",
+             anemometer.getMagStatusStr(),
              anemometer.isSpdReady() ? "OK" : "NO",
              (unsigned long)anemometer.getTotalPulses(),
              anemometer.getApparentSpeedKnots(), anemometer.getApparentDirDeg(),

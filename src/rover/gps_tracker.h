@@ -13,14 +13,14 @@ public:
         rawIdx(0), totalBytesReceived(0), manualLat(0.0), manualLng(0.0),
         manualSpeed(0.0f), manualHeading(0.0f), manualSats(0), manualFix(false),
         hasManualData(false), homeSet(false), homeLat(0.0), homeLng(0.0),
-        compassActive(false), compassHeading(0.0f),
-        compassRawHeading(0.0f), compassRoll(0.0f), compassPitch(0.0f),
-        compassOffset(0.0f), compassCalSys(0), compassCalGyro(0),
-        compassCalAccel(0), compassCalMag(0), compassI2cAddr(0x28),
-        windActive(false), windTrue(false), windAppSpeedKn(0.0f),
-        windGustKn(0.0f), windAppDirDeg(0.0f), windTrueSpeedKn(0.0f),
-        windTrueDirDeg(0.0f), windMagStatus(0), windDirOffset(0.0f),
-        windSpeedFactor(1.0f), windPulses(0) {
+        compassActive(false), compassHeading(0.0f), compassRawHeading(0.0f),
+        compassRoll(0.0f), compassPitch(0.0f), compassOffset(0.0f),
+        compassCalSys(0), compassCalGyro(0), compassCalAccel(0),
+        compassCalMag(0), compassI2cAddr(0x28), windActive(false),
+        windTrue(false), windAppSpeedKn(0.0f), windGustKn(0.0f),
+        windAppDirDeg(0.0f), windTrueSpeedKn(0.0f), windTrueDirDeg(0.0f),
+        windMagStatus(0), windDirOffset(0.0f), windSpeedFactor(1.0f),
+        windPulses(0) {
     rawSentence[0] = '\0';
     lastValidSentence[0] = '\0';
   }
@@ -233,9 +233,9 @@ public:
   float getCompassOffset() const { return compassOffset; }
   uint8_t getCompassI2cAddr() const { return compassI2cAddr; }
 
-  void setWindData(bool active, float appSpeedKn, float gustKn,
-                   float appDirDeg, float trueSpeedKn, float trueDirDeg,
-                   bool trueValid, uint8_t magStatus = 0, float offsetDeg = 0.0f,
+  void setWindData(bool active, float appSpeedKn, float gustKn, float appDirDeg,
+                   float trueSpeedKn, float trueDirDeg, bool trueValid,
+                   uint8_t magStatus = 0, float offsetDeg = 0.0f,
                    float speedFactor = 1.0f, uint32_t pulses = 0) {
     windActive = active;
     windTrue = trueValid;

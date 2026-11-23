@@ -632,7 +632,8 @@ void loop() {
             calc = calculate_checksum(buffer, sizeof(PacketTelemetry) -
                                                   sizeof(pktVal.checksum));
           } else {
-            // Pacote v2 (33 bytes, sem vento) ou legado (28 bytes, sem BNO055/vento)
+            // Pacote v2 (33 bytes, sem vento) ou legado (28 bytes, sem
+            // BNO055/vento)
             size_t payloadLen = (size_t)len - sizeof(uint16_t);
             memcpy(&pktVal, buffer, payloadLen);
             memcpy(&rxChecksum, buffer + payloadLen, sizeof(uint16_t));
@@ -655,33 +656,30 @@ void loop() {
             // Transmitir telemetria do Rover para o Lafvin Master via UART:
             // TELEM:<id>:<voltMv>:<pct>:<lat7>:<lng7>:<spdCmS>:<head10>:<sats>:<fix>:<motSt>:<ancSt>:<depthCm>:<cmdId>:<rssi>:<snr>:<roll10>:<pitch10>:<cmpFlags>:<wSpd10>:<wGust10>:<wDir10>:<wFlags>
             char telemLine[256];
-            snprintf(telemLine, sizeof(telemLine),
-                     "TELEM:%u:%u:%u:%ld:%ld:%u:%u:%u:%u:%u:%u:%u:%u:%.1f:%.1f:"
-                     "%d:%d:%u:%u:%u:%u:%u\n",
-                     pkt->rover_id, pkt->battery_mv, pkt->battery_pct,
-                     (long)pkt->lat_deg7, (long)pkt->lng_deg7, pkt->speed_cm_s,
-                     pkt->heading_deg10, pkt->satellites, pkt->fix_quality,
-                     pkt->motor_status, pkt->anchor_status,
-                     pkt->anchor_depth_cm, pkt->last_cmd_id, rssi, snr,
-                     (int)pkt->roll_deg10, (int)pkt->pitch_deg10,
-                     (unsigned)pkt->compass_flags,
-                     (unsigned)pkt->wind_speed_kn10,
-                     (unsigned)pkt->wind_gust_kn10,
-                     (unsigned)pkt->wind_dir_deg10,
-                     (unsigned)pkt->wind_flags);
+            snprintf(
+                telemLine, sizeof(telemLine),
+                "TELEM:%u:%u:%u:%ld:%ld:%u:%u:%u:%u:%u:%u:%u:%u:%.1f:%.1f:"
+                "%d:%d:%u:%u:%u:%u:%u\n",
+                pkt->rover_id, pkt->battery_mv, pkt->battery_pct,
+                (long)pkt->lat_deg7, (long)pkt->lng_deg7, pkt->speed_cm_s,
+                pkt->heading_deg10, pkt->satellites, pkt->fix_quality,
+                pkt->motor_status, pkt->anchor_status, pkt->anchor_depth_cm,
+                pkt->last_cmd_id, rssi, snr, (int)pkt->roll_deg10,
+                (int)pkt->pitch_deg10, (unsigned)pkt->compass_flags,
+                (unsigned)pkt->wind_speed_kn10, (unsigned)pkt->wind_gust_kn10,
+                (unsigned)pkt->wind_dir_deg10, (unsigned)pkt->wind_flags);
             interSerial.print(telemLine);
-            printLog("[BASE C6] <<< RF Telemetria Rover #%u (Proa: %.1f° [%s] "
-                     "Vento: %.1fkn @ %.0f° [%s] | RSSI: %.1f dBm, SNR: %.1f dB) | "
-                     "Total RX: %u\n",
-                     pkt->rover_id, pkt->heading_deg10 / 10.0f,
-                     unpack_compass_active(pkt->compass_flags) ? "BNO055"
-                                                               : "GPS",
-                     pkt->wind_speed_kn10 / 10.0f,
-                     pkt->wind_dir_deg10 / 10.0f,
-                     unpack_wind_active(pkt->wind_flags)
-                         ? (unpack_wind_true(pkt->wind_flags) ? "REAL" : "APAR")
-                         : "OFF",
-                     rssi, snr, rxTelemCount);
+            printLog(
+                "[BASE C6] <<< RF Telemetria Rover #%u (Proa: %.1f° [%s] "
+                "Vento: %.1fkn @ %.0f° [%s] | RSSI: %.1f dBm, SNR: %.1f dB) | "
+                "Total RX: %u\n",
+                pkt->rover_id, pkt->heading_deg10 / 10.0f,
+                unpack_compass_active(pkt->compass_flags) ? "BNO055" : "GPS",
+                pkt->wind_speed_kn10 / 10.0f, pkt->wind_dir_deg10 / 10.0f,
+                unpack_wind_active(pkt->wind_flags)
+                    ? (unpack_wind_true(pkt->wind_flags) ? "REAL" : "APAR")
+                    : "OFF",
+                rssi, snr, rxTelemCount);
 
             sendLoraStatToMaster();
           }

@@ -88,13 +88,13 @@ Como o sensor Hall precisa de `3.3V` + sinal e os dois servos precisam de `5V` +
 | Pino | Etiqueta PCB | Ligação / Função | Destino na Sub-Placa |
 | :---: | :---: | :--- | :--- |
 | **1** | `GND` | Massa comum (barra branca) | `SRV_WIN:1`, `SRV_RCK:1`, `U_HALL:3` |
-| **2** | `5V` | `+5V_SERVO` (vindo do `BEC IN`) | `SRV_WIN:2`, `SRV_RCK:2`, `C_SRV` (22uF) |
-| **3** | `3V3` | `+3.3V` dos ESP32 (`/+3V3_C6`) | `U_HALL:1` (`DRV5032 VCC`), `C_HALL` (100nF) |
-| **4** | `HAL` | Sinal Anchor Hall (`/ANCHOR_HALL`) | `U_HALL:2` (`DRV5032 OUT`) |
+| **2** | `3V3` | `+3.3V` dos ESP32 (`/+3V3_C6`) | `U_HALL:1` (`DRV5032 VCC`), `C_HALL` (100nF) |
+| **3** | `HAL` | Sinal Anchor Hall (`/ANCHOR_HALL`) | `U_HALL:2` (`DRV5032 OUT`) |
+| **4** | `5V` | `+5V_SERVO` (entre `HAL` e `WIN`, vindo do `BEC IN`) | `SRV_WIN:2`, `SRV_RCK:2`, `C_SRV` (22uF) |
 | **5** | `WIN` | Sinal PWM Winch (`/SERVO_WINCH`) | `SRV_WIN:3` (`WIN`) |
 | **6** | `RCK` | Sinal PWM Rack (`/SERVO_RACK`) | `SRV_RCK:3` (`RCK`) |
 
-*(Dica de montagem: na sub-placa destacada pode soldar pin headers retos ou a 90° em `J_WINCH_SUB`, `SRV_WIN` e `SRV_RCK` consoante o ângulo de saída dos cabos na estrutura do guincho).*
+*(Dica de montagem: os **pinos `1–2–3` (`GND / 3V3 / HAL`) formam diretamente uma sequência standard de 3 pinos tipo ficha de servo/JST (`GND - V+ - SIG`)** — caso ligue os servos `WIN`/`RCK` acima no bloco `RC SERVOS (BEC)`, pode encaixar diretamente um cabo padrão de 3 fios para o sensor Hall nos pinos inferiores `1–2–3`. Na sub-placa destacada pode soldar pin headers retos ou a 90° em `J_WINCH_SUB`, `SRV_WIN` e `SRV_RCK` consoante o ângulo de saída dos cabos na estrutura do guincho).*
 
 ---
 

@@ -1590,15 +1590,16 @@ def main():
         new_blocks.append(j_blk)
 
     # J_WINCH_HUB (1x06 90-deg lateral on Left Edge @ 4.40, 91.20, rot=180, aligned with J_BAL_MOT):
-    # Bottom-to-top: 1:GND (91.20), 2:+5V_SERVO (88.66), 3:+3V3_C6 (86.12), 4:ANCHOR_HALL (83.58), 5:SERVO_WINCH (81.04), 6:SERVO_RACK (78.50)
+    # Bottom-to-top: 1:GND (91.20), 2:+3V3_C6 (88.66), 3:ANCHOR_HALL (86.12), 4:+5V_SERVO (83.58), 5:SERVO_WINCH (81.04), 6:SERVO_RACK (78.50)
+    # Pins 1-2-3 (GND / 3V3 / HAL) match a standard 3-pin servo/JST plug (GND - V+ - SIG); 5V sits between HAL and WIN
     j_winch_blk = load_std_footprint(
         "Connector_PinHeader_2.54mm.pretty/PinHeader_1x06_P2.54mm_Horizontal.kicad_mod",
         "J_WINCH_HUB", "WINCH_HUB_6P", 4.40, 91.20, rot=180,
         pad_nets={
             "1": "/GND",
-            "2": "/+5V_SERVO",
-            "3": "/+3V3_C6",
-            "4": "/ANCHOR_HALL",
+            "2": "/+3V3_C6",
+            "3": "/ANCHOR_HALL",
+            "4": "/+5V_SERVO",
             "5": "/SERVO_WINCH",
             "6": "/SERVO_RACK",
         },
@@ -1753,9 +1754,9 @@ def main():
         "J_WINCH_SUB", "WINCH_6P_IN", 16.00, 96.40, rot=90,
         pad_nets={
             "1": "/HALL_GND",
-            "2": "/SUB_5V",
-            "3": "/HALL_VCC",
-            "4": "/HALL_OUT",
+            "2": "/HALL_VCC",
+            "3": "/HALL_OUT",
+            "4": "/SUB_5V",
             "5": "/SUB_WIN",
             "6": "/SUB_RCK",
         },
@@ -2645,13 +2646,9 @@ def main():
     routes.append(make_via(29.80, 70.25, "/STROBE_DIN", size=0.50, drill=0.30))
     routes += make_route([(29.80, 70.25), (35.95, 70.25), (36.61, 69.59), P("U_C6", 17)], 0.25, "F.Cu", "/STROBE_DIN")
 
-    routes += make_route([P("J_WINCH_HUB", 4), (7.00, 83.58)], 0.25, "F.Cu", "/ANCHOR_HALL")
-    routes.append(make_via(7.00, 83.58, "/ANCHOR_HALL", size=0.50, drill=0.30))
-    routes += make_route([(7.00, 83.58), (7.00, 80.20)], 0.25, "B.Cu", "/ANCHOR_HALL")
-    routes.append(make_via(7.00, 80.20, "/ANCHOR_HALL", size=0.50, drill=0.30))
-    routes += make_route([(7.00, 80.20), (29.20, 80.20)], 0.25, "F.Cu", "/ANCHOR_HALL")
-    routes.append(make_via(29.20, 80.20, "/ANCHOR_HALL", size=0.50, drill=0.30))
-    routes += make_route([(29.20, 80.20), (29.20, 71.20)], 0.25, "B.Cu", "/ANCHOR_HALL")
+    routes += make_route([P("J_WINCH_HUB", 3), (29.20, 86.12)], 0.25, "F.Cu", "/ANCHOR_HALL")
+    routes.append(make_via(29.20, 86.12, "/ANCHOR_HALL", size=0.50, drill=0.30))
+    routes += make_route([(29.20, 86.12), (29.20, 71.20)], 0.25, "B.Cu", "/ANCHOR_HALL")
     routes.append(make_via(29.20, 71.20, "/ANCHOR_HALL", size=0.50, drill=0.30))
     routes += make_route([(29.20, 71.20), (35.80, 71.20), (36.14, 70.86), P("U_C6", 18)], 0.25, "F.Cu", "/ANCHOR_HALL")
 
@@ -2728,9 +2725,9 @@ def main():
     routes += make_route([(44.20, 60.80), P("U_ADS1", 8)], 0.22, "F.Cu", "/+3V3_C6")
 
     routes.append(make_via(28.10, 60.85, "/+3V3_C6", size=0.60, drill=0.32))
-    routes += make_route([(28.10, 60.85), (28.10, 86.12)], 0.35, "B.Cu", "/+3V3_C6")
-    routes.append(make_via(28.10, 86.12, "/+3V3_C6", size=0.60, drill=0.32))
-    routes += make_route([(28.10, 86.12), P("J_WINCH_HUB", 3)], 0.40, "F.Cu", "/+3V3_C6")
+    routes += make_route([(28.10, 60.85), (28.10, 88.66)], 0.35, "B.Cu", "/+3V3_C6")
+    routes.append(make_via(28.10, 88.66, "/+3V3_C6", size=0.60, drill=0.32))
+    routes += make_route([(28.10, 88.66), P("J_WINCH_HUB", 2)], 0.40, "F.Cu", "/+3V3_C6")
 
     # I2C SDA (/EXP_IO1): F.Cu horiz Y=65.05 (44.70..60.00) + B.Cu spine X=60.00 (37.20..73.85) -> upper-left -> J_IMU:3
     routes += make_route([P("U_ADS1", 9), (44.70, 65.05), (60.00, 65.05)], 0.22, "F.Cu", "/EXP_IO1")
@@ -2902,10 +2899,10 @@ def main():
     routes.append(make_via(9.80, 24.50, "/+5V_SERVO", size=0.70, drill=0.35))
     routes += make_route([(9.80, 24.50), (12.70, 24.50)], 0.60, "F.Cu", "/+5V_SERVO")
     routes.append(make_via(12.70, 24.50, "/+5V_SERVO", size=0.70, drill=0.35))
-    routes += make_route([(12.70, 24.50), (12.70, 76.80), (12.70, 88.66)], 0.60, "B.Cu", "/+5V_SERVO")
+    routes += make_route([(12.70, 24.50), (12.70, 76.80), (12.70, 83.58)], 0.60, "B.Cu", "/+5V_SERVO")
 
-    routes.append(make_via(12.70, 88.66, "/+5V_SERVO", size=0.70, drill=0.35))
-    routes += make_route([(12.70, 88.66), P("J_WINCH_HUB", 2)], 0.60, "F.Cu", "/+5V_SERVO")
+    routes.append(make_via(12.70, 83.58, "/+5V_SERVO", size=0.70, drill=0.35))
+    routes += make_route([(12.70, 83.58), P("J_WINCH_HUB", 4)], 0.60, "F.Cu", "/+5V_SERVO")
 
     routes.append(make_via(12.70, 76.80, "/+5V_SERVO", size=0.70, drill=0.35))
     routes += make_route([(12.70, 76.80), (6.94, 76.80)], 0.60, "F.Cu", "/+5V_SERVO")
@@ -2913,10 +2910,10 @@ def main():
     routes += make_route([P("ESC", 2), P("RUD", 2), P("WIN", 2), P("RCK", 2), P("STRB", 2), (6.94, 76.80)], 0.70, "B.Cu", "/+5V_SERVO")
 
     # 7. Breakaway Sub-Board Routing (isolated /HALL_*, /SUB_* nets; F.Cu=Horiz, B.Cu=Vert cross-unders)
-    routes += make_route([P("J_WINCH_SUB", 2), (18.54, 98.25)], 0.55, "B.Cu", "/SUB_5V")
-    routes.append(make_via(18.54, 98.25, "/SUB_5V", size=0.65, drill=0.35))
+    routes += make_route([P("J_WINCH_SUB", 4), (23.62, 98.25)], 0.55, "B.Cu", "/SUB_5V")
+    routes.append(make_via(23.62, 98.25, "/SUB_5V", size=0.65, drill=0.35))
     routes += make_route([
-        (18.54, 98.25), (30.50, 98.25), (31.40, 97.35), P("C_SRV", 1), (32.00, 97.35), (32.90, 98.25), (46.14, 98.25),
+        (23.62, 98.25), (30.50, 98.25), (31.40, 97.35), P("C_SRV", 1), (32.00, 97.35), (32.90, 98.25), (46.14, 98.25),
     ], 0.50, "F.Cu", "/SUB_5V")
     routes.append(make_via(37.24, 98.25, "/SUB_5V", size=0.60, drill=0.30))
     routes += make_route([(37.24, 98.25), P("SRV_WIN", 2)], 0.55, "B.Cu", "/SUB_5V")
@@ -2935,15 +2932,15 @@ def main():
     routes.append(make_via(48.68, 93.45, "/SUB_RCK", size=0.50, drill=0.30))
     routes += make_route([(48.68, 93.45), P("SRV_RCK", 3)], 0.25, "B.Cu", "/SUB_RCK")
 
-    routes += make_route([P("J_WINCH_SUB", 3), (21.08, 99.15)], 0.35, "B.Cu", "/HALL_VCC")
-    routes.append(make_via(21.08, 99.15, "/HALL_VCC", size=0.55, drill=0.30))
+    routes += make_route([P("J_WINCH_SUB", 2), (18.54, 99.15)], 0.35, "B.Cu", "/HALL_VCC")
+    routes.append(make_via(18.54, 99.15, "/HALL_VCC", size=0.55, drill=0.30))
     routes += make_route([
-        (21.08, 99.15), (72.50, 99.15), (73.50, 98.15), (73.50, 95.45), P("C_HALL", 2), P("U_HALL", 1),
+        (18.54, 99.15), (72.50, 99.15), (73.50, 98.15), (73.50, 95.45), P("C_HALL", 2), P("U_HALL", 1),
     ], 0.35, "F.Cu", "/HALL_VCC")
 
-    routes += make_route([P("J_WINCH_SUB", 4), (23.62, 94.03)], 0.25, "B.Cu", "/HALL_OUT")
-    routes.append(make_via(23.62, 94.03, "/HALL_OUT", size=0.50, drill=0.30))
-    routes += make_route([(23.62, 94.03), (83.80, 94.03)], 0.25, "F.Cu", "/HALL_OUT")
+    routes += make_route([P("J_WINCH_SUB", 3), (21.08, 94.03)], 0.25, "B.Cu", "/HALL_OUT")
+    routes.append(make_via(21.08, 94.03, "/HALL_OUT", size=0.50, drill=0.30))
+    routes += make_route([(21.08, 94.03), (83.80, 94.03)], 0.25, "F.Cu", "/HALL_OUT")
     routes.append(make_via(83.80, 94.03, "/HALL_OUT", size=0.50, drill=0.30))
     routes += make_route([(83.80, 94.03), (83.80, 97.35)], 0.25, "B.Cu", "/HALL_OUT")
     routes.append(make_via(83.80, 97.35, "/HALL_OUT", size=0.50, drill=0.30))
@@ -3500,8 +3497,8 @@ def main():
         silk.append(make_silk_rect(1.20, 77.15, 7.65, 92.95, lyr, 0.15, False))
         silk.append(make_silk_text("WINCH 6P HUB", 8.65, 85.05, 90, lyr, 0.50, 0.10, True))
         for lbl, py, is_gnd in [
-            ("GND", 91.20, True), ("5V", 88.66, False), ("3V3", 86.12, False),
-            ("HAL", 83.58, False), ("WIN", 81.04, False), ("RCK", 78.50, False),
+            ("GND", 91.20, True), ("3V3", 88.66, False), ("HAL", 86.12, False),
+            ("5V", 83.58, False), ("WIN", 81.04, False), ("RCK", 78.50, False),
         ]:
             silk.append(make_silk_text(lbl, 6.35, py, 0, lyr, 0.44, 0.09, is_gnd))
     silk.extend(make_gnd_bar_both(4.40, 92.55))
@@ -3509,7 +3506,7 @@ def main():
     # --- 3. EXTENDED BREAKAWAY WINCH+HALL SUB-BOARD SILKSCREEN (Both Sides) ---
     for lyr in ("F.SilkS", "B.SilkS"):
         silk.append(make_silk_text("WINCH+HALL SUB", 22.4, 93.5, 0, lyr, 0.52, 0.10, True))
-        for lbl, px in [("G", 16.00), ("5V", 18.54), ("3V", 21.08), ("H", 23.62), ("W", 26.16), ("R", 28.70)]:
+        for lbl, px in [("G", 16.00), ("3V", 18.54), ("H", 21.08), ("5V", 23.62), ("W", 26.16), ("R", 28.70)]:
             silk.append(make_silk_text(lbl, px, 98.3, 0, lyr, 0.50, 0.10, lbl == "G"))
         silk.append(make_silk_text("SRV_WIN", 37.24, 93.6, 0, lyr, 0.52, 0.10, True))
         for lbl, px in [("G", 34.70), ("5V", 37.24), ("W", 39.78)]:
