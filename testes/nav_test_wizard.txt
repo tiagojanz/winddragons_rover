@@ -1,0 +1,109 @@
+====================================================================
+  WINDDRAGONS ROVER - RELATORIO DO WIZARD DE NAVEGACAO / RTL
+====================================================================
+Rover ID       : ROVER-03
+Firmware Master: v2.1.17 (Nov  9 2026 10:15:56)
+Firmware C6    : v2.1.18
+Sessao / Uptime: Run #3 | Uptime=423 s
+Sentido Motor  : NORMAL (PADRAO)
+Resultado Geral: APROVADO (OK)
+Diagnostico 1  : APROVADO: BUSSOLA E 
+--------------------------------------------------------------------
+PASSO 1/5: APONTAR PROA PARA NORTE (0 deg) E DEFINIR HOME
+--------------------------------------------------------------------
+Instrucao Enviada  : Segurar Rover no ponto HOME com a PROA apontada para NORTE (0 deg)
+Tempo Decorrido    : 12.8 s
+GPS Fix / Sats     : FIX_3D (32 sats) | Vel=0.03 kn | GPS COG=299.3 deg
+Coordenadas GPS    : Lat=38.7131566, Lng=-8.9556324
+Distancia ao HOME  : 0.00 m
+Azimute Caminhada  : 0.0 deg (HOME -> Posicao Atual)
+Rumo p/ Voltar HOME: 0.0 deg (Posicao Atual -> HOME)
+Bussola GY-BNO055  : ONLINE (I2C 0x29) | Cal Sys=2 Gyr=3 Acc=1 Mag=1
+Leitura BNO055     : Raw=0.6 deg | Offset=-0.1 deg -> Fused(Proa)=0.5 deg
+Inclinacao         : Roll=-2.4 deg | Pitch=+8.6 deg
+Comparacao c/ Alvo : Esperado=0.0 deg | Lido=0.5 deg | Erro=+0.5 deg
+R
+--------------------------------------------------------------------
+PASSO 2/5: RODAR 90 GRAUS PARA A DIREITA (ESTE = 90 deg)
+--------------------------------------------------------------------
+Instrucao Enviada  : No mesmo local, rodar o Rover +90 deg no sentido horario (Direita/Este)
+Tempo Decorrido    : 31.5 s
+GPS Fix / Sats     : FIX_3D (32 sats) | Vel=0.01 kn | GPS COG=299.3 deg
+Coordenadas GPS    : Lat=38.7131619, Lng=-8.9556298
+Distancia ao HOME  : 0.63 m
+Azimute Caminhada  : 20.9 deg (HOME -> Posicao Atual)
+Rumo p/ Voltar HOME: 200.9 deg (Posicao Atual -> HOME)
+Bussola GY-BNO055  : ONLINE (I2C 0x29) | Cal Sys=2 Gyr=3 Acc=1 Mag=0
+Leitura BNO055     : Raw=90.8 deg | Offset=-0.1 deg -> Fused(Proa)=90.7 deg
+Inclinacao         : Roll=-2.8 deg | Pitch=+8.7 deg
+Comparacao c/ Alvo : Esperado=90.5 deg | Lido=90.7 deg | Err
+--------------------------------------------------------------------
+PASSO 3/5: RODAR 180 GRAUS PARA SUL (180 deg, OPOSTO AO PASSO 1)
+--------------------------------------------------------------------
+Instrucao Enviada  : No mesmo local, apontar a PROA para SUL (180 deg, sentido oposto ao Passo 1)
+Tempo Decorrido    : 46.8 s
+GPS Fix / Sats     : FIX_3D (32 sats) | Vel=0.00 kn | GPS COG=299.3 deg
+Coordenadas GPS    : Lat=38.7131563, Lng=-8.9556231
+Distancia ao HOME  : 0.81 m
+Azimute Caminhada  : 92.2 deg (HOME -> Posicao Atual)
+Rumo p/ Voltar HOME: 272.2 deg (Posicao Atual -> HOME)
+Bussola GY-BNO055  : ONLINE (I2C 0x29) | Cal Sys=0 Gyr=3 Acc=1 Mag=0
+Leitura BNO055     : Raw=180.3 deg | Offset=-0.1 deg -> Fused(Proa)=180.2 deg
+Inclinacao         : Roll=-4.8 deg | Pitch=+9.6 deg
+Comparacao c/ Alvo : Esperado=180.5 deg | Lido=180.2 
+--------------------------------------------------------------------
+PASSO 4/5: CAMINHAR EM FRENTE (6-15m) COM A PROA APONTADA P/ A FRENTE
+--------------------------------------------------------------------
+Instrucao Enviada  : Caminhar afastando-se do HOME mantendo a PROA apontada na direcao da caminhada
+Tempo Decorrido    : 60.8 s
+GPS Fix / Sats     : FIX_3D (32 sats) | Vel=0.09 kn | GPS COG=175.2 deg
+Coordenadas GPS    : Lat=38.7130940, Lng=-8.9556215
+Distancia ao HOME  : 7.02 m
+Azimute Caminhada  : 172.3 deg (HOME -> Posicao Atual)
+Rumo p/ Voltar HOME: 352.3 deg (Posicao Atual -> HOME)
+Bussola GY-BNO055  : ONLINE (I2C 0x29) | Cal Sys=0 Gyr=3 Acc=1 Mag=0
+Leitura BNO055     : Raw=179.6 deg | Offset=-0.1 deg -> Fused(Proa)=179.5 deg
+Inclinacao         : Roll=-4.8 deg | Pitch=+9.1 deg
+Comparacao c/ Alvo : Esperado=172.3 deg | Lido=179
+--------------------------------------------------------------------
+PASSO 5/5: VIRAR 180 NO LOCAL E APONTAR A PROA DIRETA PARA O HOME
+--------------------------------------------------------------------
+Instrucao Enviada  : No ponto afastado, virar o Rover 180 deg apontando a PROA diretamente para o HOME
+Tempo Decorrido    : 76.4 s
+GPS Fix / Sats     : FIX_3D (33 sats) | Vel=0.03 kn | GPS COG=338.5 deg
+Coordenadas GPS    : Lat=38.7131045, Lng=-8.9556277
+Distancia ao HOME  : 5.81 m
+Azimute Caminhada  : 176.0 deg (HOME -> Posicao Atual)
+Rumo p/ Voltar HOME: 356.0 deg (Posicao Atual -> HOME)
+Bussola GY-BNO055  : ONLINE (I2C 0x29) | Cal Sys=2 Gyr=3 Acc=1 Mag=0
+Leitura BNO055     : Raw=1.2 deg | Offset=-0.1 deg -> Fused(Proa)=1.1 deg
+Inclinacao         : Roll=-3.8 deg | Pitch=+12.5 deg
+Comparacao c/ Alvo : Esperado=356.0 deg | Lido=1.1
+--------------------------------------------------------------------
+AMOSTRAS CONTINUAS DURANTE A CAMINHADA (PASSO 4):
+idx,tempo_s,lat,lng,dist_home_m,azimute_gps_deg,proa_fused_deg,proa_raw_deg,gps_cog_deg,vel_kn
+1,46.9,38.7131563,-8.9556231,0.81,92.2,180.2,180.3,299.3,0.00
+2,47.5,38.7131563,-8.9556231,0.81,92.2,180.2,180.3,299.3,0.00
+3,48.1,38.7131554,-8.9556232,0.81,99.5,180.1,180.2,299.3,0.00
+4,48.7,38.7131554,-8.9556232,0.81,99.5,180.1,180.2,299.3,0.00
+5,49.3,38.7131545,-8.9556232,0.83,106.2,180.1,180.2,299.3,0.01
+6,49.9,38.7131533,-8.9556232,0.88,114.7,180.1,180.2,299.3,0.01
+7,50.5,38.7131533,-8.9556232,0.88,114.7,180.1,180.2,299.3,0.01
+8,51.1,38.7131523,-8.9556236,0.90,122.1,180.1,180.2,299.3,0.01
+9,51.7,38.7131523,-8.9556236,0.90,122.1,183.9,184.1,299.3,0.01
+10,52.3,38.7131484,-8.9556235,1.19,139.7,180.1,180.2,299.3,0.21
+11,52.9,38.7131417,-8.9556223,1.87,152.1,175.6,175.8,299.3,0.50
+12,53.5,38.7131417,-8.9556223,1.87,152.1,179.2,179.4,299.3,0.50
+13,54.1,38.7131347,-8.9556212,2.62,158.2,174.0,174.1,173.7,0.95
+14,54.7,38.7131347,-8.9556212,2.62,158.2,178.6,178.7,173.7,0.95
+15,55.3,38.7131272,-8.9556213,3.41,163.6,173.9,174.0,177.4,1.19
+16,55.9,38.7131188,-8.9556209,4.32,166.6,178.2,178.4,176.3,1.93
+17,56.5,38.7131188,-8.9556209,4.32,166.6,176.3,176.4,176.3,1.93
+18,57.1,38.7131093,-8.9556216,5.34,169.9,179.1,179.2,183.4,1.98
+19,57.7,38.7131093,-8.9556216,5.34,169.9,176.1,176.2,183.4,1.98
+20,58.3,38.7130994,-8.9556215,6.43,171.5,177.1,177.2,175.2,1.98
+21,58.9,38.7130939,-8.9556223,7.03,172.8,177.1,177.2,175.2,0.31
+22,59.5,38.7130939,-8.9556223,7.03,172.8,179.1,179.2,175.2,0.31
+23,60.1,38.7130942,-8.9556219,7.00,172.5,179.3,179.4,175.2,0.10
+24,60.7,38.7130942,-8.9556219,7.00,172.5,179.5,179.6,175.2,0.10
+====================================================================

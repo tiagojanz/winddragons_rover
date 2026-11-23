@@ -230,8 +230,8 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
   }
 
   // Wizard de Teste de Navegação / Bússola / RTL em 5 Passos + Gravação no SD
+  roverDisplay.updateNavWizardLiveSample(gps);
   if (page == ROVER_PAGE_CONFIG_NAV_WIZARD) {
-    roverDisplay.updateNavWizardLiveSample(gps);
     int8_t navX = joystick.getNavX();
     int8_t navY = joystick.getNavY();
     bool bootShort = joystick.wasShortClicked();
@@ -387,20 +387,28 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
       forceDisplay = true;
     } else if (longCancel) {
       disarmRoverNav();
-      roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI_SCAN);
+      if (wifiConfig.hasSavedNetwork(roverDisplay.getWifiTargetSsid())) {
+        roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI_NET_OPTS);
+      } else {
+        roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI_SCAN);
+      }
       forceDisplay = true;
     } else if (keyClick) {
       int8_t res = roverDisplay.pressWifiKbKey();
       forceDisplay = true;
       if (res == -1) {
         disarmRoverNav();
-        roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI_SCAN);
+        if (wifiConfig.hasSavedNetwork(roverDisplay.getWifiTargetSsid())) {
+          roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI_NET_OPTS);
+        } else {
+          roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI_SCAN);
+        }
       } else if (res == 1) {
         String targetSsid = roverDisplay.getWifiTargetSsid();
         String pass = roverDisplay.getWifiPassBuffer();
         roverDisplay.showWifiConnectingScreen(targetSsid.c_str());
         wifiConfig.addOrUpdateNetwork(targetSsid, pass, true);
-        bool ok = wifiConfig.connectTo(targetSsid, 8000);
+        bool ok = wifiConfig.connectTo(targetSsid, 12000);
         disarmRoverNav();
         if (ok) {
           roverDisplay.showFeedback("WIFI CONECTADO!", 2000);
@@ -895,21 +903,12 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
         forceDisplay = true;
       } else if ((idx - 1) < nets.size()) {
         String targetSsid = nets[idx - 1].ssid;
-        roverDisplay.showWifiConnectingScreen(targetSsid.c_str());
-        wifiConfig.setDefault(targetSsid);
-        bool ok = wifiConfig.connectTo(targetSsid, 8000);
         disarmRoverNav();
-        if (ok) {
-          roverDisplay.showFeedback("WIFI CONECTADO!", 2000);
-        } else {
-          char apName[32];
-          snprintf(apName, sizeof(apName), "WINDDRAGONS-ROVER-%02d",
-                   roverConfig.getRoverId());
-          wifiConfig.startAccessPoint(apName, "winddragon");
-          roverDisplay.showFeedback("FALHA! MODO AP ATIVO", 2000);
-        }
-        roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI);
+        roverDisplay.beginWifiNetOptions(targetSsid.c_str(), false);
+        roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI_NET_OPTS);
         forceDisplay = true;
+        printLog("[UI] WiFi Lista -> Opcoes da Rede '%s'\n",
+                 targetSsid.c_str());
       }
     }
     break;
@@ -932,14 +931,17 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
       uint8_t idx = roverDisplay.getWifiScanIdx();
       if (idx < total) {
         const auto &sn = scanned[idx];
-        if (wifiConfig.hasSavedNetwork(sn.ssid) || sn.open) {
+        if (wifiConfig.hasSavedNetwork(sn.ssid)) {
+          disarmRoverNav();
+          roverDisplay.beginWifiNetOptions(sn.ssid.c_str(), true);
+          roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI_NET_OPTS);
+          forceDisplay = true;
+          printLog("[UI] WiFi Scan -> Opcoes da Rede Guardada '%s'\n",
+                   sn.ssid.c_str());
+        } else if (sn.open) {
           roverDisplay.showWifiConnectingScreen(sn.ssid.c_str());
-          if (sn.open && !wifiConfig.hasSavedNetwork(sn.ssid)) {
-            wifiConfig.addOrUpdateNetwork(sn.ssid, "", true);
-          } else {
-            wifiConfig.setDefault(sn.ssid);
-          }
-          bool ok = wifiConfig.connectTo(sn.ssid, 8000);
+          wifiConfig.addOrUpdateNetwork(sn.ssid, "", true);
+          bool ok = wifiConfig.connectTo(sn.ssid, 12000);
           disarmRoverNav();
           if (ok) {
             roverDisplay.showFeedback("WIFI CONECTADO!", 2000);
@@ -958,6 +960,69 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
           roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI_PASS);
           forceDisplay = true;
         }
+      }
+    }
+    break;
+  }
+
+  case ROVER_PAGE_CONFIG_WIFI_NET_OPTS: {
+    if (navY != 0) {
+      roverDisplay.setWifiNetOptsIdx(
+          (roverDisplay.getWifiNetOptsIdx() + 3 + navY) % 3);
+      forceDisplay = true;
+    }
+    if (navX == -1 || clickBack) {
+      disarmRoverNav();
+      if (roverDisplay.isWifiNetOptsFromScan()) {
+        roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI_SCAN);
+      } else {
+        roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI_LIST);
+      }
+      forceDisplay = true;
+    } else if (navX == 1 || clickEnter) {
+      disarmRoverNav();
+      String targetSsid = roverDisplay.getWifiTargetSsid();
+      uint8_t opt = roverDisplay.getWifiNetOptsIdx();
+      if (opt == 0) {
+        // 1. Ligar à rede
+        roverDisplay.showWifiConnectingScreen(targetSsid.c_str());
+        wifiConfig.setDefault(targetSsid);
+        bool ok = wifiConfig.connectTo(targetSsid, 12000);
+        disarmRoverNav();
+        if (ok) {
+          roverDisplay.showFeedback("WIFI CONECTADO!", 2000);
+        } else {
+          char apName[32];
+          snprintf(apName, sizeof(apName), "WINDDRAGONS-ROVER-%02d",
+                   roverConfig.getRoverId());
+          wifiConfig.startAccessPoint(apName, "winddragon");
+          roverDisplay.showFeedback("FALHA! MODO AP ATIVO", 2000);
+        }
+        roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI);
+        forceDisplay = true;
+      } else if (opt == 1) {
+        // 2. Mudar Password (abre teclado já com a password guardada)
+        String curPass = wifiConfig.getPasswordFor(targetSsid);
+        roverDisplay.beginWifiPasswordEntry(targetSsid.c_str(),
+                                            curPass.c_str());
+        roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI_PASS);
+        forceDisplay = true;
+        printLog("[UI] WiFi Opcoes -> Editar Password de '%s'\n",
+                 targetSsid.c_str());
+      } else {
+        // 3. Esquecer / Apagar Rede
+        wifiConfig.removeNetwork(targetSsid);
+        size_t totalItems = 1 + wifiConfig.getNetworks().size();
+        roverDisplay.setWifiListIdx(0, totalItems);
+        roverDisplay.showFeedback("REDE ESQUECIDA!", 1800);
+        printLog("[UI] ★ Rede WiFi '%s' removida da NVS e do SD!\n",
+                 targetSsid.c_str());
+        if (roverDisplay.isWifiNetOptsFromScan()) {
+          roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI_SCAN);
+        } else {
+          roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI_LIST);
+        }
+        forceDisplay = true;
       }
     }
     break;

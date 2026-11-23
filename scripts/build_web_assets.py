@@ -1464,6 +1464,109 @@ GPS_CONTENT = """
       </button>
       <span id="homeFeedback" style="font-size:0.82rem;color:var(--green);font-weight:600;"></span>
     </div>
+    <div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.06);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+      <span style="font-size:0.82rem;color:var(--muted);"><i class="fa-solid fa-bullseye" style="color:var(--primary);"></i> <strong>Raio de Chegada RTL:</strong> <span id="rtlRadLbl" style="color:var(--green);font-weight:700;">1.0 m</span> (desacelera aos 3.5 m)</span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary" style="padding:4px 10px;font-size:0.78rem;" onclick="setRtlRadius(0.8)">0.8 m</button>
+        <button type="button" class="btn btn-primary" style="padding:4px 10px;font-size:0.78rem;" onclick="setRtlRadius(1.0)">1.0 m (Rec.)</button>
+        <button type="button" class="btn btn-secondary" style="padding:4px 10px;font-size:0.78rem;" onclick="setRtlRadius(1.5)">1.5 m</button>
+        <button type="button" class="btn btn-secondary" style="padding:4px 10px;font-size:0.78rem;" onclick="setRtlRadius(2.5)">2.5 m</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAPA TÁTICO GPS & SIMULADOR DE ROTA E MANOBRA RTL -->
+  <link rel="stylesheet" href="/leaflet/leaflet.css" onerror="this.onerror=null;this.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';">
+  <script src="/leaflet/leaflet.js" onerror="this.onerror=null;var s=document.createElement('script');s.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';document.head.appendChild(s);"></script>
+
+  <div style="margin-top:18px;background:rgba(0,0,0,0.28);padding:16px;border-radius:12px;border:1px solid var(--card-border);">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+      <div>
+        <div style="font-weight:700;color:var(--text);font-size:1.0rem;display:flex;align-items:center;gap:8px;">
+          <i class="fa-solid fa-route" style="color:var(--primary);"></i> Mapa de Navegação &amp; Trajetória RTL (com Manobra de Viragem)
+        </div>
+        <div style="font-size:0.78rem;color:var(--muted);margin-top:2px;">
+          Simula em tempo real a curva hidrodinâmica de inversão de marcha (leme proporcional <code>1.8x</code>) + reta de cruzeiro + desaceleração final até ao Home.
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <button type="button" class="btn btn-secondary" style="padding:6px 10px;font-size:0.78rem;" onclick="centerGpsMap()">
+          <i class="fa-solid fa-compress"></i> Enquadrar Rover + Home
+        </button>
+        <button type="button" class="btn btn-secondary" style="padding:6px 10px;font-size:0.78rem;" onclick="lockCurrentRtlRoute()">
+          <i class="fa-solid fa-thumbtack"></i> Fixar Rota Atual
+        </button>
+        <button type="button" class="btn btn-secondary" style="padding:6px 10px;font-size:0.78rem;" onclick="clearGpsTrail()">
+          <i class="fa-solid fa-eraser"></i> Limpar Rasto
+        </button>
+      </div>
+    </div>
+
+    <!-- Telemetria da Manobra de Dar a Volta -->
+    <div class="grid-4" style="margin-bottom:12px;">
+      <div class="stat-box" style="padding:10px 12px;">
+        <div class="stat-label">Manobra de Viragem</div>
+        <div class="stat-value" id="manTurnDir" style="font-size:0.98rem;color:#f59e0b;">A aguardar Home...</div>
+      </div>
+      <div class="stat-box" style="padding:10px 12px;">
+        <div class="stat-label">Leme &amp; Propulsão RTL</div>
+        <div class="stat-value" id="manRudderThr" style="font-size:0.98rem;color:var(--primary);">Leme 0% &bull; Motor 0%</div>
+      </div>
+      <div class="stat-box" style="padding:10px 12px;">
+        <div class="stat-label">Percurso Real c/ Curva</div>
+        <div class="stat-value" id="manTotalDist" style="font-size:0.98rem;color:var(--green);">-- m</div>
+      </div>
+      <div class="stat-box" style="padding:10px 12px;">
+        <div class="stat-label">Tempo Estimado (ETA)</div>
+        <div class="stat-value" id="manEta" style="font-size:0.98rem;">-- s</div>
+      </div>
+    </div>
+
+    <!-- Vista Dupla: Mapa Satélite/OSM (Esquerda) + Plotter Tático Métrico 2D da Manobra (Direita) -->
+    <div class="grid-2" style="gap:14px;align-items:stretch;">
+      <!-- Painel 1: Mapa Georreferenciado Leaflet (Satélite / OSM) -->
+      <div style="display:flex;flex-direction:column;background:#091124;border:1px solid var(--card-border);border-radius:10px;overflow:hidden;">
+        <div style="padding:8px 12px;background:rgba(15,23,42,0.85);border-bottom:1px solid var(--card-border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+          <span style="font-size:0.8rem;font-weight:700;color:var(--text);"><i class="fa-solid fa-earth-europe" style="color:var(--primary);"></i> Mapa GPS / Satélite</span>
+          <div style="display:flex;gap:4px;">
+            <button type="button" id="btnLayerSat" class="btn btn-primary" style="padding:3px 8px;font-size:0.72rem;" onclick="setGpsMapLayer('sat')">Satélite</button>
+            <button type="button" id="btnLayerOsm" class="btn btn-secondary" style="padding:3px 8px;font-size:0.72rem;" onclick="setGpsMapLayer('osm')">Mapa Rua</button>
+            <button type="button" id="btnAutoFollow" class="btn btn-primary" style="padding:3px 8px;font-size:0.72rem;" onclick="toggleGpsAutoFollow()">Auto-Zoom: ON</button>
+          </div>
+        </div>
+        <div id="roverGpsMap" style="width:100%;height:340px;background:#0a1628;position:relative;"></div>
+      </div>
+
+      <!-- Painel 2: Radar / Plotter Tático Métrico 2D (Alta Precisão para Curta Distância 1m..30m) -->
+      <div style="display:flex;flex-direction:column;background:#091124;border:1px solid var(--card-border);border-radius:10px;overflow:hidden;">
+        <div style="padding:8px 12px;background:rgba(15,23,42,0.85);border-bottom:1px solid var(--card-border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+          <span style="font-size:0.8rem;font-weight:700;color:var(--text);"><i class="fa-solid fa-compass" style="color:#f59e0b;"></i> Plotter Tático da Manobra (Escala Métrica 1:1)</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="font-size:0.72rem;color:var(--muted);">Raio Curva Casco:</span>
+            <select id="hullTurnRadSel" onchange="updateTurnRadiusSetting(this.value)" style="width:auto;margin:0;padding:2px 6px;font-size:0.72rem;background:#0f172a;border:1px solid var(--card-border);border-radius:6px;color:var(--text);">
+              <option value="1.1">1.1 m (Ágil)</option>
+              <option value="1.6" selected>1.6 m (Padrão)</option>
+              <option value="2.3">2.3 m (Largo)</option>
+            </select>
+          </div>
+        </div>
+        <div style="position:relative;width:100%;height:340px;background:#071022;">
+          <canvas id="tacticalManeuverCanvas" style="width:100%;height:100%;display:block;"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Legenda Visual da Rota e Fases da Manobra -->
+    <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;font-size:0.76rem;color:var(--muted);padding-top:8px;border-top:1px solid rgba(255,255,255,0.06);">
+      <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;">
+        <span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:16px;height:4px;background:#f59e0b;display:inline-block;border-radius:2px;"></span> <strong>1. Manobra de Dar a Volta</strong> (Curva de alinhamento)</span>
+        <span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:16px;height:4px;background:#ec4899;display:inline-block;border-radius:2px;"></span> <strong>2. Reta Cruzeiro RTL</strong> (Motor 50%)</span>
+        <span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:16px;height:4px;background:#10b981;display:inline-block;border-radius:2px;"></span> <strong>3. Aproximação Suave</strong> (&le; 3.5 m &bull; Motor 28%)</span>
+        <span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:16px;height:3px;border-top:2px dashed #a855f7;display:inline-block;"></span> <strong>Rota RTL Comandada</strong> (Fixada no início)</span>
+        <span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:16px;height:3px;background:#38bdf8;display:inline-block;border-radius:2px;"></span> <strong>Rasto Real na Água</strong></span>
+      </div>
+      <span id="manLockStatus" style="color:#a855f7;font-weight:600;"></span>
+    </div>
   </div>
 </div>
 
@@ -1574,6 +1677,7 @@ function clearGpsHome() {
   });
 }
 function triggerGpsRtl() {
+  lockCurrentRtlRoute(true);
   fetch('/api/control/action', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
@@ -1586,6 +1690,25 @@ function triggerGpsRtl() {
       setTimeout(() => el.innerText = '', 4000);
     }
     if (typeof showToast === 'function' && res.msg) showToast(res.msg, !res.success);
+  });
+}
+function setRtlRadius(m) {
+  currentRtlRadiusM = Number(m) || 1.0;
+  fetch('/api/gps/home', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({rtl_radius_m: m})
+  }).then(r => r.json()).then(res => {
+    const lbl = document.getElementById('rtlRadLbl');
+    if (lbl) lbl.innerText = Number(m).toFixed(1) + ' m';
+    const el = document.getElementById('homeFeedback');
+    if (el) {
+      el.style.color = 'var(--green)';
+      el.innerText = res.msg || ('Raio RTL: ' + m + ' m');
+      setTimeout(() => el.innerText = '', 4000);
+    }
+    if (typeof showToast === 'function' && res.msg) showToast(res.msg, false);
+    if (lastGpsState) updateGpsMapAndPlotter(lastGpsState, lastActState);
   });
 }
 function zeroCompass() {
@@ -1700,8 +1823,868 @@ setInterval(() => {
       if (hDist) hDist.innerText = g.home_set ? ((g.home_dist_m || 0).toFixed(1) + ' m') : '--';
       const hCrs = document.getElementById('homeCourseVal');
       if (hCrs) hCrs.innerText = g.home_set ? ((g.home_course_deg || 0).toFixed(0) + '°') : '--';
+      updateGpsMapAndPlotter(g, data.actuators || {});
     }).catch(() => {});
 }, 1000);
+
+// =========================================================================
+// MOTOR DE SIMULAÇÃO CINEMÁTICA RTL (MANOBRA DE DAR A VOLTA + ROTA) & MAPA
+// =========================================================================
+let currentRtlRadiusM = 1.0;
+let hullMinTurnRadiusM = 1.6;
+let gpsMap = null;
+let gpsLayerSat = null;
+let gpsLayerOsm = null;
+let gpsAutoFollow = true;
+let lastAutoFitMs = 0;
+let lastGpsState = null;
+let lastActState = {};
+let lastMotorModeStr = 'idle';
+
+// Camadas Leaflet
+let markerRover = null;
+let markerHome = null;
+let markerTurnEnd = null;
+let circleHomeArrival = null;
+let circleHomeSlowdown = null;
+let polyTurnManeuver = null;
+let polyCruiseLine = null;
+let polyFinalApproach = null;
+let polyDirectSight = null;
+let polyLockedRtl = null;
+let polyGpsTrail = null;
+let arrowMarkers = [];
+
+// Histórico de Rasto Real e Rota RTL Comandada (Fixada)
+let gpsTrailLatLngs = [];
+let lockedRtlSim = null;
+let lockedRtlTimeStr = '';
+
+function wrapAngle180(deg) {
+  let a = (deg + 180) % 360;
+  if (a < 0) a += 360;
+  return a - 180;
+}
+
+function wrapAngle360(deg) {
+  let a = deg % 360;
+  if (a < 0) a += 360;
+  return a;
+}
+
+function latLngToMetersFromHome(lat, lng, homeLat, homeLng) {
+  const rad = Math.PI / 180;
+  const dLat = (lat - homeLat) * 111320.0;
+  const dLng = (lng - homeLng) * 111320.0 * Math.cos(homeLat * rad);
+  return { x: dLng, y: dLat }; // +x = Este, +y = Norte
+}
+
+function metersFromHomeToLatLng(x, y, homeLat, homeLng) {
+  const rad = Math.PI / 180;
+  const cosLat = Math.max(0.0001, Math.cos(homeLat * rad));
+  const lat = homeLat + (y / 111320.0);
+  const lng = homeLng + (x / (111320.0 * cosLat));
+  return [lat, lng];
+}
+
+/**
+ * Simula passo a passo (dt=0.12s) a trajetória física que o Rover vai executar
+ * sob a lei de controlo do Coprocessador C6:
+ *   rudder = constrain(headingError * 1.8, -100, 100)
+ *   throttle = abs(headingError) > 60° ? 25% : (dist <= 3.5m ? 28% : 50%)
+ */
+function simulateRtlTrajectory(roverLat, roverLng, roverHeadingDeg, homeLat, homeLng, arrivalRadM, minTurnRadM) {
+  const p0 = latLngToMetersFromHome(roverLat, roverLng, homeLat, homeLng);
+  let x = p0.x;
+  let y = p0.y;
+  let hdg = wrapAngle360(roverHeadingDeg || 0);
+  const dist0 = Math.hypot(x, y);
+
+  // Curso inicial direto para o Home (0,0)
+  const initCourseToHome = wrapAngle360(Math.atan2(-x, -y) * 180 / Math.PI);
+  const initHeadingErr = wrapAngle180(initCourseToHome - hdg);
+  const initRudder = Math.max(-100, Math.min(100, Math.round(initHeadingErr * 1.8)));
+  const initThrottle = (dist0 <= arrivalRadM) ? 0 : (Math.abs(initHeadingErr) > 60 ? 25 : (dist0 <= 3.5 ? 28 : 50));
+
+  const allPts = [{ x, y, hdg, phase: 'turn', dist: dist0, rud: initRudder, thr: initThrottle }];
+  const turnPts = [];
+  const cruisePts = [];
+  const approachPts = [];
+  let turnAlignedPt = null;
+  let turnPhaseActive = Math.abs(initHeadingErr) > 14;
+  let turnArcDistM = 0;
+  let totalDistM = 0;
+  let totalTimeS = 0;
+
+  if (dist0 <= arrivalRadM) {
+    return {
+      alreadyAtHome: true,
+      initDistM: dist0,
+      initCourseToHome,
+      initHeadingErr,
+      initRudder: 0,
+      initThrottle: 0,
+      turnArcDistM: 0,
+      totalDistM: 0,
+      totalTimeS: 0,
+      allPts,
+      turnPts: [[roverLat, roverLng]],
+      cruisePts: [],
+      approachPts: [],
+      allLatLngs: [[roverLat, roverLng]],
+      turnAlignedPt: null
+    };
+  }
+
+  if (turnPhaseActive) {
+    turnPts.push(metersFromHomeToLatLng(x, y, homeLat, homeLng));
+  } else if (dist0 > 3.5) {
+    cruisePts.push(metersFromHomeToLatLng(x, y, homeLat, homeLng));
+  } else {
+    approachPts.push(metersFromHomeToLatLng(x, y, homeLat, homeLng));
+  }
+
+  const dt = 0.12;
+  const maxSteps = 900; // até 108s
+  for (let step = 0; step < maxSteps; step++) {
+    const dist = Math.hypot(x, y);
+    if (dist <= arrivalRadM) break;
+
+    const targetCourse = wrapAngle360(Math.atan2(-x, -y) * 180 / Math.PI);
+    const err = wrapAngle180(targetCourse - hdg);
+    const rud = Math.max(-100, Math.min(100, Math.round(err * 1.8)));
+    const thr = Math.abs(err) > 60 ? 25 : (dist <= 3.5 ? 28 : 50);
+
+    // Velocidade hidrodinâmica na água (m/s) conforme potência do motor
+    const speedMs = (thr <= 25) ? 0.52 : ((thr <= 30) ? 0.58 : 0.92);
+    // Curvatura geométrica (1/m): a 100% de leme descreve arco de raio minTurnRadM
+    const curvature = (rud / 100.0) / Math.max(0.6, minTurnRadM);
+    const ds = Math.min(speedMs * dt, Math.max(0.05, dist - arrivalRadM));
+    const dHdgDeg = (curvature * ds) * (180 / Math.PI);
+
+    const midHdgRad = wrapAngle360(hdg + dHdgDeg * 0.5) * Math.PI / 180;
+    x += ds * Math.sin(midHdgRad);
+    y += ds * Math.cos(midHdgRad);
+    hdg = wrapAngle360(hdg + dHdgDeg);
+
+    totalDistM += ds;
+    totalTimeS += dt;
+    const newDist = Math.hypot(x, y);
+    const newCourse = wrapAngle360(Math.atan2(-x, -y) * 180 / Math.PI);
+    const newErr = wrapAngle180(newCourse - hdg);
+
+    let phase = 'cruise';
+    if (turnPhaseActive) {
+      turnArcDistM += ds;
+      phase = 'turn';
+      const ll = metersFromHomeToLatLng(x, y, homeLat, homeLng);
+      turnPts.push(ll);
+      if (Math.abs(newErr) <= 12 || newDist <= arrivalRadM) {
+        turnPhaseActive = false;
+        turnAlignedPt = { x, y, latLng: ll, hdg, distFromHome: newDist, arcM: turnArcDistM };
+        if (newDist > 3.5) {
+          cruisePts.push(ll);
+        } else {
+          approachPts.push(ll);
+        }
+      }
+    } else if (newDist > 3.5) {
+      phase = 'cruise';
+      const ll = metersFromHomeToLatLng(x, y, homeLat, homeLng);
+      cruisePts.push(ll);
+      if (newDist - ds <= 3.5) {
+        approachPts.push(ll);
+      }
+    } else {
+      phase = 'approach';
+      const ll = metersFromHomeToLatLng(x, y, homeLat, homeLng);
+      if (approachPts.length === 0 && cruisePts.length > 0) {
+        approachPts.push(cruisePts[cruisePts.length - 1]);
+      }
+      approachPts.push(ll);
+    }
+
+    allPts.push({ x, y, hdg, phase, dist: newDist, rud, thr });
+    if (newDist <= arrivalRadM + 0.02) break;
+  }
+
+  const allLatLngs = allPts.map(p => metersFromHomeToLatLng(p.x, p.y, homeLat, homeLng));
+  return {
+    alreadyAtHome: false,
+    initDistM: dist0,
+    initCourseToHome,
+    initHeadingErr,
+    initRudder,
+    initThrottle,
+    turnArcDistM,
+    totalDistM,
+    totalTimeS,
+    allPts,
+    turnPts,
+    cruisePts,
+    approachPts,
+    allLatLngs,
+    turnAlignedPt
+  };
+}
+
+function updateTurnRadiusSetting(val) {
+  hullMinTurnRadiusM = parseFloat(val) || 1.6;
+  if (lastGpsState) updateGpsMapAndPlotter(lastGpsState, lastActState);
+}
+
+function createRoverBoatIcon(headingDeg, isRtl) {
+  const h = Number(headingDeg) || 0;
+  const hullColor = isRtl ? '#ec4899' : '#06b6d4';
+  const html = `
+    <div style="width:38px;height:38px;display:flex;align-items:center;justify-content:center;transform:rotate(${h}deg);filter:drop-shadow(0 2px 6px rgba(0,0,0,0.75));">
+      <svg width="34" height="34" viewBox="0 0 36 36">
+        <line x1="18" y1="0" x2="18" y2="8" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="2,2"/>
+        <path d="M18 4 L27 27 L18 23 L9 27 Z" fill="${hullColor}" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+        <circle cx="18" cy="17" r="2.6" fill="#ffffff"/>
+      </svg>
+    </div>`;
+  return L.divIcon({
+    html: html,
+    className: 'rover-boat-marker',
+    iconSize: [38, 38],
+    iconAnchor: [19, 19]
+  });
+}
+
+function createHomePinIcon() {
+  const html = `
+    <div style="width:32px;height:32px;border-radius:50%;background:rgba(16,185,129,0.92);border:2px solid #ffffff;display:flex;align-items:center;justify-content:center;color:#052e16;font-weight:900;font-size:15px;box-shadow:0 0 12px rgba(16,185,129,0.7);">
+      <i class="fa-solid fa-house"></i>
+    </div>`;
+  return L.divIcon({
+    html: html,
+    className: 'home-pin-marker',
+    iconSize: [32, 32],
+    iconAnchor: [16, 16]
+  });
+}
+
+function createTurnEndIcon() {
+  const html = `
+    <div title="Fim da Curva: Proa alinhada com o Home" style="padding:2px 6px;border-radius:999px;background:#f59e0b;color:#0f172a;border:1.5px solid #fff;font-size:10px;font-weight:800;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.6);">
+      ↺ Alinhado
+    </div>`;
+  return L.divIcon({
+    html: html,
+    className: 'turn-end-marker',
+    iconSize: [64, 18],
+    iconAnchor: [32, 9]
+  });
+}
+
+function initGpsMapIfNeeded(lat, lng) {
+  if (gpsMap || typeof L === 'undefined') return;
+  const mapEl = document.getElementById('roverGpsMap');
+  if (!mapEl) return;
+
+  const startLat = (lat && Math.abs(lat) > 0.001) ? lat : 38.710201;
+  const startLng = (lng && Math.abs(lng) > 0.001) ? lng : -8.982257;
+
+  gpsMap = L.map('roverGpsMap', {
+    center: [startLat, startLng],
+    zoom: 20,
+    maxZoom: 22,
+    zoomControl: true
+  });
+
+  gpsLayerSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 22,
+    maxNativeZoom: 19,
+    attribution: 'Esri Satellite'
+  });
+
+  gpsLayerOsm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 22,
+    maxNativeZoom: 19,
+    attribution: '&copy; OpenStreetMap'
+  });
+
+  gpsLayerSat.addTo(gpsMap);
+
+  polyDirectSight = L.polyline([], { color: '#64748b', weight: 1.5, dashArray: '4,6', opacity: 0.7 }).addTo(gpsMap);
+  polyLockedRtl = L.polyline([], { color: '#a855f7', weight: 3, dashArray: '6,6', opacity: 0.85 }).addTo(gpsMap);
+  polyGpsTrail = L.polyline([], { color: '#38bdf8', weight: 2.5, opacity: 0.85 }).addTo(gpsMap);
+
+  polyTurnManeuver = L.polyline([], { color: '#f59e0b', weight: 4.5, opacity: 0.95 }).addTo(gpsMap);
+  polyCruiseLine = L.polyline([], { color: '#ec4899', weight: 4.0, opacity: 0.95 }).addTo(gpsMap);
+  polyFinalApproach = L.polyline([], { color: '#10b981', weight: 4.0, opacity: 0.95 }).addTo(gpsMap);
+
+  gpsMap.on('dragstart', () => {
+    if (gpsAutoFollow) {
+      gpsAutoFollow = false;
+      const btn = document.getElementById('btnAutoFollow');
+      if (btn) {
+        btn.innerText = 'Auto-Zoom: OFF';
+        btn.className = 'btn btn-secondary';
+      }
+    }
+  });
+}
+
+function setGpsMapLayer(mode) {
+  if (!gpsMap) return;
+  const bSat = document.getElementById('btnLayerSat');
+  const bOsm = document.getElementById('btnLayerOsm');
+  if (mode === 'sat') {
+    if (gpsMap.hasLayer(gpsLayerOsm)) gpsMap.removeLayer(gpsLayerOsm);
+    if (!gpsMap.hasLayer(gpsLayerSat)) gpsLayerSat.addTo(gpsMap);
+    if (bSat) bSat.className = 'btn btn-primary';
+    if (bOsm) bOsm.className = 'btn btn-secondary';
+  } else {
+    if (gpsMap.hasLayer(gpsLayerSat)) gpsMap.removeLayer(gpsLayerSat);
+    if (!gpsMap.hasLayer(gpsLayerOsm)) gpsLayerOsm.addTo(gpsMap);
+    if (bSat) bSat.className = 'btn btn-secondary';
+    if (bOsm) bOsm.className = 'btn btn-primary';
+  }
+}
+
+function toggleGpsAutoFollow() {
+  gpsAutoFollow = !gpsAutoFollow;
+  const btn = document.getElementById('btnAutoFollow');
+  if (btn) {
+    btn.innerText = gpsAutoFollow ? 'Auto-Zoom: ON' : 'Auto-Zoom: OFF';
+    btn.className = gpsAutoFollow ? 'btn btn-primary' : 'btn btn-secondary';
+  }
+  if (gpsAutoFollow) centerGpsMap();
+}
+
+function centerGpsMap() {
+  if (!gpsMap || !lastGpsState) return;
+  const g = lastGpsState;
+  const hasRover = g.lat && Math.abs(g.lat) > 0.001;
+  const hasHome = g.home_set && g.home_lat && Math.abs(g.home_lat) > 0.001;
+  if (hasRover && hasHome) {
+    const bounds = L.latLngBounds([[g.lat, g.lng], [g.home_lat, g.home_lng]]);
+    if (polyTurnManeuver && polyTurnManeuver.getLatLngs().length > 1) {
+      bounds.extend(polyTurnManeuver.getBounds());
+    }
+    gpsMap.fitBounds(bounds.pad(0.32), { maxZoom: 21 });
+  } else if (hasRover) {
+    gpsMap.setView([g.lat, g.lng], 20);
+  }
+}
+
+function clearGpsTrail() {
+  gpsTrailLatLngs = [];
+  lockedRtlSim = null;
+  lockedRtlTimeStr = '';
+  if (polyGpsTrail) polyGpsTrail.setLatLngs([]);
+  if (polyLockedRtl) polyLockedRtl.setLatLngs([]);
+  const st = document.getElementById('manLockStatus');
+  if (st) st.innerText = '';
+  if (lastGpsState) updateGpsMapAndPlotter(lastGpsState, lastActState);
+}
+
+function lockCurrentRtlRoute(fromTrigger) {
+  if (!lastGpsState || !lastGpsState.home_set) return;
+  const g = lastGpsState;
+  lockedRtlSim = simulateRtlTrajectory(
+    g.lat, g.lng, g.heading || 0,
+    g.home_lat, g.home_lng,
+    currentRtlRadiusM, hullMinTurnRadiusM
+  );
+  const now = new Date();
+  lockedRtlTimeStr = now.toTimeString().split(' ')[0];
+  if (polyLockedRtl && lockedRtlSim.allLatLngs) {
+    polyLockedRtl.setLatLngs(lockedRtlSim.allLatLngs);
+  }
+  const st = document.getElementById('manLockStatus');
+  if (st) {
+    st.innerText = (fromTrigger ? '★ Rota RTL Comandada às ' : '★ Rota Fixada às ') +
+      lockedRtlTimeStr + ' (' + lockedRtlSim.totalDistM.toFixed(1) + ' m c/ curva)';
+  }
+  if (lastGpsState) updateGpsMapAndPlotter(lastGpsState, lastActState);
+}
+
+function updateGpsMapAndPlotter(g, act) {
+  lastGpsState = g;
+  lastActState = act || {};
+  const modeStr = (act && act.motor_status_str) ? act.motor_status_str.toLowerCase() : 'idle';
+  const isRtl = modeStr.includes('rtl');
+
+  // Se acabou de entrar em modo RTL, fixa automaticamente a rota planeada de início de RTL
+  if (isRtl && !lastMotorModeStr.includes('rtl') && g.home_set) {
+    lockCurrentRtlRoute(true);
+  }
+  lastMotorModeStr = modeStr;
+
+  const hasRover = g.lat && Math.abs(g.lat) > 0.001;
+  const hasHome = g.home_set && g.home_lat && Math.abs(g.home_lat) > 0.001;
+
+  // Guardar ponto no rasto GPS se moveu >= 0.35 m
+  if (hasRover) {
+    if (gpsTrailLatLngs.length === 0) {
+      gpsTrailLatLngs.push([g.lat, g.lng]);
+    } else {
+      const prev = gpsTrailLatLngs[gpsTrailLatLngs.length - 1];
+      const d = Math.hypot((g.lat - prev[0]) * 111320, (g.lng - prev[1]) * 85000);
+      if (d >= 0.35) {
+        gpsTrailLatLngs.push([g.lat, g.lng]);
+        if (gpsTrailLatLngs.length > 250) gpsTrailLatLngs.shift();
+      }
+    }
+  }
+
+  // Simular trajetória cinemática atual (Manobra de Dar a Volta + Cruzeiro + Aproximação)
+  let sim = null;
+  if (hasRover && hasHome) {
+    sim = simulateRtlTrajectory(
+      g.lat, g.lng, g.heading || 0,
+      g.home_lat, g.home_lng,
+      currentRtlRadiusM, hullMinTurnRadiusM
+    );
+  }
+
+  // Atualizar cartões de diagnóstico da Manobra
+  const elTurn = document.getElementById('manTurnDir');
+  const elRud = document.getElementById('manRudderThr');
+  const elDist = document.getElementById('manTotalDist');
+  const elEta = document.getElementById('manEta');
+
+  if (!hasHome) {
+    if (elTurn) { elTurn.innerText = 'Home não definido'; elTurn.style.color = 'var(--yellow)'; }
+    if (elRud) elRud.innerText = 'Defina o Home (SET RTL)';
+    if (elDist) elDist.innerText = '-- m';
+    if (elEta) elEta.innerText = '-- s';
+  } else if (sim && sim.alreadyAtHome) {
+    if (elTurn) { elTurn.innerText = 'DENTRO DO RAIO HOME!'; elTurn.style.color = 'var(--green)'; }
+    if (elRud) elRud.innerText = 'Leme 0% • Motor 0% (IDLE)';
+    if (elDist) elDist.innerText = sim.initDistM.toFixed(1) + ' m (≤ ' + currentRtlRadiusM.toFixed(1) + ' m)';
+    if (elEta) elEta.innerText = '0 s (Chegou)';
+  } else if (sim) {
+    const err = sim.initHeadingErr;
+    const absErr = Math.abs(err);
+    if (elTurn) {
+      if (absErr <= 14) {
+        elTurn.innerText = 'Proa Alinhada (' + (err >= 0 ? '+' : '') + err.toFixed(0) + '°) • Direto';
+        elTurn.style.color = 'var(--green)';
+      } else if (absErr >= 120) {
+        const side = err < 0 ? 'Bombordo / Esq' : 'Estibordo / Dir';
+        elTurn.innerText = 'Inversão 180° p/ ' + side + ' (' + (err >= 0 ? '+' : '') + err.toFixed(0) + '°)';
+        elTurn.style.color = '#f59e0b';
+      } else {
+        const side = err < 0 ? 'Bombordo / Esq' : 'Estibordo / Dir';
+        elTurn.innerText = 'Curva a ' + side + ' (' + (err >= 0 ? '+' : '') + err.toFixed(0) + '°)';
+        elTurn.style.color = '#f59e0b';
+      }
+    }
+    if (elRud) {
+      const sideShort = sim.initRudder < -5 ? ' (Esq)' : (sim.initRudder > 5 ? ' (Dir)' : '');
+      elRud.innerText = 'Leme ' + (sim.initRudder > 0 ? '+' : '') + sim.initRudder + '%' + sideShort +
+        ' • Motor ' + sim.initThrottle + '%';
+    }
+    if (elDist) {
+      elDist.innerText = sim.totalDistM.toFixed(1) + ' m (Curva: ' + sim.turnArcDistM.toFixed(1) +
+        'm • Reta: ' + sim.initDistM.toFixed(1) + 'm)';
+    }
+    if (elEta) {
+      elEta.innerText = '~' + Math.ceil(sim.totalTimeS) + ' s até ' + currentRtlRadiusM.toFixed(1) + ' m';
+    }
+  }
+
+  // 1. Atualizar Mapa Leaflet
+  initGpsMapIfNeeded(g.lat, g.lng);
+  if (gpsMap && hasRover) {
+    if (!markerRover) {
+      markerRover = L.marker([g.lat, g.lng], { icon: createRoverBoatIcon(g.heading, isRtl), zIndexOffset: 500 }).addTo(gpsMap);
+    } else {
+      markerRover.setLatLng([g.lat, g.lng]);
+      markerRover.setIcon(createRoverBoatIcon(g.heading, isRtl));
+    }
+    if (polyGpsTrail) polyGpsTrail.setLatLngs(gpsTrailLatLngs);
+
+    if (hasHome) {
+      if (!markerHome) {
+        markerHome = L.marker([g.home_lat, g.home_lng], { icon: createHomePinIcon(), zIndexOffset: 400 }).addTo(gpsMap);
+      } else {
+        markerHome.setLatLng([g.home_lat, g.home_lng]);
+      }
+      if (!circleHomeArrival) {
+        circleHomeArrival = L.circle([g.home_lat, g.home_lng], {
+          radius: currentRtlRadiusM,
+          color: '#10b981',
+          weight: 2,
+          fillColor: '#10b981',
+          fillOpacity: 0.22
+        }).addTo(gpsMap);
+      } else {
+        circleHomeArrival.setLatLng([g.home_lat, g.home_lng]);
+        circleHomeArrival.setRadius(currentRtlRadiusM);
+      }
+      if (!circleHomeSlowdown) {
+        circleHomeSlowdown = L.circle([g.home_lat, g.home_lng], {
+          radius: 3.5,
+          color: '#f59e0b',
+          weight: 1.5,
+          dashArray: '4,4',
+          fillOpacity: 0.03
+        }).addTo(gpsMap);
+      } else {
+        circleHomeSlowdown.setLatLng([g.home_lat, g.home_lng]);
+      }
+
+      if (polyDirectSight) {
+        polyDirectSight.setLatLngs([[g.lat, g.lng], [g.home_lat, g.home_lng]]);
+      }
+
+      if (sim) {
+        polyTurnManeuver.setLatLngs(sim.turnPts);
+        polyCruiseLine.setLatLngs(sim.cruisePts);
+        polyFinalApproach.setLatLngs(sim.approachPts);
+
+        if (sim.turnAlignedPt && sim.turnArcDistM >= 0.4) {
+          if (!markerTurnEnd) {
+            markerTurnEnd = L.marker(sim.turnAlignedPt.latLng, { icon: createTurnEndIcon(), zIndexOffset: 350 }).addTo(gpsMap);
+          } else {
+            markerTurnEnd.setLatLng(sim.turnAlignedPt.latLng);
+          }
+        } else if (markerTurnEnd) {
+          gpsMap.removeLayer(markerTurnEnd);
+          markerTurnEnd = null;
+        }
+      }
+
+      const nowMs = Date.now();
+      if (gpsAutoFollow && (nowMs - lastAutoFitMs > 3000)) {
+        lastAutoFitMs = nowMs;
+        centerGpsMap();
+      }
+    } else {
+      if (markerHome) { gpsMap.removeLayer(markerHome); markerHome = null; }
+      if (circleHomeArrival) { gpsMap.removeLayer(circleHomeArrival); circleHomeArrival = null; }
+      if (circleHomeSlowdown) { gpsMap.removeLayer(circleHomeSlowdown); circleHomeSlowdown = null; }
+      if (markerTurnEnd) { gpsMap.removeLayer(markerTurnEnd); markerTurnEnd = null; }
+      if (polyDirectSight) polyDirectSight.setLatLngs([]);
+      if (polyTurnManeuver) polyTurnManeuver.setLatLngs([]);
+      if (polyCruiseLine) polyCruiseLine.setLatLngs([]);
+      if (polyFinalApproach) polyFinalApproach.setLatLngs([]);
+    }
+  }
+
+  // 2. Desenhar Plotter Tático Métrico 2D (Canvas de Alta Nitidez)
+  renderTacticalManeuverCanvas(g, sim, isRtl);
+}
+
+function renderTacticalManeuverCanvas(g, sim, isRtl) {
+  const canvas = document.getElementById('tacticalManeuverCanvas');
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(260, Math.floor(rect.width));
+  const h = Math.max(240, Math.floor(rect.height));
+  if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.save();
+  ctx.scale(dpr, dpr);
+
+  // Fundo náutico escuro
+  ctx.fillStyle = '#071022';
+  ctx.fillRect(0, 0, w, h);
+
+  const hasRover = g && g.lat && Math.abs(g.lat) > 0.001;
+  const hasHome = g && g.home_set && g.home_lat && Math.abs(g.home_lat) > 0.001;
+
+  // Coordenadas em metros relativas ao Home (Home = 0,0)
+  let roverPos = { x: 0, y: 0 };
+  if (hasRover && hasHome) {
+    roverPos = latLngToMetersFromHome(g.lat, g.lng, g.home_lat, g.home_lng);
+  }
+
+  // Determinar bounding box em metros para auto-escala perfeita
+  let minX = Math.min(0, roverPos.x) - 2.5;
+  let maxX = Math.max(0, roverPos.x) + 2.5;
+  let minY = Math.min(0, roverPos.y) - 2.5;
+  let maxY = Math.max(0, roverPos.y) + 2.5;
+
+  if (sim && sim.allPts) {
+    sim.allPts.forEach(p => {
+      if (p.x - 1.5 < minX) minX = p.x - 1.5;
+      if (p.x + 1.5 > maxX) maxX = p.x + 1.5;
+      if (p.y - 1.5 < minY) minY = p.y - 1.5;
+      if (p.y + 1.5 > maxY) maxY = p.y + 1.5;
+    });
+  }
+
+  const spanX = Math.max(7.0, maxX - minX);
+  const spanY = Math.max(7.0, maxY - minY);
+  const midX = (minX + maxX) * 0.5;
+  const midY = (minY + maxY) * 0.5;
+  const padPx = 34;
+  const scale = Math.min((w - padPx * 2) / spanX, (h - padPx * 2) / spanY);
+
+  function toScreen(mx, my) {
+    return {
+      px: w * 0.5 + (mx - midX) * scale,
+      py: h * 0.5 - (my - midY) * scale
+    };
+  }
+
+  // Grelha métrica automática
+  const maxSpan = Math.max(spanX, spanY);
+  const gridStepM = maxSpan <= 12 ? 1 : (maxSpan <= 25 ? 2 : (maxSpan <= 60 ? 5 : 10));
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.11)';
+  ctx.lineWidth = 1;
+
+  const startGX = Math.floor((midX - w / (2 * scale)) / gridStepM) * gridStepM;
+  const endGX = Math.ceil((midX + w / (2 * scale)) / gridStepM) * gridStepM;
+  for (let gx = startGX; gx <= endGX; gx += gridStepM) {
+    const p = toScreen(gx, 0);
+    ctx.beginPath();
+    ctx.moveTo(p.px, 0);
+    ctx.lineTo(p.px, h);
+    ctx.stroke();
+  }
+  const startGY = Math.floor((midY - h / (2 * scale)) / gridStepM) * gridStepM;
+  const endGY = Math.ceil((midY + h / (2 * scale)) / gridStepM) * gridStepM;
+  for (let gy = startGY; gy <= endGY; gy += gridStepM) {
+    const p = toScreen(0, gy);
+    ctx.beginPath();
+    ctx.moveTo(0, p.py);
+    ctx.lineTo(w, p.py);
+    ctx.stroke();
+  }
+
+  // Rosa dos Ventos no canto superior direito
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+  ctx.beginPath();
+  ctx.arc(w - 28, 28, 18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(6, 182, 212, 0.4)';
+  ctx.stroke();
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 10px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('N', w - 28, 18);
+  ctx.fillStyle = '#06b6d4';
+  ctx.beginPath();
+  ctx.moveTo(w - 28, 20);
+  ctx.lineTo(w - 24, 32);
+  ctx.lineTo(w - 28, 29);
+  ctx.lineTo(w - 32, 32);
+  ctx.closePath();
+  ctx.fill();
+
+  // Barra de escala métrica no canto inferior esquerdo
+  const barPx = gridStepM * scale;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  ctx.fillRect(10, h - 28, Math.max(58, barPx + 20), 20);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(18, h - 15);
+  ctx.lineTo(18 + barPx, h - 15);
+  ctx.moveTo(18, h - 19);
+  ctx.lineTo(18, h - 11);
+  ctx.moveTo(18 + barPx, h - 19);
+  ctx.lineTo(18 + barPx, h - 11);
+  ctx.stroke();
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = 'bold 10px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(gridStepM + ' m', 22 + barPx * 0.25, h - 18);
+
+  if (hasHome) {
+    const homeScr = toScreen(0, 0);
+
+    // Anel de Desaceleração (3.5 m)
+    ctx.save();
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.arc(homeScr.px, homeScr.py, 3.5 * scale, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Anel de Chegada RTL (currentRtlRadiusM)
+    ctx.save();
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+    ctx.strokeStyle = '#10b981';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(homeScr.px, homeScr.py, currentRtlRadiusM * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Linha de Visada Direta Rover -> Home
+    const rovScr = toScreen(roverPos.x, roverPos.y);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath();
+    ctx.moveTo(rovScr.px, rovScr.py);
+    ctx.lineTo(homeScr.px, homeScr.py);
+    ctx.stroke();
+    ctx.restore();
+
+    // Rota RTL Comandada (Fixada)
+    if (lockedRtlSim && lockedRtlSim.allPts && lockedRtlSim.allPts.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.75)';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      lockedRtlSim.allPts.forEach((pt, idx) => {
+        const s = toScreen(pt.x, pt.y);
+        if (idx === 0) ctx.moveTo(s.px, s.py);
+        else ctx.lineTo(s.px, s.py);
+      });
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Rasto GPS Real na água
+    if (gpsTrailLatLngs.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      gpsTrailLatLngs.forEach((ll, idx) => {
+        const m = latLngToMetersFromHome(ll[0], ll[1], g.home_lat, g.home_lng);
+        const s = toScreen(m.x, m.y);
+        if (idx === 0) ctx.moveTo(s.px, s.py);
+        else ctx.lineTo(s.px, s.py);
+      });
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Desenhar Trajetória Simulada por Fases (1: Curva Laranja, 2: Cruzeiro Magenta, 3: Aproximação Verde)
+    if (sim && sim.allPts && sim.allPts.length > 1) {
+      for (let i = 1; i < sim.allPts.length; i++) {
+        const pPrev = sim.allPts[i - 1];
+        const pCurr = sim.allPts[i];
+        const s0 = toScreen(pPrev.x, pPrev.y);
+        const s1 = toScreen(pCurr.x, pCurr.y);
+
+        ctx.strokeStyle = (pCurr.phase === 'turn') ? '#f59e0b' : ((pCurr.phase === 'cruise') ? '#ec4899' : '#10b981');
+        ctx.lineWidth = (pCurr.phase === 'turn') ? 3.8 : 3.2;
+        ctx.beginPath();
+        ctx.moveTo(s0.px, s0.py);
+        ctx.lineTo(s1.px, s1.py);
+        ctx.stroke();
+
+        // Setas direcionais ao longo da curva e da reta
+        if (i % 7 === 0 || i === Math.floor(sim.allPts.length * 0.5)) {
+          const ang = Math.atan2(s1.py - s0.py, s1.px - s0.px);
+          ctx.fillStyle = ctx.strokeStyle;
+          ctx.beginPath();
+          ctx.moveTo(s1.px + Math.cos(ang) * 4, s1.py + Math.sin(ang) * 4);
+          ctx.lineTo(s1.px - Math.cos(ang - 0.55) * 7, s1.py - Math.sin(ang - 0.55) * 7);
+          ctx.lineTo(s1.px - Math.cos(ang + 0.55) * 7, s1.py - Math.sin(ang + 0.55) * 7);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // Marcador do Ponto "Proa Alinhada (Fim da Curva)"
+      if (sim.turnAlignedPt && sim.turnArcDistM >= 0.35) {
+        const tap = toScreen(sim.turnAlignedPt.x, sim.turnAlignedPt.y);
+        ctx.fillStyle = '#f59e0b';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(tap.px, tap.py, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fde68a';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('↺ Fim da Volta (' + sim.turnArcDistM.toFixed(1) + 'm)', tap.px + 7, tap.py + 3);
+      }
+    }
+
+    // Ícone HOME no centro (0,0)
+    ctx.fillStyle = '#10b981';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(homeScr.px, homeScr.py, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#a7f3d0';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('HOME (' + currentRtlRadiusM.toFixed(1) + 'm)', homeScr.px, homeScr.py - 11);
+  }
+
+  // Desenhar Silhueta do Rover + Pá do Leme na Popa
+  if (hasRover) {
+    const rovScr = toScreen(roverPos.x, roverPos.y);
+    const hdgRad = ((g.heading || 0) * Math.PI) / 180;
+    const rudPct = sim ? sim.initRudder : 0;
+    const rudDeflectRad = -(rudPct / 100.0) * 0.65; // Pá do leme deflectida na popa
+
+    ctx.save();
+    ctx.translate(rovScr.px, rovScr.py);
+    ctx.rotate(hdgRad);
+
+    // Linha laser de proa atual
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.lineTo(0, -42);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Pá do Leme na popa (mostra visualmente para que lado o leme está virado!)
+    ctx.save();
+    ctx.translate(0, 11);
+    ctx.rotate(rudDeflectRad);
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, 11);
+    ctx.stroke();
+    ctx.restore();
+
+    // Casco do Rover
+    ctx.fillStyle = isRtl ? '#ec4899' : '#06b6d4';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.lineTo(9, 11);
+    ctx.lineTo(0, 8);
+    ctx.lineTo(-9, 11);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Etiqueta do Rover
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('ROVER (' + (g.heading || 0).toFixed(0) + '°)', rovScr.px, rovScr.py + 26);
+  }
+
+  if (!hasHome) {
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.9)';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Defina o Ponto Home (SET RTL) para plotar a manobra de volta e a rota', w * 0.5, 24);
+  }
+
+  ctx.restore();
+}
 </script>
 """
 
@@ -3152,9 +4135,12 @@ let isUserDraggingRack = false;
 let rackSlideTimer = null;
 
 function onBrightSlide(v) {
-  document.getElementById('brightDisplayVal').innerText = v + '%';
-  document.getElementById('brightValBadge').innerText = v + '%';
-  document.getElementById('summaryBright').innerText = v + '%';
+  const dVal = document.getElementById('brightDisplayVal');
+  if (dVal) dVal.innerText = v + '%';
+  const bVal = document.getElementById('brightValBadge');
+  if (bVal) bVal.innerText = v + '%';
+  const sVal = document.getElementById('summaryBright');
+  if (sVal) sVal.innerText = v + '%';
   if (slideTimer) clearTimeout(slideTimer);
   slideTimer = setTimeout(() => {
     fetch('/api/display/brightness?val=' + v, { method: 'POST' }).catch(() => {});
@@ -3164,7 +4150,8 @@ function onBrightChange(v) {
   fetch('/api/display/brightness?val=' + v, { method: 'POST' }).catch(() => {});
 }
 function setPreset(v) {
-  document.getElementById('cfg_bright').value = v;
+  const bInp = document.getElementById('cfg_bright');
+  if (bInp) bInp.value = v;
   onBrightSlide(v);
   onBrightChange(v);
 }
@@ -3702,6 +4689,7 @@ function calColor(v) {
 
 function pollCompassDebug() {
   if (window.otaInProgress) return;
+  if (!document.getElementById('compassDebugCard') && !document.getElementById('c6LedCard')) return;
   fetch('/api/status')
     .then(r => r.json())
     .then(d => {
@@ -3874,12 +4862,23 @@ function loadConfig() {
   fetch('/api/rover/config')
     .then(r => r.json())
     .then(data => {
-      document.getElementById('cfg_id').value = data.rover_id || 1;
-      updateIdPreview(data.rover_id || 1);
-      document.getElementById('cfg_bright').value = data.screen_brightness ?? 80;
-      onBrightSlide(data.screen_brightness ?? 80);
-      document.getElementById('cfg_ssid').value = data.ap_ssid || 'WindDragon-AP';
-      document.getElementById('cfg_pass').value = data.ap_password || '12345678';
+      if (document.getElementById('cfg_id')) {
+        document.getElementById('cfg_id').value = data.rover_id || 1;
+        updateIdPreview(data.rover_id || 1);
+      }
+      if (document.getElementById('cfg_bright')) {
+        document.getElementById('cfg_bright').value = data.screen_brightness ?? 80;
+        const dVal = document.getElementById('brightDisplayVal');
+        if (dVal) dVal.innerText = (data.screen_brightness ?? 80) + '%';
+        const bVal = document.getElementById('brightValBadge');
+        if (bVal) bVal.innerText = (data.screen_brightness ?? 80) + '%';
+      }
+      if (document.getElementById('cfg_ssid')) {
+        document.getElementById('cfg_ssid').value = data.ap_ssid || 'WindDragon-AP';
+      }
+      if (document.getElementById('cfg_pass')) {
+        document.getElementById('cfg_pass').value = data.ap_password || '12345678';
+      }
       if (data.joystick_enabled !== undefined && document.getElementById('cfg_joystick_enabled')) {
         document.getElementById('cfg_joystick_enabled').checked = !!data.joystick_enabled;
         updateJoyCfgBadge(!!data.joystick_enabled);
@@ -3938,8 +4937,8 @@ function loadConfig() {
       if (data.motor_status !== undefined) {
         updateC6ActiveModeUI(data.motor_status, data.motor_status_str || 'IDLE');
       }
-      document.getElementById('summaryId').innerText = 'Rover-' + (data.rover_id || 1);
-      document.getElementById('summarySsid').innerText = data.ap_ssid || 'WindDragon-AP';
+      if (document.getElementById('summaryId')) document.getElementById('summaryId').innerText = 'Rover-' + (data.rover_id || 1);
+      if (document.getElementById('summarySsid')) document.getElementById('summarySsid').innerText = data.ap_ssid || 'WindDragon-AP';
       if (data.version_lafvin && document.getElementById('fwLafvinVer')) document.getElementById('fwLafvinVer').innerText = data.version_lafvin;
       if (data.version_c6 && document.getElementById('fwC6Ver')) document.getElementById('fwC6Ver').innerText = data.version_c6;
     })
@@ -3948,41 +4947,31 @@ function loadConfig() {
 
 function saveAllConfig(e) {
   e.preventDefault();
-  const id = parseInt(document.getElementById('cfg_id').value);
-  const bright = parseInt(document.getElementById('cfg_bright').value);
-  const ssid = document.getElementById('cfg_ssid').value;
-  const pass = document.getElementById('cfg_pass').value;
-  const joyEn = document.getElementById('cfg_joystick_enabled')?.checked ?? true;
-  const rackEng = parseInt(document.getElementById('cfg_rack_engaged')?.value ?? 0);
-  const rackRel = parseInt(document.getElementById('cfg_rack_released')?.value ?? 90);
-  const rackInv = document.getElementById('cfg_rack_inverted')?.checked ?? true;
-  const drumDiam = parseFloat(document.getElementById('cfg_drum_diam')?.value ?? 30.0);
-  const pulsesRev = parseInt(document.getElementById('cfg_pulses_per_rev')?.value ?? 1);
-  const ledCnt = parseInt(document.getElementById('cfg_led_count')?.value ?? 8);
-  const ledBrt = parseInt(document.getElementById('cfg_led_bright')?.value ?? 100);
-  const c6LedBrt = parseInt(document.getElementById('cfg_c6_led_bright')?.value ?? 80);
-  const c6Colors = getC6ModeColorsFromUI();
+  const payload = {};
+  if (document.getElementById('cfg_id')) payload.rover_id = parseInt(document.getElementById('cfg_id').value);
+  if (document.getElementById('cfg_bright')) payload.screen_brightness = parseInt(document.getElementById('cfg_bright').value);
+  if (document.getElementById('cfg_ssid')) payload.ap_ssid = document.getElementById('cfg_ssid').value;
+  if (document.getElementById('cfg_pass')) payload.ap_password = document.getElementById('cfg_pass').value;
+  if (document.getElementById('cfg_joystick_enabled')) payload.joystick_enabled = document.getElementById('cfg_joystick_enabled').checked;
+  if (document.getElementById('cfg_rack_engaged')) payload.rack_angle_engaged = parseInt(document.getElementById('cfg_rack_engaged').value);
+  if (document.getElementById('cfg_rack_released')) payload.rack_angle_released = parseInt(document.getElementById('cfg_rack_released').value);
+  if (document.getElementById('cfg_rack_inverted')) payload.rack_inverted = document.getElementById('cfg_rack_inverted').checked;
+  if (document.getElementById('cfg_drum_diam')) payload.anchor_drum_diam_mm = parseFloat(document.getElementById('cfg_drum_diam').value);
+  if (document.getElementById('cfg_pulses_per_rev')) payload.anchor_pulses_per_rev = parseInt(document.getElementById('cfg_pulses_per_rev').value);
+  if (document.getElementById('cfg_led_count')) payload.led_count = parseInt(document.getElementById('cfg_led_count').value);
+  if (document.getElementById('cfg_led_bright')) payload.led_brightness = parseInt(document.getElementById('cfg_led_bright').value);
+  if (document.getElementById('cfg_c6_led_bright')) {
+    payload.c6_led_brightness = parseInt(document.getElementById('cfg_c6_led_bright').value);
+    payload.c6_mode_colors = getC6ModeColorsFromUI();
+  }
+  if (document.getElementById('ledModeAnimsGrid')) {
+    payload.led_mode_anims = currentLedModeAnims;
+  }
 
   fetch('/api/rover/config', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      rover_id: id,
-      screen_brightness: bright,
-      ap_ssid: ssid,
-      ap_password: pass,
-      joystick_enabled: joyEn,
-      rack_angle_engaged: rackEng,
-      rack_angle_released: rackRel,
-      rack_inverted: rackInv,
-      anchor_drum_diam_mm: drumDiam,
-      anchor_pulses_per_rev: pulsesRev,
-      led_count: ledCnt,
-      led_brightness: ledBrt,
-      c6_led_brightness: c6LedBrt,
-      c6_mode_colors: c6Colors,
-      led_mode_anims: currentLedModeAnims
-    })
+    body: JSON.stringify(payload)
   })
   .then(r => r.json())
   .then(res => {
@@ -9806,6 +10795,537 @@ document.addEventListener('DOMContentLoaded', refreshData);
 """
 
 
+def _extract_between(src, start_str, end_str):
+    s = src.find(start_str)
+    if s == -1:
+        return ""
+    if not end_str:
+        return src[s:]
+    e = src.find(end_str, s)
+    return src[s:e] if e != -1 else src[s:]
+
+CFG_BACK_BAR = """
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;background:var(--card);border:1px solid var(--card-border);border-radius:12px;padding:12px 16px;margin-bottom:16px;box-shadow:var(--card-shadow);">
+  <a href="/config" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;gap:8px;font-weight:700;">
+    <i class="fa-solid fa-arrow-left"></i> Voltar ao Menu de Configurações
+  </a>
+  <div id="statusMsg" style="display:none;padding:8px 14px;border-radius:8px;font-size:0.88rem;font-weight:600;"></div>
+</div>
+"""
+
+ROVER_CFG_MENU_CONTENT = """
+<div class="card">
+  <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+    <span><i class="fa-solid fa-gear" style="color:var(--primary);"></i> Menu de Configurações do Rover</span>
+    <span id="menuSdBadge" class="badge" style="background:#064e3b;color:#a7f3d0;border:1px solid #059669;"><i class="fa-solid fa-sd-card"></i> MicroSD Ativo</span>
+  </div>
+  <p style="color:var(--muted);font-size:0.88rem;margin-bottom:14px;">
+    Selecione abaixo o módulo que pretende configurar ou testar. Cada painel abre numa página leve dedicada servida diretamente do cartão MicroSD.
+  </p>
+  <div class="grid-4">
+    <div class="stat-box">
+      <div class="stat-label">ID Ativo</div>
+      <div class="stat-value" id="summaryId" style="color:var(--primary);">ROVER-03</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">Proa BNO055</div>
+      <div class="stat-value" id="summaryHeading" style="color:var(--green);">0.0°</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">Motor ESC</div>
+      <div class="stat-value" id="summaryMotorInv" style="color:var(--yellow);font-size:1.05rem;">NORMAL</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">Firmware (M / C6)</div>
+      <div class="stat-value" id="summaryFw" style="font-size:0.95rem;color:var(--text);">v2.1.0</div>
+    </div>
+  </div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;">
+  <!-- 1. Wizard Teste de Navegação & RTL -->
+  <a href="/cfg_nav_wizard.html" class="card" style="text-decoration:none;color:inherit;border:2px solid #eab308;margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;transition:transform 0.2s;">
+    <div>
+      <div class="card-title" style="color:#facc15;margin-bottom:8px;">
+        <span><i class="fa-solid fa-route"></i> 1. Wizard Teste Navegação &amp; RTL</span>
+        <span class="badge" style="background:#713f12;color:#fef08a;border:1px solid #eab308;">5 PASSOS</span>
+      </div>
+      <p style="color:var(--muted);font-size:0.86rem;margin-bottom:12px;">
+        Teste guiado com o <b>drone todo montado</b> antes de ir para a água: Sentido do Motor ESC, Teste de Avanço (+25% 1s), Passos 1 a 5 em letra grande e relatório automático no SD (<code>/nav_test_wizard.txt</code>).
+      </p>
+    </div>
+    <div style="color:#facc15;font-weight:800;font-size:0.9rem;display:flex;align-items:center;justify-content:space-between;">
+      <span>Abrir Wizard de Teste</span>
+      <i class="fa-solid fa-arrow-right"></i>
+    </div>
+  </a>
+
+  <!-- 2. Bússola GY-BNO055 & Calibrar Norte -->
+  <a href="/cfg_bussola.html" class="card" style="text-decoration:none;color:inherit;border:1px solid #06b6d4;margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;">
+    <div>
+      <div class="card-title" style="color:#38bdf8;margin-bottom:8px;">
+        <span><i class="fa-solid fa-compass"></i> 2. Bússola GY-BNO055 &amp; Norte</span>
+        <span class="badge" style="background:#0c4a6e;color:#bae6fd;">9-DOF NDOF</span>
+      </div>
+      <p style="color:var(--muted);font-size:0.86rem;margin-bottom:12px;">
+        Rosa dos Ventos ao vivo, Inclinómetro 3D (Roll &amp; Pitch), estado de calibração Bosch (0/3 a 3/3), botão <b>Alinhar Proa = 0.0° (Norte Garmin)</b> e Offset manual.
+      </p>
+    </div>
+    <div style="color:#38bdf8;font-weight:800;font-size:0.9rem;display:flex;align-items:center;justify-content:space-between;">
+      <span>Calibrar Bússola</span>
+      <i class="fa-solid fa-arrow-right"></i>
+    </div>
+  </a>
+
+  <!-- 3. Motor ESC, Cremalheira, Âncora & Joystick -->
+  <a href="/cfg_atuadores.html" class="card" style="text-decoration:none;color:inherit;border:1px solid #10b981;margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;">
+    <div>
+      <div class="card-title" style="color:#34d399;margin-bottom:8px;">
+        <span><i class="fa-solid fa-gears"></i> 3. Motor ESC, Cremalheira &amp; Âncora</span>
+        <span class="badge" style="background:#064e3b;color:#a7f3d0;">MECÂNICA</span>
+      </div>
+      <p style="color:var(--muted);font-size:0.86rem;margin-bottom:12px;">
+        Inverter direção de propulsão do Motor ESC, calibrar ângulos do Servo da Cremalheira (Encosto/Livre), diâmetro/pulsos Hall do tambor da âncora e Joystick físico.
+      </p>
+    </div>
+    <div style="color:#34d399;font-weight:800;font-size:0.9rem;display:flex;align-items:center;justify-content:space-between;">
+      <span>Configurar Atuadores</span>
+      <i class="fa-solid fa-arrow-right"></i>
+    </div>
+  </a>
+
+  <!-- 4. Identidade, Ecrã LCD & Wi-Fi AP -->
+  <a href="/cfg_geral.html" class="card" style="text-decoration:none;color:inherit;border:1px solid #3b82f6;margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;">
+    <div>
+      <div class="card-title" style="color:#60a5fa;margin-bottom:8px;">
+        <span><i class="fa-solid fa-id-card"></i> 4. Identidade, Ecrã LCD &amp; AP</span>
+        <span class="badge" style="background:#1e3a8a;color:#bfdbfe;">SISTEMA</span>
+      </div>
+      <p style="color:var(--muted);font-size:0.86rem;margin-bottom:12px;">
+        ID do Rover (1 a 254), Brilho do ecrã LCD ST7789 (5% a 100%) e Nome/Password do Ponto de Acesso Wi-Fi local (AP).
+      </p>
+    </div>
+    <div style="color:#60a5fa;font-weight:800;font-size:0.9rem;display:flex;align-items:center;justify-content:space-between;">
+      <span>Abrir Identidade &amp; Ecrã</span>
+      <i class="fa-solid fa-arrow-right"></i>
+    </div>
+  </a>
+
+  <!-- 5. Iluminação Náutica WS2812B & LED RGB C6 -->
+  <a href="/cfg_leds.html" class="card" style="text-decoration:none;color:inherit;border:1px solid #a855f7;margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;">
+    <div>
+      <div class="card-title" style="color:#c084fc;margin-bottom:8px;">
+        <span><i class="fa-solid fa-lightbulb"></i> 5. LEDs Náuticos &amp; LED RGB C6</span>
+        <span class="badge" style="background:#3b0764;color:#e9d5ff;">WS2812B</span>
+      </div>
+      <p style="color:var(--muted);font-size:0.86rem;margin-bottom:12px;">
+        Fita de LEDs WS2812B (GPIO 19), combinação de animações náuticas por modo de operação (0 a 6) e cores/brilho do LED RGB onboard do C6 (GPIO 8).
+      </p>
+    </div>
+    <div style="color:#c084fc;font-weight:800;font-size:0.9rem;display:flex;align-items:center;justify-content:space-between;">
+      <span>Configurar Iluminação</span>
+      <i class="fa-solid fa-arrow-right"></i>
+    </div>
+  </a>
+
+  <!-- 6. Rádio LoRa 433 MHz & Consola de Sistema -->
+  <a href="/cfg_lora_console.html" class="card" style="text-decoration:none;color:inherit;border:1px solid #f59e0b;margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;">
+    <div>
+      <div class="card-title" style="color:#fbbf24;margin-bottom:8px;">
+        <span><i class="fa-solid fa-satellite-dish"></i> 6. Rádio LoRa 433MHz &amp; Consola</span>
+        <span class="badge" style="background:#78350f;color:#fde68a;">TELEMETRIA</span>
+      </div>
+      <p style="color:var(--muted);font-size:0.86rem;margin-bottom:12px;">
+        Diagnóstico do transceiver SX1278 433 MHz (RSSI, SNR, pacotes enviados/recebidos) e Consola de Logs UART/NMEA em tempo real.
+      </p>
+    </div>
+    <div style="color:#fbbf24;font-weight:800;font-size:0.9rem;display:flex;align-items:center;justify-content:space-between;">
+      <span>Abrir LoRa &amp; Consola</span>
+      <i class="fa-solid fa-arrow-right"></i>
+    </div>
+  </a>
+
+  <!-- 7. Atualização de Firmware OTA Dual ESP32-C6 -->
+  <a href="/cfg_ota.html" class="card" style="text-decoration:none;color:inherit;border:1px solid #ec4899;margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;">
+    <div>
+      <div class="card-title" style="color:#f472b6;margin-bottom:8px;">
+        <span><i class="fa-solid fa-cloud-arrow-up"></i> 7. Firmware OTA &amp; /config.json</span>
+        <span class="badge" style="background:#831843;color:#fbcfe8;">DUAL C6</span>
+      </div>
+      <p style="color:var(--muted);font-size:0.86rem;margin-bottom:12px;">
+        Atualização Over-The-Air (OTA) para o Coprocessador C6 e Master Lafvin (<code>rover_firmware.zip</code> ou <code>.bin</code>) e gestão do ficheiro <code>/config.json</code>.
+      </p>
+    </div>
+    <div style="color:#f472b6;font-weight:800;font-size:0.9rem;display:flex;align-items:center;justify-content:space-between;">
+      <span>Atualizar Firmware</span>
+      <i class="fa-solid fa-arrow-right"></i>
+    </div>
+  </a>
+</div>
+
+<script>
+function refreshConfigHub() {
+  fetch('/api/rover/config').then(r => r.json()).then(d => {
+    const id = d.rover_id || 1;
+    const idEl = document.getElementById('summaryId');
+    if (idEl) idEl.innerText = 'ROVER-' + (id < 10 ? '0' : '') + id;
+    const mEl = document.getElementById('summaryMotorInv');
+    if (mEl) {
+      const inv = !!d.motor_inverted;
+      mEl.innerText = inv ? 'INVERTIDO (REV)' : 'NORMAL (PADRÃO)';
+      mEl.style.color = inv ? '#fb923c' : '#34d399';
+    }
+    const fwEl = document.getElementById('summaryFw');
+    if (fwEl) fwEl.innerText = (d.version_lafvin || '--') + ' / ' + (d.version_c6 || '--');
+    const sdEl = document.getElementById('menuSdBadge');
+    if (sdEl) {
+      sdEl.innerHTML = d.sd_ready ? '<i class="fa-solid fa-sd-card"></i> MicroSD: /config.json' : '<i class="fa-solid fa-microchip"></i> Apenas NVS';
+    }
+  }).catch(() => {});
+  fetch('/api/status').then(r => r.json()).then(d => {
+    if (d && d.gps) {
+      const h = (d.gps.compass_heading !== undefined) ? d.gps.compass_heading : (d.gps.heading || 0);
+      const hEl = document.getElementById('summaryHeading');
+      if (hEl) hEl.innerText = h.toFixed(1) + '° (Off ' + ((d.gps.compass_offset||0)>=0?'+':'') + (d.gps.compass_offset||0).toFixed(0) + '°)';
+    }
+  }).catch(() => {});
+}
+document.addEventListener('DOMContentLoaded', () => {
+  refreshConfigHub();
+  setInterval(refreshConfigHub, 2000);
+});
+</script>
+"""
+
+ROVER_CFG_NAV_WIZARD_CONTENT = CFG_BACK_BAR + """
+<div class="card" style="border:2px solid #eab308;" id="navWizardCard">
+  <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+    <span><i class="fa-solid fa-route" style="color:#facc15;"></i> Wizard de Teste de Navegação, Bússola &amp; RTL (5 Passos — Drone Montado)</span>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <span id="nwRunBadge" class="badge" style="background:#1e293b;color:#38bdf8;border:1px solid #0284c7;">TESTE PRONTO</span>
+      <span id="nwStepBadge" class="badge" style="background:#713f12;color:#fef08a;border:1px solid #eab308;">PASSO 1 / 5</span>
+    </div>
+  </div>
+  <p style="color:var(--muted);font-size:0.88rem;margin-bottom:14px;">
+    Execute o <b>teste completo de 5 passos no telemóvel</b> com o Rover totalmente montado e fechado antes de o colocar na água.
+    Em cada passo, siga a instrução em letra grande e toque em <b>GRAVAR PASSO</b> — no final o relatório completo é gravado automaticamente no cartão SD (<code>/nav_test_wizard.txt</code> e <code>/nav_test_history.csv</code>) e mostrado abaixo para copiar ou descarregar.
+  </p>
+
+  <!-- Bloco A: Sentido de Propulsão do Motor ESC + Teste Rápido (+25% 1s) -->
+  <div style="background:rgba(15,23,42,0.75);border:1px solid #334155;border-radius:10px;padding:12px 14px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+    <div>
+      <div class="stat-label" style="font-size:0.78rem;">SENTIDO DE PROPULSÃO DO MOTOR ESC (MANUAL &amp; RTL):</div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:4px;">
+        <span id="nwMotorDirTxt" style="font-size:1.25rem;font-weight:800;color:#34d399;">NORMAL (PADRÃO)</span>
+        <span id="nwMotorPwmTxt" class="badge" style="background:#090d16;color:#38bdf8;border:1px solid #1e293b;font-family:monospace;">+100% -> 2000 us</span>
+      </div>
+    </div>
+    <div class="btn-group">
+      <button type="button" onclick="nwToggleMotorInvert()" class="btn btn-secondary" style="background:#1e293b;border:1px solid #f59e0b;color:#fde68a;font-weight:700;">
+        <i class="fa-solid fa-arrows-rotate"></i> Alternar Sentido (Normal / Invertido)
+      </button>
+      <button type="button" onclick="nwTestMotorForward()" class="btn btn-primary" style="background:#059669;color:#fff;font-weight:700;">
+        <i class="fa-solid fa-play"></i> Testar Frente (+25% por 1 seg)
+      </button>
+    </div>
+  </div>
+
+  <!-- Bloco B: Barra dos 5 Passos (P1..P5) -->
+  <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:14px;" id="nwStepsGrid">
+    <div id="nwPill_0" style="background:#090d16;border:2px solid #334155;border-radius:10px;padding:10px 6px;text-align:center;font-weight:800;font-size:0.88rem;color:#94a3b8;">P1: NORTE</div>
+    <div id="nwPill_1" style="background:#090d16;border:2px solid #334155;border-radius:10px;padding:10px 6px;text-align:center;font-weight:800;font-size:0.88rem;color:#94a3b8;">P2: +90° DIR</div>
+    <div id="nwPill_2" style="background:#090d16;border:2px solid #334155;border-radius:10px;padding:10px 6px;text-align:center;font-weight:800;font-size:0.88rem;color:#94a3b8;">P3: 180° SUL</div>
+    <div id="nwPill_3" style="background:#090d16;border:2px solid #334155;border-radius:10px;padding:10px 6px;text-align:center;font-weight:800;font-size:0.88rem;color:#94a3b8;">P4: ANDAR</div>
+    <div id="nwPill_4" style="background:#090d16;border:2px solid #334155;border-radius:10px;padding:10px 6px;text-align:center;font-weight:800;font-size:0.88rem;color:#94a3b8;">P5: HOME</div>
+  </div>
+
+  <!-- Bloco C: Painel de Alta Visibilidade da Instrução Atual + 2 Cartões Gigantes -->
+  <div style="background:#090d16;border:2px solid #0284c7;border-radius:12px;padding:16px;margin-bottom:14px;" id="nwLiveBox">
+    <div id="nwStepTitle" style="font-size:1.35rem;font-weight:900;color:#facc15;letter-spacing:0.3px;margin-bottom:6px;">1/5: APONTAR PROA PARA NORTE (0°)</div>
+    <div id="nwStepInstr" style="font-size:1.05rem;color:#e2e8f0;margin-bottom:14px;">Segure o Rover montado no ponto HOME com a PROA apontada para o NORTE (0° pelo Garmin) e aguarde alinhamento.</div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px;">
+      <div id="nwBigCardLeft" style="background:rgba(15,23,42,0.9);border:2px solid #06b6d4;border-radius:12px;padding:14px;text-align:center;">
+        <div id="nwBigLblLeft" style="font-size:0.9rem;font-weight:700;color:#94a3b8;text-transform:uppercase;">PROA ATUAL</div>
+        <div id="nwBigValLeft" style="font-size:2.7rem;font-weight:900;color:#38bdf8;line-height:1.15;margin-top:4px;">0°</div>
+        <div id="nwBigSubLeft" style="font-size:0.82rem;color:#94a3b8;margin-top:4px;">Raw: 0.0° | Off: 0.0°</div>
+      </div>
+      <div id="nwBigCardRight" style="background:rgba(15,23,42,0.9);border:2px solid #eab308;border-radius:12px;padding:14px;text-align:center;">
+        <div id="nwBigLblRight" style="font-size:0.9rem;font-weight:700;color:#94a3b8;text-transform:uppercase;">ALVO ESPERADO</div>
+        <div id="nwBigValRight" style="font-size:2.7rem;font-weight:900;color:#facc15;line-height:1.15;margin-top:4px;">0° N</div>
+        <div id="nwBigSubRight" style="font-size:0.82rem;color:#94a3b8;margin-top:4px;">GPS: 0 sats</div>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:10px;">
+      <button type="button" id="nwBtnRecord" onclick="nwRecordStep()" class="btn btn-primary" style="flex:2;min-width:220px;padding:16px 20px;font-size:1.18rem;font-weight:900;background:#059669;color:#fff;border-radius:10px;justify-content:center;">
+        <i class="fa-solid fa-circle-check"></i> GRAVAR PASSO 1/5
+      </button>
+      <button type="button" onclick="cfgZeroCompass()" class="btn btn-secondary" style="flex:1;min-width:170px;padding:14px 16px;font-size:0.95rem;font-weight:700;background:#0284c7;color:#fff;border-radius:10px;justify-content:center;">
+        <i class="fa-solid fa-compass-drafting"></i> Calibrar Norte = 0°
+      </button>
+      <button type="button" onclick="nwResetWizard()" class="btn btn-secondary" style="padding:14px 16px;font-size:0.95rem;font-weight:700;border-radius:10px;justify-content:center;">
+        <i class="fa-solid fa-rotate-left"></i> Reiniciar (Passo 1)
+      </button>
+    </div>
+  </div>
+
+  <!-- Bloco D: Resumo dos Passos & Relatório Completo (/nav_test_wizard.txt) -->
+  <div id="nwSummaryBox" style="background:rgba(15,23,42,0.65);border:1px solid #334155;border-radius:10px;padding:14px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+      <div class="stat-label" style="font-size:0.88rem;color:#f8fafc;">
+        <i class="fa-solid fa-clipboard-check" style="color:#10b981;"></i> Diagnóstico &amp; Relatório Guardado no SD (<code>/nav_test_wizard.txt</code>):
+      </div>
+      <div class="btn-group">
+        <button type="button" onclick="nwLoadReportText()" class="btn btn-secondary" style="padding:6px 12px;font-size:0.8rem;"><i class="fa-solid fa-arrows-rotate"></i> Atualizar Relatório</button>
+        <button type="button" onclick="nwCopyReport()" class="btn btn-secondary" style="padding:6px 12px;font-size:0.8rem;"><i class="fa-solid fa-copy"></i> Copiar Texto</button>
+        <a href="/api/nav_wizard" target="_blank" download="nav_test_wizard.txt" class="btn btn-primary" style="padding:6px 12px;font-size:0.8rem;text-decoration:none;"><i class="fa-solid fa-download"></i> Descarregar .TXT</a>
+      </div>
+    </div>
+    <div id="nwDiagBanner" style="display:none;padding:12px;border-radius:8px;margin-bottom:10px;font-weight:800;font-size:1rem;"></div>
+    <pre id="nwReportPre" style="background:#020617;color:#a7f3d0;border:1px solid #1e293b;border-radius:8px;padding:12px;font-size:0.78rem;max-height:320px;overflow:auto;white-space:pre-wrap;margin:0;font-family:monospace;">Clique em "Atualizar Relatório" ou conclua os 5 passos do Wizard para ver o relatório completo aqui.</pre>
+  </div>
+</div>
+
+<script>
+function showStatus(msg, isErr = false) {
+  const d = document.getElementById('statusMsg');
+  if (!d) return;
+  d.style.display = 'block';
+  d.style.background = isErr ? '#450a0a' : '#064e3b';
+  d.style.color = isErr ? '#fecaca' : '#a7f3d0';
+  d.innerHTML = (isErr ? '<i class="fa-solid fa-triangle-exclamation"></i> ' : '<i class="fa-solid fa-circle-check"></i> ') + msg;
+  setTimeout(() => { d.style.display = 'none'; }, 4000);
+}
+function cfgZeroCompass() {
+  fetch('/api/compass/calibrate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ zero: true })
+  }).then(r => r.json()).then(res => {
+    showStatus(res.msg || 'Proa atual definida como 0.0° (Norte)!');
+    setTimeout(pollNavWizardState, 200);
+  }).catch(() => {});
+}
+const NW_TITLES = [
+  '1/5: APONTAR PROA PARA NORTE (0°)',
+  '2/5: RODAR +90° PARA A DIREITA (ESTE)',
+  '3/5: RODAR 180° PARA SUL (OPOSTO P1)',
+  '4/5: CAMINHAR EM FRENTE (6 a 15 m)',
+  '5/5: APONTAR PROA DIRETA PARA O HOME'
+];
+const NW_INSTR = [
+  '1. Segure o Rover montado no ponto HOME com a PROA apontada para NORTE (0° pelo Garmin) e clique em GRAVAR PASSO 1/5.',
+  '2. No mesmo local, rode o Rover +90° no sentido horário (para a Direita / Este) e clique em GRAVAR PASSO 2/5.',
+  '3. No mesmo local, dê meia-volta (180° Sul, sentido oposto ao Passo 1) e clique em GRAVAR PASSO 3/5.',
+  '4. Caminhe 6 a 15 metros em frente mantendo a PROA apontada no sentido da caminhada, pare e clique em GRAVAR PASSO 4/5.',
+  '5. No ponto afastado, vire 180° apontando a PROA diretamente para o ponto de partida (HOME) e clique em CONCLUIR & GUARDAR NO SD.'
+];
+const NW_PILLS = ['P1: NORTE', 'P2: +90° DIR', 'P3: 180° SUL', 'P4: ANDAR', 'P5: HOME'];
+let nwLastLoadedRun = 0;
+
+function renderNavWizardUI(st) {
+  if (!st) return;
+  const step = st.step ?? 0;
+  const inv = !!st.motor_inverted;
+  const mTxt = document.getElementById('nwMotorDirTxt');
+  if (mTxt) {
+    mTxt.innerText = inv ? 'INVERTIDO (REVERSO)' : 'NORMAL (PADRÃO)';
+    mTxt.style.color = inv ? '#fb923c' : '#34d399';
+  }
+  const mPwm = document.getElementById('nwMotorPwmTxt');
+  if (mPwm) mPwm.innerText = inv ? '+100% -> 1000 us' : '+100% -> 2000 us';
+  const rb = document.getElementById('nwRunBadge');
+  if (rb) rb.innerText = st.run_id ? ('RUN #' + st.run_id + (st.sd_saved ? ' • SD OK' : '')) : 'TESTE PRONTO';
+  const sb = document.getElementById('nwStepBadge');
+  if (sb) {
+    if (step < 5) {
+      sb.innerText = 'PASSO ' + (step + 1) + ' / 5';
+      sb.style.background = '#713f12';
+      sb.style.color = '#fef08a';
+      sb.style.borderColor = '#eab308';
+    } else {
+      sb.innerText = st.overall_pass ? 'CONCLUÍDO: APROVADO' : 'CONCLUÍDO: REVER';
+      sb.style.background = st.overall_pass ? '#064e3b' : '#7c2d12';
+      sb.style.color = st.overall_pass ? '#a7f3d0' : '#fed7aa';
+      sb.style.borderColor = st.overall_pass ? '#10b981' : '#f97316';
+    }
+  }
+  for (let i = 0; i < 5; i++) {
+    const p = document.getElementById('nwPill_' + i);
+    if (!p) continue;
+    const sObj = (st.steps && st.steps[i]) ? st.steps[i] : null;
+    if (i < step && sObj && sObj.recorded) {
+      p.style.background = sObj.step_pass ? '#065f46' : '#7f1d1d';
+      p.style.borderColor = sObj.step_pass ? '#10b981' : '#ef4444';
+      p.style.color = '#fff';
+      p.innerText = (sObj.step_pass ? '✓ ' : '✗ ') + NW_PILLS[i];
+    } else if (i === step && step < 5) {
+      p.style.background = '#713f12';
+      p.style.borderColor = '#facc15';
+      p.style.color = '#fef08a';
+      p.innerText = '▶ ' + NW_PILLS[i];
+    } else {
+      p.style.background = '#090d16';
+      p.style.borderColor = '#334155';
+      p.style.color = '#94a3b8';
+      p.innerText = NW_PILLS[i];
+    }
+  }
+  const tEl = document.getElementById('nwStepTitle');
+  const iEl = document.getElementById('nwStepInstr');
+  const box = document.getElementById('nwLiveBox');
+  const lLbl = document.getElementById('nwBigLblLeft');
+  const lVal = document.getElementById('nwBigValLeft');
+  const lSub = document.getElementById('nwBigSubLeft');
+  const lCard = document.getElementById('nwBigCardLeft');
+  const rLbl = document.getElementById('nwBigLblRight');
+  const rVal = document.getElementById('nwBigValRight');
+  const rSub = document.getElementById('nwBigSubRight');
+  const btnRec = document.getElementById('nwBtnRecord');
+  const rdy = !!st.step_ready;
+
+  if (step < 5) {
+    if (tEl) tEl.innerText = NW_TITLES[step];
+    if (iEl) iEl.innerText = NW_INSTR[step];
+    if (box) box.style.borderColor = rdy ? '#10b981' : '#0284c7';
+    if (lCard) lCard.style.borderColor = rdy ? '#10b981' : '#06b6d4';
+
+    if (step === 3) {
+      if (lLbl) lLbl.innerText = 'DISTÂNCIA AO HOME';
+      if (lVal) { lVal.innerText = (st.dist_m || 0).toFixed(1) + ' m'; lVal.style.color = rdy ? '#34d399' : '#facc15'; }
+      if (lSub) lSub.innerText = 'Proa: ' + (st.fused_heading || 0).toFixed(0) + '° | Azimute GPS: ' + (st.walk_az_deg || 0).toFixed(0) + '°';
+      if (rLbl) rLbl.innerText = 'SINAL GPS';
+      if (rVal) { rVal.innerText = st.gps_fix ? ((st.sats || 0) + ' SAT') : 'NO FIX'; rVal.style.color = st.gps_fix ? '#34d399' : '#ef4444'; }
+      if (rSub) rSub.innerText = 'Pontos gravados: ' + (st.track_points || 0);
+    } else if (step === 1 || step === 2) {
+      if (lLbl) lLbl.innerText = 'RODOU (dYAW VS P1)';
+      if (lVal) {
+        const dy = st.delta_p1_deg || 0;
+        lVal.innerText = (dy >= 0 ? '+' : '') + dy.toFixed(0) + '°';
+        lVal.style.color = rdy ? '#34d399' : '#38bdf8';
+      }
+      if (lSub) lSub.innerText = 'Proa atual: ' + (st.fused_heading || 0).toFixed(1) + '°';
+      if (rLbl) rLbl.innerText = 'ALVO ESPERADO';
+      if (rVal) { rVal.innerText = step === 1 ? '+90° E' : '180° S'; rVal.style.color = '#facc15'; }
+      if (rSub) rSub.innerText = 'Erro: ' + ((st.live_err_deg || 0) >= 0 ? '+' : '') + (st.live_err_deg || 0).toFixed(0) + '°';
+    } else {
+      if (lLbl) lLbl.innerText = 'PROA ATUAL';
+      if (lVal) { lVal.innerText = (st.fused_heading || 0).toFixed(0) + '°'; lVal.style.color = rdy ? '#34d399' : '#38bdf8'; }
+      if (lSub) lSub.innerText = 'Raw: ' + (st.raw_heading || 0).toFixed(1) + '° | Off: ' + ((st.offset || 0) >= 0 ? '+' : '') + (st.offset || 0).toFixed(1) + '°';
+      if (rLbl) rLbl.innerText = step === 0 ? 'ALVO NORTE' : 'RUMO AO HOME';
+      if (rVal) { rVal.innerText = step === 0 ? '0° N' : ((st.target_deg || 0).toFixed(0) + '°'); rVal.style.color = '#facc15'; }
+      if (rSub) rSub.innerText = step === 0 ? ('GPS: ' + (st.gps_fix ? 'FIX 3D' : 'SEM FIX') + ' (' + (st.sats || 0) + ' sats)') : ('Dist: ' + (st.dist_m || 0).toFixed(1) + 'm | Sim Leme: ' + ((st.sim_rudder_pct || 0) >= 0 ? '+' : '') + (st.sim_rudder_pct || 0) + '%');
+    }
+    if (btnRec) {
+      btnRec.disabled = false;
+      btnRec.style.background = rdy ? '#10b981' : '#0284c7';
+      btnRec.style.color = rdy ? '#020617' : '#fff';
+      btnRec.innerHTML = '<i class="fa-solid fa-circle-check"></i> ' + (step < 4 ? ((rdy ? 'OK! ' : '') + 'GRAVAR PASSO ' + (step + 1) + '/5') : ((rdy ? 'OK! ' : '') + 'CONCLUIR & GUARDAR NO SD'));
+    }
+  } else {
+    if (tEl) tEl.innerText = st.overall_pass ? '✓ TESTE CONCLUÍDO: TUDO OK!' : '⚠ TESTE CONCLUÍDO: VERIFICAR DIAGNÓSTICO';
+    if (iEl) iEl.innerText = (st.diag_line1 || '') + ' — ' + (st.diag_line2 || '');
+    if (box) box.style.borderColor = st.overall_pass ? '#10b981' : '#f97316';
+    if (lLbl) lLbl.innerText = 'RESULTADO RTL';
+    if (lVal) { lVal.innerText = st.overall_pass ? 'OK' : 'REVER'; lVal.style.color = st.overall_pass ? '#34d399' : '#fb923c'; }
+    if (lSub) lSub.innerText = st.sd_saved ? 'Guardado em /nav_test_wizard.txt' : 'Relatório em memória';
+    if (rLbl) rLbl.innerText = 'OFFSET SUGERIDO';
+    if (rVal) { const ro = st.recommended_offset || 0; rVal.innerText = (ro >= 0 ? '+' : '') + ro.toFixed(0) + '°'; rVal.style.color = '#facc15'; }
+    if (rSub) rSub.innerText = 'Offset atual: ' + ((st.offset || 0) >= 0 ? '+' : '') + (st.offset || 0).toFixed(1) + '°';
+    if (btnRec) {
+      btnRec.style.background = '#334155';
+      btnRec.style.color = '#f8fafc';
+      btnRec.innerHTML = '<i class="fa-solid fa-rotate"></i> TESTE CONCLUÍDO (CLIQUE P/ NOVO TESTE)';
+    }
+    if (nwLastLoadedRun !== st.run_id) {
+      nwLastLoadedRun = st.run_id;
+      nwLoadReportText();
+    }
+  }
+  const db = document.getElementById('nwDiagBanner');
+  if (db) {
+    if (step >= 5 && st.diag_line1) {
+      db.style.display = 'block';
+      db.style.background = st.overall_pass ? '#064e3b' : '#7c2d12';
+      db.style.color = st.overall_pass ? '#a7f3d0' : '#fed7aa';
+      db.style.border = '1px solid ' + (st.overall_pass ? '#10b981' : '#f97316');
+      db.innerText = st.diag_line1 + ' | ' + (st.diag_line2 || '');
+    } else {
+      db.style.display = 'none';
+    }
+  }
+}
+
+function pollNavWizardState() {
+  fetch('/api/nav_wizard/state').then(r => r.json()).then(renderNavWizardUI).catch(() => {});
+}
+function nwRecordStep() {
+  fetch('/api/nav_wizard/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'record' })
+  }).then(r => r.json()).then(st => {
+    renderNavWizardUI(st);
+    if (st.step >= 5) {
+      nwLoadReportText();
+      showStatus('Teste de Navegação concluído e gravado no cartão SD!');
+    } else {
+      showStatus('Passo ' + st.step + '/5 gravado!');
+    }
+  }).catch(e => showStatus('Erro no Wizard: ' + e, true));
+}
+function nwResetWizard() {
+  fetch('/api/nav_wizard/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'reset' })
+  }).then(r => r.json()).then(st => {
+    nwLastLoadedRun = 0;
+    renderNavWizardUI(st);
+    showStatus('Wizard reiniciado no Passo 1/5!');
+  }).catch(() => {});
+}
+function nwToggleMotorInvert() {
+  fetch('/api/nav_wizard/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'motor_invert' })
+  }).then(r => r.json()).then(st => {
+    renderNavWizardUI(st);
+    showStatus('Sentido do Motor ESC: ' + (st.motor_inverted ? 'INVERTIDO (REVERSO)' : 'NORMAL (PADRÃO)'));
+  }).catch(() => {});
+}
+function nwTestMotorForward() {
+  fetch('/api/nav_wizard/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'motor_test' })
+  }).then(r => r.json()).then(st => {
+    renderNavWizardUI(st);
+    showStatus('Pulso de teste +25% (Frente) enviado durante 1 segundo!');
+  }).catch(() => {});
+}
+function nwLoadReportText() {
+  fetch('/api/nav_wizard').then(r => r.text()).then(t => {
+    const p = document.getElementById('nwReportPre');
+    if (p) p.innerText = t;
+  }).catch(() => {});
+}
+function nwCopyReport() {
+  const p = document.getElementById('nwReportPre');
+  if (!p) return;
+  navigator.clipboard.writeText(p.innerText).then(() => showStatus('Relatório copiado para a área de transferência!')).catch(() => alert('Copie manualmente o texto da caixa.'));
+}
+document.addEventListener('DOMContentLoaded', () => {
+  pollNavWizardState();
+  setInterval(pollNavWizardState, 650);
+  setTimeout(nwLoadReportText, 400);
+});
+</script>
+"""
+
+
 def main():
     ROVER_DIR = WWW_DIR / "rover"
     BASE_DIR = WWW_DIR / "base"
@@ -9826,15 +11346,86 @@ def main():
         f.write(APP_JS.replace("v2.1.0", ROVER_VER_STR).strip() + "\n")
     print(f"  [+] {WWW_DIR / 'app.js'} ({len(APP_JS)} bytes)")
 
-    # 2. Páginas do Rover
+    # Extrair blocos modulares de CONFIG_CONTENT para subpáginas leves no MicroSD
+    cfg_src = CONFIG_CONTENT.replace("v2.1.0", ROVER_VER_STR)
+    js_head_geral = _extract_between(cfg_src, "<script>", "function updateRackBadge(inv)")
+    js_act_part = _extract_between(cfg_src, "function updateRackBadge(inv)", "let ledBrightTimer = null;")
+    js_leds_part = _extract_between(cfg_src, "let ledBrightTimer = null;", "// ----------------- Depuração e Calibração Bússola GY-BNO055 -----------------")
+    js_cmp_part = _extract_between(cfg_src, "// ----------------- Depuração e Calibração Bússola GY-BNO055 -----------------", "function loadConfig()")
+    js_load_save = _extract_between(cfg_src, "function loadConfig()", "// ----------------- Funções OTA Dual ESP32-C6 -----------------")
+    js_ota_part = _extract_between(cfg_src, "// ----------------- Funções OTA Dual ESP32-C6 -----------------", "// ----------------- Painéis Colapsáveis (Configurações do Rover) -----------------")
+    js_dom_ready = "\ndocument.addEventListener('DOMContentLoaded', () => { if (typeof loadConfig === 'function') loadConfig(); });\n</script>"
+
+    js_geral = js_head_geral + "\n" + js_load_save + js_dom_ready
+    js_atuadores = js_head_geral + "\n" + js_act_part + "\n" + js_load_save + js_dom_ready
+    js_leds = js_head_geral + "\n" + js_leds_part + "\n" + js_load_save + js_dom_ready
+    js_bussola = js_head_geral + "\n" + js_cmp_part + "\n</script>"
+    js_ota = js_head_geral + "\n" + js_load_save + "\n" + js_ota_part + js_dom_ready
+
+    card_geral = _extract_between(cfg_src, '<form id="configForm"', '  <div class="card" style="border:1px solid #f59e0b;">')
+    card_save = _extract_between(cfg_src, '  <div class="card" style="border-color:var(--primary);">\n    <div class="card-title">\n      <span><i class="fa-solid fa-floppy-disk"></i> Gravar e Sincronizar Tudo</span>', '<!-- Secção OTA (Dual ESP32-C6) -->')
+    card_atuadores = _extract_between(cfg_src, '  <div class="card" style="border:1px solid #f59e0b;">', '  <div class="card" style="border:1px solid #a855f7;">')
+    card_leds = _extract_between(cfg_src, '  <div class="card" style="border:1px solid #a855f7;">', '  <div class="card" style="border:1px solid #06b6d4;" id="compassDebugCard">')
+    card_bussola = _extract_between(cfg_src, '  <div class="card" style="border:1px solid #06b6d4;" id="compassDebugCard">', '  <div class="card" style="border-color:var(--primary);">\n    <div class="card-title">\n      <span><i class="fa-solid fa-floppy-disk"></i> Gravar e Sincronizar Tudo</span>')
+    card_ota = _extract_between(cfg_src, '<!-- Secção OTA (Dual ESP32-C6) -->', '<script>')
+
+    motor_esc_card = """
+  <div class="card" style="border:1px solid #eab308;">
+    <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+      <span><i class="fa-solid fa-propeller" style="color:#facc15;"></i> Sentido de Propulsão do Motor ESC (Manual &amp; RTL)</span>
+      <span id="actMotorPwmBadge" class="badge" style="background:#090d16;color:#38bdf8;border:1px solid #1e293b;font-family:monospace;">+100% -> 2000 us</span>
+    </div>
+    <p style="color:var(--muted);font-size:0.875rem;margin-bottom:14px;">
+      Se a hélice empurrar o barco para trás quando comanda potência positiva (ou quando ativa o RTL), inverta aqui o sentido lógico do sinal PWM enviado ao ESC.
+    </p>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;background:rgba(15,23,42,0.6);border:1px solid #334155;border-radius:10px;padding:12px 14px;">
+      <div>
+        <div class="stat-label">Sentido Atual do Motor ESC:</div>
+        <div id="actMotorDirTxt" style="font-size:1.3rem;font-weight:800;color:#34d399;margin-top:4px;">NORMAL (PADRÃO)</div>
+      </div>
+      <div class="btn-group">
+        <button type="button" onclick="actToggleMotorInv()" class="btn btn-secondary" style="background:#1e293b;border:1px solid #f59e0b;color:#fde68a;font-weight:700;">
+          <i class="fa-solid fa-arrows-rotate"></i> Alternar Sentido (Normal / Invertido)
+        </button>
+        <button type="button" onclick="actTestMotorFwd()" class="btn btn-primary" style="background:#059669;color:#fff;font-weight:700;">
+          <i class="fa-solid fa-play"></i> Testar Frente (+25% por 1 seg)
+        </button>
+      </div>
+    </div>
+  </div>
+  <script>
+  function refreshActMotorUI(inv) {
+    const t = document.getElementById('actMotorDirTxt');
+    if (t) { t.innerText = inv ? 'INVERTIDO (REVERSO)' : 'NORMAL (PADRÃO)'; t.style.color = inv ? '#fb923c' : '#34d399'; }
+    const b = document.getElementById('actMotorPwmBadge');
+    if (b) b.innerText = inv ? '+100% -> 1000 us' : '+100% -> 2000 us';
+  }
+  function actToggleMotorInv() {
+    fetch('/api/nav_wizard/action', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'motor_invert'}) })
+      .then(r => r.json()).then(st => { refreshActMotorUI(!!st.motor_inverted); showStatus('Sentido do Motor ESC alterado!'); }).catch(() => {});
+  }
+  function actTestMotorFwd() {
+    fetch('/api/nav_wizard/action', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'motor_test'}) })
+      .then(r => r.json()).then(() => showStatus('Pulso de teste +25% (1s) enviado ao motor!')).catch(() => {});
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    fetch('/api/rover/config').then(r => r.json()).then(d => refreshActMotorUI(!!d.motor_inverted)).catch(() => {});
+  });
+  </script>
+"""
+
+    # 2. Páginas do Rover (Menu Hub + 7 Subpáginas leves no MicroSD)
     gps_rover = generate_html_page("Telemetria GPS", "gps", GPS_CONTENT.replace("v2.1.0", ROVER_VER_STR))
     bat_rover = generate_html_page("Monitor da Bateria LiPo 4S", "battery", BATTERY_CONTENT)
     ctrl_rover = generate_html_page("Comandar Boia", "control", CONTROL_CONTENT)
-    cfg_rover = generate_html_page(
-        "Configuração do Rover",
-        "config",
-        CONFIG_CONTENT.replace("v2.1.0", ROVER_VER_STR).replace("<!-- Secção OTA (Dual ESP32-C6) -->", ROVER_LORA_CARD + "\n" + ROVER_CONSOLE_CARD + "\n<!-- Secção OTA (Dual ESP32-C6) -->")
-    )
+    cfg_menu_rover = generate_html_page("Menu de Configurações", "config", ROVER_CFG_MENU_CONTENT.replace("v2.1.0", ROVER_VER_STR))
+    cfg_nav_wiz_rover = generate_html_page("Wizard Teste de Navegação & RTL", "config", ROVER_CFG_NAV_WIZARD_CONTENT)
+    cfg_bussola_rover = generate_html_page("Bússola GY-BNO055 & Norte", "config", CFG_BACK_BAR + card_bussola + "\n" + js_bussola)
+    cfg_atuadores_rover = generate_html_page("Motor ESC, Cremalheira & Âncora", "config", CFG_BACK_BAR + motor_esc_card + "\n<form id=\"configForm\" onsubmit=\"saveAllConfig(event)\">\n" + card_atuadores + "\n" + card_save + "\n" + js_atuadores)
+    cfg_geral_rover = generate_html_page("Identidade, Ecrã LCD & AP", "config", CFG_BACK_BAR + card_geral + "\n" + card_save + "\n" + js_geral)
+    cfg_leds_rover = generate_html_page("Iluminação Náutica WS2812B & LED C6", "config", CFG_BACK_BAR + "<form id=\"configForm\" onsubmit=\"saveAllConfig(event)\">\n" + card_leds + "\n" + card_save + "\n" + js_leds)
+    cfg_lora_con_rover = generate_html_page("Rádio LoRa 433MHz & Consola", "config", CFG_BACK_BAR + ROVER_LORA_CARD + "\n" + ROVER_CONSOLE_CARD)
+    cfg_ota_rover = generate_html_page("Atualização de Firmware OTA", "config", CFG_BACK_BAR + card_ota + "\n" + js_ota)
     wifi_rover = generate_html_page("Configuração WiFi", "wifi", WIFI_CONTENT)
     sd_rover = generate_html_page("Explorador do Cartão MicroSD", "sd", SD_CONTENT)
 
@@ -9843,7 +11434,14 @@ def main():
         ("gps.html", gps_rover),
         ("battery.html", bat_rover),
         ("control.html", ctrl_rover),
-        ("config.html", cfg_rover),
+        ("config.html", cfg_menu_rover),
+        ("cfg_nav_wizard.html", cfg_nav_wiz_rover),
+        ("cfg_bussola.html", cfg_bussola_rover),
+        ("cfg_atuadores.html", cfg_atuadores_rover),
+        ("cfg_geral.html", cfg_geral_rover),
+        ("cfg_leds.html", cfg_leds_rover),
+        ("cfg_lora_console.html", cfg_lora_con_rover),
+        ("cfg_ota.html", cfg_ota_rover),
         ("wifi.html", wifi_rover),
         ("sd.html", sd_rover)
     ]
@@ -9855,7 +11453,7 @@ def main():
         # Mantém cópia de compatibilidade em /www/
         with open(WWW_DIR / fname, "w", encoding="utf-8") as f:
             f.write(content.strip() + "\n")
-    print(f"  [+] 7 páginas geradas em {ROVER_DIR} e espelhadas em {WWW_DIR}")
+    print(f"  [+] {len(rover_files)} páginas geradas em {ROVER_DIR} e espelhadas em {WWW_DIR}")
 
     # 3. Páginas especializadas da Base Station
     extra_head_mission = """

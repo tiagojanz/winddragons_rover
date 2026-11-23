@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Iluminação Náutica WS2812B & LED C6 - WindDragons Rover</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/style.css?v=2.1.19">
+  <script>
+    (function(){
+      var t = localStorage.getItem('wd_theme') || 'dark';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <script src="/app.js?v=2.1.19"></script>
+</head>
+<body>
+  <header class="navbar">
+    <a href="/" class="brand">
+      <img src="/assets/logo_black_800.png" alt="WindDragons Logo" class="brand-logo logo-light" style="height:36px;width:auto;max-width:40px;object-fit:contain;display:none;">
+      <img src="/assets/logo_white_800.png" alt="WindDragons Logo" class="brand-logo logo-dark" style="height:36px;width:auto;max-width:40px;object-fit:contain;display:inline-block;">
+      <span>WindDragons</span> <span id="navRoverId">Rover</span>
+    </a>
+    <nav class="nav-links">
+      <a href="/wifi" class="nav-item "><i class="fa-solid fa-wifi"></i> WiFi</a>
+<a href="/gps" class="nav-item "><i class="fa-solid fa-location-dot"></i> GPS</a>
+<a href="/battery" class="nav-item "><i class="fa-solid fa-battery-three-quarters"></i> Bateria</a>
+<a href="/control" class="nav-item "><i class="fa-solid fa-gamepad"></i> Comandos</a>
+<a href="/config" class="nav-item active"><i class="fa-solid fa-gear"></i> Configurações</a>
+<a href="/sd" class="nav-item "><i class="fa-solid fa-folder"></i> Cartão SD</a>
+
+    </nav>
+    <div class="nav-actions">
+      <a href="/config" id="navVersionBadge" class="badge" style="background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.3);color:var(--primary);text-decoration:none;font-size:0.75rem;display:inline-flex;align-items:center;gap:6px;" title="Ver detalhes de firmware nas Configurações">
+        <i class="fa-solid fa-code-branch"></i> <span id="navLafvinVer">Lafvin: v2.1.19</span> &bull; <span id="navC6Ver">C6: ...</span>
+      </a>
+      <span id="navWifiBadge" class="badge badge-sta">
+        <i class="fa-solid fa-wifi"></i> A carregar...
+      </span>
+      <button type="button" class="theme-toggle" id="themeToggleBtn" onclick="toggleTheme()" title="Alternar tema claro/escuro" aria-label="Alternar tema claro/escuro">
+        <i class="fa-solid fa-sun icon-sun"></i>
+        <i class="fa-solid fa-moon icon-moon"></i>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;background:var(--card);border:1px solid var(--card-border);border-radius:12px;padding:12px 16px;margin-bottom:16px;box-shadow:var(--card-shadow);">
+  <a href="/config" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;gap:8px;font-weight:700;">
+    <i class="fa-solid fa-arrow-left"></i> Voltar ao Menu de Configurações
+  </a>
+  <div id="statusMsg" style="display:none;padding:8px 14px;border-radius:8px;font-size:0.88rem;font-weight:600;"></div>
+</div>
+<form id="configForm" onsubmit="saveAllConfig(event)">
+  <div class="card" style="border:1px solid #a855f7;">
+    <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+      <span><i class="fa-solid fa-lightbulb" style="color:#c084fc;"></i> Teste e Configuração da Fita de LEDs WS2812B (GPIO 19 - Conector STRB)</span>
+      <span id="ledModeBadge" class="badge" style="background:#3b0764;color:#e9d5ff;border:1px solid #9333ea;font-size:0.82rem;">MODO: OFF</span>
+    </div>
+    <p style="color:var(--muted);font-size:0.875rem;margin-bottom:14px;">
+      Teste interativamente as cores, animações e estroboscópio da fita de LEDs endereçáveis WS2812B ligada ao pino <strong>GPIO 19 (STRB)</strong> do Coprocessador C6.
+    </p>
+
+    <div style="margin-bottom:14px;">
+      <div class="stat-label" style="margin-bottom:8px;"><i class="fa-solid fa-wand-magic-sparkles"></i> Modos de Animação e Sinalização Náutica:</div>
+      <div class="btn-group">
+        <button type="button" onclick="testLedMode('OFF')" class="btn btn-danger" style="background:#dc2626;"><i class="fa-solid fa-power-off"></i> Desligar (OFF)</button>
+        <button type="button" onclick="testLedMode('STROBE')" class="btn btn-secondary" style="background:#0284c7;color:#fff;"><i class="fa-solid fa-bolt"></i> Strobe Náutico (Duplo Flash)</button>
+        <button type="button" onclick="testLedMode('NAV')" class="btn btn-secondary" style="background:linear-gradient(90deg,#dc2626,#16a34a);color:#fff;">Bombordo / Estibordo (NAV)</button>
+        <button type="button" onclick="testLedMode('BEACON')" class="btn btn-secondary" style="background:#d97706;color:#fff;">Farol Âmbar (Beacon)</button>
+        <button type="button" onclick="testLedMode('RAINBOW')" class="btn btn-secondary" style="background:linear-gradient(90deg,#ef4444,#eab308,#22c55e,#3b82f6,#a855f7);color:#fff;">Arco-Íris (Rainbow)</button>
+        <button type="button" onclick="testLedMode('CHASE')" class="btn btn-secondary" style="background:#0891b2;color:#fff;">Scanner Pixel-a-Pixel (Chase)</button>
+        <button type="button" onclick="testLedMode('POLICE')" class="btn btn-secondary" style="background:linear-gradient(90deg,#dc2626,#2563eb);color:#fff;">Emergência (Vermelho/Azul)</button>
+      </div>
+    </div>
+
+    <div style="margin-bottom:14px;background:rgba(15,23,42,0.6);border:1px solid #334155;border-radius:8px;padding:12px;">
+      <div class="stat-label" style="margin-bottom:8px;"><i class="fa-solid fa-palette"></i> Teste de Cores Sólidas (Todos os LEDs):</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+        <button type="button" onclick="testLedColor(255,0,0,'VERMELHO')" class="btn" style="background:#ef4444;color:#fff;padding:8px 14px;">Vermelho</button>
+        <button type="button" onclick="testLedColor(0,255,0,'VERDE')" class="btn" style="background:#22c55e;color:#0f172a;padding:8px 14px;">Verde</button>
+        <button type="button" onclick="testLedColor(0,0,255,'AZUL')" class="btn" style="background:#3b82f6;color:#fff;padding:8px 14px;">Azul</button>
+        <button type="button" onclick="testLedColor(255,255,255,'BRANCO')" class="btn" style="background:#f8fafc;color:#0f172a;padding:8px 14px;">Branco Puro</button>
+        <button type="button" onclick="testLedColor(255,160,0,'ÂMBAR')" class="btn" style="background:#f59e0b;color:#0f172a;padding:8px 14px;">Âmbar</button>
+        <button type="button" onclick="testLedColor(0,255,255,'CIANO')" class="btn" style="background:#06b6d4;color:#0f172a;padding:8px 14px;">Ciano</button>
+        <button type="button" onclick="testLedColor(255,0,255,'MAGENTA')" class="btn" style="background:#d946ef;color:#fff;padding:8px 14px;">Magenta</button>
+        <div style="display:flex;align-items:center;gap:6px;margin-left:auto;">
+          <label style="font-size:0.8rem;color:var(--muted);">Cor Personalizada:</label>
+          <input type="color" id="ledCustomColor" value="#00e5ff" onchange="testLedHex(this.value)" style="width:46px;height:36px;padding:2px;margin:0;cursor:pointer;background:#0f172a;border:1px solid #475569;border-radius:6px;">
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;background:rgba(15,23,42,0.6);border:1px solid #334155;border-radius:8px;padding:12px;">
+      <div style="flex:1;min-width:220px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <span class="stat-label">Brilho da Fita de LEDs (0% - 100%):</span>
+          <span id="ledBrightVal" style="font-weight:700;color:#c084fc;font-size:1.05rem;">100%</span>
+        </div>
+        <input type="range" id="cfg_led_bright" min="0" max="100" step="1" value="100" class="slider" oninput="onLedBrightSlide(this.value)">
+      </div>
+      <div>
+        <label style="display:block;font-size:0.8rem;color:var(--muted);margin-bottom:4px;">Nº de LEDs na Fita (1 - 120):</label>
+        <input type="number" id="cfg_led_count" min="1" max="120" value="8" style="width:110px;margin:0;">
+      </div>
+      <button type="button" onclick="saveLedConfig()" class="btn btn-primary" style="background:#9333ea;color:#fff;">
+        <i class="fa-solid fa-floppy-disk"></i> Guardar Config LEDs
+      </button>
+    </div>
+
+    <!-- Animação e Sinalização Náutica por Modo de Operação (0 a 6) — Seleção Simples ou Combinada -->
+    <div style="margin-top:14px;background:rgba(15,23,42,0.65);border:1px solid #4c1d95;border-radius:10px;padding:14px;" id="roverModeLedAnimsSection">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+        <div class="stat-label" style="color:#e9d5ff;font-size:0.86rem;">
+          <i class="fa-solid fa-wand-magic-sparkles" style="color:#a855f7;"></i> Animação e Sinalização Náutica por Modo de Operação (0 a 6) — Seleção Simples ou Combinada:
+        </div>
+        <span class="badge" style="background:#3b0764;color:#e9d5ff;border:1px solid #7e22ce;">MULTI-SELEÇÃO POR MODO</span>
+      </div>
+      <p style="color:var(--muted);font-size:0.8rem;margin:0 0 12px 0;">
+        Para cada modo de operação do Rover, selecione <strong>uma animação</strong>, <strong>OFF</strong>, ou <strong>combine várias animações</strong> (ex.: <em>Luzes NAV + Strobe</em> sobrepõe o duplo-flash branco sobre Bombordo/Estibordo; múltiplas animações base alternam ciclicamente). A Estação Base também pode configurar estes modos remotamente via LoRa.
+      </p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:10px;" id="ledModeAnimsGrid"></div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;">
+        <button type="button" class="btn btn-primary" style="flex:1;min-width:210px;background:#7e22ce;color:#fff;" onclick="saveLedModeAnims()">
+          <i class="fa-solid fa-floppy-disk"></i> Guardar Animações por Modo
+        </button>
+        <button type="button" class="btn btn-secondary" onclick="resetLedModeAnims()">
+          <i class="fa-solid fa-rotate-left"></i> Repor Padrão Náutico
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Card: Controlo da Cor por Modo e Intensidade do LED RGB da C6 (GPIO 8) -->
+  <div class="card" style="border:1px solid #10b981;" id="c6LedCard">
+    <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+      <span><i class="fa-solid fa-palette" style="color:#10b981;"></i> LED RGB do Coprocessador C6 — Cor por Modo &amp; Intensidade (GPIO 8)</span>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span id="c6LedActiveBadge" class="badge" style="background:rgba(16,185,129,0.18);color:#a7f3d0;border:1px solid #10b981;display:inline-flex;align-items:center;gap:6px;">
+          <span id="c6LedActiveDot" style="width:10px;height:10px;border-radius:50%;display:inline-block;background:#06B6D4;box-shadow:0 0 8px #06B6D4;"></span>
+          MODO ATUAL: <strong id="c6LedActiveModeTxt">IDLE</strong>
+        </span>
+        <span id="c6LedBrtBadge" class="badge" style="background:#064e3b;color:#6ee7b7;border:1px solid #059669;">INTENSIDADE: 80%</span>
+      </div>
+    </div>
+    <p style="color:var(--muted);font-size:0.875rem;margin-bottom:14px;">
+      Configure a <strong>intensidade de brilho (0% a 100%)</strong> e a <strong>cor RGB associada a cada modo de operação</strong> no LED RGB endereçável onboard do Coprocessador ESP32-C6 (<strong>GPIO 8</strong>). Pode pré-visualizar qualquer cor em tempo real na placa C6 antes de guardar.
+    </p>
+
+    <!-- Controlo de Intensidade do LED da C6 -->
+    <div style="margin-bottom:14px;background:rgba(15,23,42,0.6);border:1px solid #334155;border-radius:10px;padding:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
+        <label for="cfg_c6_led_bright" class="stat-label" style="font-size:0.82rem;color:var(--text);">
+          <i class="fa-solid fa-sun" style="color:#fbbf24;"></i> Intensidade do LED da C6 (0% Desligado — 100% Máximo):
+        </label>
+        <span id="c6LedBrightVal" style="font-size:1.25rem;font-weight:800;color:#10b981;">80%</span>
+      </div>
+      <input type="range" id="cfg_c6_led_bright" min="0" max="100" step="1" value="80" class="slider" oninput="onC6LedBrightSlide(this.value)" onchange="onC6LedBrightChange(this.value)">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+        <button type="button" class="btn btn-secondary" style="padding:6px 12px;font-size:0.78rem;" onclick="setC6LedBrightPreset(0)"><i class="fa-solid fa-power-off"></i> 0% (Off)</button>
+        <button type="button" class="btn btn-secondary" style="padding:6px 12px;font-size:0.78rem;" onclick="setC6LedBrightPreset(25)">25% (Noturno)</button>
+        <button type="button" class="btn btn-secondary" style="padding:6px 12px;font-size:0.78rem;" onclick="setC6LedBrightPreset(50)">50% (Médio)</button>
+        <button type="button" class="btn btn-secondary" style="padding:6px 12px;font-size:0.78rem;" onclick="setC6LedBrightPreset(80)">80% (Padrão)</button>
+        <button type="button" class="btn btn-secondary" style="padding:6px 12px;font-size:0.78rem;" onclick="setC6LedBrightPreset(100)"><i class="fa-solid fa-bolt"></i> 100% (Sol)</button>
+      </div>
+    </div>
+
+    <!-- Grelha de Cores por Modo (0..6) -->
+    <div style="margin-bottom:14px;">
+      <div class="stat-label" style="margin-bottom:8px;"><i class="fa-solid fa-sliders"></i> Cor do LED da C6 para cada Modo de Operação:</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;">
+        <!-- 0: IDLE -->
+        <div id="c6ModeCard_0" style="background:rgba(15,23,42,0.65);border:1px solid #10b981;border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:700;font-size:0.84rem;color:var(--text);display:flex;align-items:center;gap:6px;">
+              <span id="c6ModeDot_0" style="width:10px;height:10px;border-radius:50%;display:inline-block;background:#06B6D4;box-shadow:0 0 6px #06B6D4;flex-shrink:0;"></span>
+              <span>0 &bull; IDLE (Standby)</span>
+            </div>
+            <div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">Aguardando missão / motores parados</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <input type="color" id="cfg_c6_mode_color_0" value="#06B6D4" onchange="onC6ModeColorPick(0, this.value)" style="width:40px;height:34px;padding:2px;margin:0;cursor:pointer;background:#0f172a;border:1px solid #475569;border-radius:6px;">
+            <span id="c6ModeHexLbl_0" style="font-family:monospace;font-size:0.76rem;color:var(--muted);min-width:58px;">#06B6D4</span>
+            <button type="button" class="btn btn-secondary" style="padding:6px 10px;font-size:0.75rem;" onclick="testC6ModeColor(0)" title="Pré-visualizar esta cor por 3s no LED da C6"><i class="fa-solid fa-eye"></i></button>
+          </div>
+        </div>
+        <!-- 1: MANUAL -->
+        <div id="c6ModeCard_1" style="background:rgba(15,23,42,0.65);border:1px solid #334155;border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:700;font-size:0.84rem;color:var(--text);display:flex;align-items:center;gap:6px;">
+              <span id="c6ModeDot_1" style="width:10px;height:10px;border-radius:50%;display:inline-block;background:#10B981;box-shadow:0 0 6px #10B981;flex-shrink:0;"></span>
+              <span>1 &bull; MANUAL (Comando)</span>
+            </div>
+            <div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">Controlo manual ativo (Web / LoRa / Joystick)</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <input type="color" id="cfg_c6_mode_color_1" value="#10B981" onchange="onC6ModeColorPick(1, this.value)" style="width:40px;height:34px;padding:2px;margin:0;cursor:pointer;background:#0f172a;border:1px solid #475569;border-radius:6px;">
+            <span id="c6ModeHexLbl_1" style="font-family:monospace;font-size:0.76rem;color:var(--muted);min-width:58px;">#10B981</span>
+            <button type="button" class="btn btn-secondary" style="padding:6px 10px;font-size:0.75rem;" onclick="testC6ModeColor(1)" title="Pré-visualizar esta cor por 3s no LED da C6"><i class="fa-solid fa-eye"></i></button>
+          </div>
+        </div>
+        <!-- 2: HOLD STATION -->
+        <div id="c6ModeCard_2" style="background:rgba(15,23,42,0.65);border:1px solid #334155;border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:700;font-size:0.84rem;color:var(--text);display:flex;align-items:center;gap:6px;">
+              <span id="c6ModeDot_2" style="width:10px;height:10px;border-radius:50%;display:inline-block;background:#A855F7;box-shadow:0 0 6px #A855F7;flex-shrink:0;"></span>
+              <span>2 &bull; HOLD STATION (Manter)</span>
+            </div>
+            <div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">Manutenção autónoma de posição GPS</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <input type="color" id="cfg_c6_mode_color_2" value="#A855F7" onchange="onC6ModeColorPick(2, this.value)" style="width:40px;height:34px;padding:2px;margin:0;cursor:pointer;background:#0f172a;border:1px solid #475569;border-radius:6px;">
+            <span id="c6ModeHexLbl_2" style="font-family:monospace;font-size:0.76rem;color:var(--muted);min-width:58px;">#A855F7</span>
+            <button type="button" class="btn btn-secondary" style="padding:6px 10px;font-size:0.75rem;" onclick="testC6ModeColor(2)" title="Pré-visualizar esta cor por 3s no LED da C6"><i class="fa-solid fa-eye"></i></button>
+          </div>
+        </div>
+        <!-- 3: ANCHORED -->
+        <div id="c6ModeCard_3" style="background:rgba(15,23,42,0.65);border:1px solid #334155;border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:700;font-size:0.84rem;color:var(--text);display:flex;align-items:center;gap:6px;">
+              <span id="c6ModeDot_3" style="width:10px;height:10px;border-radius:50%;display:inline-block;background:#F59E0B;box-shadow:0 0 6px #F59E0B;flex-shrink:0;"></span>
+              <span>3 &bull; ANCHORED (Ancorado)</span>
+            </div>
+            <div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">Âncora lançada no fundo</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <input type="color" id="cfg_c6_mode_color_3" value="#F59E0B" onchange="onC6ModeColorPick(3, this.value)" style="width:40px;height:34px;padding:2px;margin:0;cursor:pointer;background:#0f172a;border:1px solid #475569;border-radius:6px;">
+            <span id="c6ModeHexLbl_3" style="font-family:monospace;font-size:0.76rem;color:var(--muted);min-width:58px;">#F59E0B</span>
+            <button type="button" class="btn btn-secondary" style="padding:6px 10px;font-size:0.75rem;" onclick="testC6ModeColor(3)" title="Pré-visualizar esta cor por 3s no LED da C6"><i class="fa-solid fa-eye"></i></button>
+          </div>
+        </div>
+        <!-- 4: GOTO TARGET -->
+        <div id="c6ModeCard_4" style="background:rgba(15,23,42,0.65);border:1px solid #334155;border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:700;font-size:0.84rem;color:var(--text);display:flex;align-items:center;gap:6px;">
+              <span id="c6ModeDot_4" style="width:10px;height:10px;border-radius:50%;display:inline-block;background:#3B82F6;box-shadow:0 0 6px #3B82F6;flex-shrink:0;"></span>
+              <span>4 &bull; GOTO TARGET (Navegar)</span>
+            </div>
+            <div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">Navegação autónoma para Waypoint</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <input type="color" id="cfg_c6_mode_color_4" value="#3B82F6" onchange="onC6ModeColorPick(4, this.value)" style="width:40px;height:34px;padding:2px;margin:0;cursor:pointer;background:#0f172a;border:1px solid #475569;border-radius:6px;">
+            <span id="c6ModeHexLbl_4" style="font-family:monospace;font-size:0.76rem;color:var(--muted);min-width:58px;">#3B82F6</span>
+            <button type="button" class="btn btn-secondary" style="padding:6px 10px;font-size:0.75rem;" onclick="testC6ModeColor(4)" title="Pré-visualizar esta cor por 3s no LED da C6"><i class="fa-solid fa-eye"></i></button>
+          </div>
+        </div>
+        <!-- 5: RTL -->
+        <div id="c6ModeCard_5" style="background:rgba(15,23,42,0.65);border:1px solid #334155;border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:700;font-size:0.84rem;color:var(--text);display:flex;align-items:center;gap:6px;">
+              <span id="c6ModeDot_5" style="width:10px;height:10px;border-radius:50%;display:inline-block;background:#EC4899;box-shadow:0 0 6px #EC4899;flex-shrink:0;"></span>
+              <span>5 &bull; RTL (Regresso Home)</span>
+            </div>
+            <div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">Retorno automático ao ponto de partida</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <input type="color" id="cfg_c6_mode_color_5" value="#EC4899" onchange="onC6ModeColorPick(5, this.value)" style="width:40px;height:34px;padding:2px;margin:0;cursor:pointer;background:#0f172a;border:1px solid #475569;border-radius:6px;">
+            <span id="c6ModeHexLbl_5" style="font-family:monospace;font-size:0.76rem;color:var(--muted);min-width:58px;">#EC4899</span>
+            <button type="button" class="btn btn-secondary" style="padding:6px 10px;font-size:0.75rem;" onclick="testC6ModeColor(5)" title="Pré-visualizar esta cor por 3s no LED da C6"><i class="fa-solid fa-eye"></i></button>
+          </div>
+        </div>
+        <!-- 6: FAILSAFE -->
+        <div id="c6ModeCard_6" style="background:rgba(15,23,42,0.65);border:1px solid #334155;border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:700;font-size:0.84rem;color:var(--text);display:flex;align-items:center;gap:6px;">
+              <span id="c6ModeDot_6" style="width:10px;height:10px;border-radius:50%;display:inline-block;background:#EF4444;box-shadow:0 0 6px #EF4444;flex-shrink:0;"></span>
+              <span>6 &bull; FAILSAFE (Emergência 2Hz)</span>
+            </div>
+            <div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">Perda de sinal / paragem de segurança (pisca a 2 Hz)</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <input type="color" id="cfg_c6_mode_color_6" value="#EF4444" onchange="onC6ModeColorPick(6, this.value)" style="width:40px;height:34px;padding:2px;margin:0;cursor:pointer;background:#0f172a;border:1px solid #475569;border-radius:6px;">
+            <span id="c6ModeHexLbl_6" style="font-family:monospace;font-size:0.76rem;color:var(--muted);min-width:58px;">#EF4444</span>
+            <button type="button" class="btn btn-secondary" style="padding:6px 10px;font-size:0.75rem;" onclick="testC6ModeColor(6)" title="Pré-visualizar esta cor por 3s no LED da C6"><i class="fa-solid fa-eye"></i></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Botões de Ação do Card C6 LED -->
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;background:rgba(15,23,42,0.6);border:1px solid #334155;border-radius:10px;padding:12px;">
+      <div class="btn-group">
+        <button type="button" onclick="saveC6LedConfig()" class="btn btn-primary" style="background:#10b981;color:#0f172a;">
+          <i class="fa-solid fa-floppy-disk"></i> Guardar Config LED da C6
+        </button>
+        <button type="button" onclick="resetC6LedDefaults()" class="btn btn-secondary">
+          <i class="fa-solid fa-rotate"></i> Repor Cores Padrão
+        </button>
+      </div>
+      <span style="font-size:0.78rem;color:var(--muted);">
+        <i class="fa-solid fa-microchip"></i> Sincronizado em tempo real via UART com o ESP32-C6 (GPIO 8)
+      </span>
+    </div>
+  </div>
+
+
+  <div class="card" style="border-color:var(--primary);">
+    <div class="card-title">
+      <span><i class="fa-solid fa-floppy-disk"></i> Gravar e Sincronizar Tudo</span>
+    </div>
+    <div id="statusMsg" style="display:none;padding:12px;border-radius:8px;margin-bottom:14px;font-size:0.9rem;"></div>
+    <div class="btn-group">
+      <button type="submit" class="btn btn-primary" style="padding:12px 24px;font-size:1rem;">
+        <i class="fa-solid fa-floppy-disk"></i> Guardar no Ficheiro (/config.json + NVS)
+      </button>
+      <button type="button" onclick="loadConfig()" class="btn btn-secondary">
+        <i class="fa-solid fa-rotate"></i> Recarregar do Ficheiro
+      </button>
+      <a href="/sd" class="btn btn-secondary">
+        <i class="fa-solid fa-folder-open"></i> Explorar Ficheiros MicroSD
+      </a>
+    </div>
+  </div>
+</form>
+
+
+<script>
+let slideTimer = null;
+let isUserDraggingRack = false;
+let rackSlideTimer = null;
+
+function onBrightSlide(v) {
+  const dVal = document.getElementById('brightDisplayVal');
+  if (dVal) dVal.innerText = v + '%';
+  const bVal = document.getElementById('brightValBadge');
+  if (bVal) bVal.innerText = v + '%';
+  const sVal = document.getElementById('summaryBright');
+  if (sVal) sVal.innerText = v + '%';
+  if (slideTimer) clearTimeout(slideTimer);
+  slideTimer = setTimeout(() => {
+    fetch('/api/display/brightness?val=' + v, { method: 'POST' }).catch(() => {});
+  }, 60);
+}
+function onBrightChange(v) {
+  fetch('/api/display/brightness?val=' + v, { method: 'POST' }).catch(() => {});
+}
+function setPreset(v) {
+  const bInp = document.getElementById('cfg_bright');
+  if (bInp) bInp.value = v;
+  onBrightSlide(v);
+  onBrightChange(v);
+}
+function updateIdPreview(id) {
+  const num = parseInt(id) || 1;
+  const tag = 'ROVER-' + (num < 10 ? '0' : '') + num;
+  const el = document.getElementById('roverTag');
+  if (el) el.innerText = tag;
+}
+function togglePass() {
+  const p = document.getElementById('cfg_pass');
+  const eye = document.getElementById('passEye');
+  const isPass = (p.type === 'password');
+  p.type = isPass ? 'text' : 'password';
+  if (eye) eye.className = isPass ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
+}
+function showStatus(msg, isErr = false) {
+  const d = document.getElementById('statusMsg');
+  if (!d) return;
+  const parentCard = d.closest('.collapsible-card');
+  if (parentCard && parentCard.classList.contains('is-collapsed') && typeof setCardCollapsed === 'function') {
+    setCardCollapsed(parentCard, false, true);
+  }
+  d.style.display = 'block';
+  d.style.background = isErr ? '#450a0a' : '#064e3b';
+  d.style.color = isErr ? '#fecaca' : '#a7f3d0';
+  d.innerHTML = (isErr ? '<i class="fa-solid fa-triangle-exclamation"></i> ' : '<i class="fa-solid fa-circle-check"></i> ') + msg;
+  setTimeout(() => { d.style.display = 'none'; }, 4000);
+}
+
+
+let ledBrightTimer = null;
+
+function updateLedBadge(txt, bg = '#3b0764', col = '#e9d5ff') {
+  const b = document.getElementById('ledModeBadge');
+  if (!b) return;
+  b.innerText = 'MODO: ' + txt;
+  b.style.background = bg;
+  b.style.color = col;
+}
+
+function testLedMode(mode) {
+  updateLedBadge(mode, mode === 'OFF' ? '#1e293b' : '#581c87', mode === 'OFF' ? 'var(--muted)' : '#f3e8ff');
+  fetch('/api/control/leds', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: mode })
+  })
+  .then(r => r.json())
+  .then(res => {
+    const msg = res.msg || ('Modo LED: ' + mode);
+    if (typeof showToast === 'function') showToast(msg);
+    showStatus(msg);
+  })
+  .catch(() => {});
+}
+
+function testLedColor(r, g, b, label) {
+  const lum = (r * 0.299 + g * 0.587 + b * 0.114);
+  updateLedBadge('COR: ' + (label || (r + ',' + g + ',' + b)), 'rgb(' + r + ',' + g + ',' + b + ')', lum > 150 ? '#0f172a' : '#fff');
+  fetch('/api/control/leds', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'SOLID', r: r, g: g, b: b })
+  })
+  .then(r => r.json())
+  .then(res => {
+    const msg = res.msg || 'Cor aplicada na fita de LEDs!';
+    if (typeof showToast === 'function') showToast(msg);
+    showStatus(msg);
+  })
+  .catch(() => {});
+}
+
+function testLedHex(hex) {
+  if (!hex || hex.length < 7) return;
+  const r = parseInt(hex.slice(1, 3), 16) || 0;
+  const g = parseInt(hex.slice(3, 5), 16) || 0;
+  const b = parseInt(hex.slice(5, 7), 16) || 0;
+  testLedColor(r, g, b, hex.toUpperCase());
+}
+
+function parsePct(v, def = 80) {
+  const n = parseInt(v, 10);
+  return Number.isNaN(n) ? def : Math.max(0, Math.min(100, n));
+}
+
+function onLedBrightSlide(v) {
+  const pct = parsePct(v, 100);
+  const el = document.getElementById('ledBrightVal');
+  if (el) el.innerText = pct + '%';
+  if (ledBrightTimer) clearTimeout(ledBrightTimer);
+  ledBrightTimer = setTimeout(() => {
+    fetch('/api/control/leds', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ brightness: pct })
+    }).catch(() => {});
+  }, 60);
+}
+
+function saveLedConfig() {
+  const cnt = Math.max(1, Math.min(120, parseInt(document.getElementById('cfg_led_count')?.value, 10) || 8));
+  const brt = parsePct(document.getElementById('cfg_led_bright')?.value, 100);
+  fetch('/api/control/leds', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ count: cnt, brightness: brt, save: true })
+  })
+  .then(r => r.json())
+  .then(res => {
+    const msg = res.msg || 'Configuração da fita de LEDs guardada!';
+    if (typeof showToast === 'function') showToast(msg);
+    showStatus(msg);
+  })
+  .catch(() => {});
+}
+
+// ----------------- Controlo do LED RGB da C6 (GPIO 8) -----------------
+let c6LedBrightTimer = null;
+
+function onC6LedBrightSlide(v) {
+  const pct = parsePct(v, 80);
+  const el = document.getElementById('c6LedBrightVal');
+  if (el) el.innerText = pct + '%';
+  const b = document.getElementById('c6LedBrtBadge');
+  if (b) b.innerText = 'INTENSIDADE: ' + pct + '%';
+  if (c6LedBrightTimer) clearTimeout(c6LedBrightTimer);
+  c6LedBrightTimer = setTimeout(() => {
+    fetch('/api/control/c6_led', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ brightness: pct })
+    }).catch(() => {});
+  }, 60);
+}
+
+function onC6LedBrightChange(v) {
+  const pct = parsePct(v, 80);
+  fetch('/api/control/c6_led', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ brightness: pct, save: true })
+  })
+  .then(r => r.json())
+  .then(res => {
+    const msg = res.msg || ('Intensidade do LED da C6: ' + pct + '%');
+    if (typeof showToast === 'function') showToast(msg);
+    showStatus(msg);
+  })
+  .catch(() => {});
+}
+
+function setC6LedBrightPreset(v) {
+  const pct = parsePct(v, 80);
+  const s = document.getElementById('cfg_c6_led_bright');
+  if (s) s.value = pct;
+  onC6LedBrightSlide(pct);
+  onC6LedBrightChange(pct);
+}
+
+function updateC6ModeRowUI(m, hex) {
+  if (!hex) return;
+  const up = hex.toUpperCase();
+  const inp = document.getElementById('cfg_c6_mode_color_' + m);
+  if (inp) inp.value = up;
+  const lbl = document.getElementById('c6ModeHexLbl_' + m);
+  if (lbl) lbl.innerText = up;
+  const dot = document.getElementById('c6ModeDot_' + m);
+  if (dot) {
+    dot.style.background = up;
+    dot.style.boxShadow = '0 0 6px ' + up;
+  }
+}
+
+function updateC6ActiveModeUI(modeIdx, modeStr) {
+  const idx = (modeIdx >= 0 && modeIdx < 7) ? modeIdx : 0;
+  const txtEl = document.getElementById('c6LedActiveModeTxt');
+  if (txtEl && modeStr) txtEl.innerText = modeStr;
+  const col = (document.getElementById('cfg_c6_mode_color_' + idx)?.value || '#06B6D4').toUpperCase();
+  const actDot = document.getElementById('c6LedActiveDot');
+  if (actDot) {
+    actDot.style.background = col;
+    actDot.style.boxShadow = '0 0 8px ' + col;
+  }
+  for (let i = 0; i < 7; i++) {
+    const card = document.getElementById('c6ModeCard_' + i);
+    if (card) {
+      card.style.borderColor = (i === idx) ? '#10b981' : '#334155';
+    }
+  }
+}
+
+function onC6ModeColorPick(m, hex) {
+  updateC6ModeRowUI(m, hex);
+  fetch('/api/control/c6_led', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode_index: m, hex: hex })
+  })
+  .then(r => r.json())
+  .then(res => {
+    const msg = res.msg || ('Cor do modo ' + m + ' aplicada no LED da C6!');
+    if (typeof showToast === 'function') showToast(msg);
+    showStatus(msg);
+  })
+  .catch(() => {});
+}
+
+function testC6ModeColor(m) {
+  const hex = document.getElementById('cfg_c6_mode_color_' + m)?.value || '#06B6D4';
+  fetch('/api/control/c6_led', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ test_hex: hex })
+  })
+  .then(r => r.json())
+  .then(res => {
+    const msg = res.msg || ('A pré-visualizar a cor ' + hex + ' no LED da C6 (3s)!');
+    if (typeof showToast === 'function') showToast(msg);
+    showStatus(msg);
+  })
+  .catch(() => {});
+}
+
+function getC6ModeColorsFromUI() {
+  const arr = [];
+  for (let i = 0; i < 7; i++) {
+    arr.push((document.getElementById('cfg_c6_mode_color_' + i)?.value || '#06B6D4').toUpperCase());
+  }
+  return arr;
+}
+
+function saveC6LedConfig() {
+  const brt = parsePct(document.getElementById('cfg_c6_led_bright')?.value, 80);
+  const colors = getC6ModeColorsFromUI();
+  fetch('/api/control/c6_led', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ brightness: brt, mode_colors: colors, save: true })
+  })
+  .then(r => r.json())
+  .then(res => {
+    const msg = res.msg || 'Configuração do LED RGB da C6 guardada!';
+    if (typeof showToast === 'function') showToast(msg);
+    showStatus(msg);
+  })
+  .catch(() => {});
+}
+
+function resetC6LedDefaults() {
+  fetch('/api/control/c6_led', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reset_defaults: true })
+  })
+  .then(r => r.json())
+  .then(res => {
+    const brt = res.c6_led_brightness ?? 80;
+    const s = document.getElementById('cfg_c6_led_bright');
+    if (s) s.value = brt;
+    const vEl = document.getElementById('c6LedBrightVal');
+    if (vEl) vEl.innerText = brt + '%';
+    const bEl = document.getElementById('c6LedBrtBadge');
+    if (bEl) bEl.innerText = 'INTENSIDADE: ' + brt + '%';
+    if (Array.isArray(res.c6_mode_colors)) {
+      res.c6_mode_colors.forEach((c, i) => updateC6ModeRowUI(i, c));
+    }
+    const msg = res.msg || 'Cores padrão por modo do LED da C6 repostas!';
+    if (typeof showToast === 'function') showToast(msg);
+    showStatus(msg);
+  })
+  .catch(() => {});
+}
+
+// ----------------- Animação e Sinalização Náutica por Modo (0..6) com Suporte a Combinações -----------------
+const NAUTICAL_ANIM_DEFS = [
+  { bit: 0x01, key: 'STROBE',  name: 'Strobe (2x Flash)', color: '#eab308' },
+  { bit: 0x02, key: 'NAV',     name: 'NAV BB/EB',         color: '#10b981' },
+  { bit: 0x04, key: 'BEACON',  name: 'Farol Âmbar',       color: '#0284c7' },
+  { bit: 0x08, key: 'RAINBOW', name: 'Arco-Íris',         color: '#a855f7' },
+  { bit: 0x10, key: 'CHASE',   name: 'Scanner Chase',     color: '#f97316' },
+  { bit: 0x20, key: 'POLICE',  name: 'Emergência Pol.',   color: '#ef4444' },
+  { bit: 0x40, key: 'BUOY',    name: 'Boia Regata',       color: '#ec4899' }
+];
+const ROVER_MODE_META = [
+  { id: 0, title: '0 • IDLE (Standby)',           desc: 'Aguardando missão / motores parados',                 defMask: 0x04 },
+  { id: 1, title: '1 • MANUAL (Comando)',         desc: 'Controlo manual ativo (Web / LoRa / Joystick)',      defMask: 0x02 },
+  { id: 2, title: '2 • HOLD STATION (Manter)',    desc: 'Manutenção autónoma de posição GPS',                 defMask: 0x40 },
+  { id: 3, title: '3 • ANCHORED (Ancorado)',      desc: 'Âncora lançada no fundo',                            defMask: 0x04 },
+  { id: 4, title: '4 • GOTO TARGET (Navegar)',    desc: 'Navegação autónoma para Waypoint',                   defMask: 0x02 },
+  { id: 5, title: '5 • RTL (Regresso Home)',      desc: 'Retorno automático ao ponto de partida',             defMask: 0x03 },
+  { id: 6, title: '6 • FAILSAFE (Emergência)',    desc: 'Perda de sinal / paragem de segurança',              defMask: 0x21 }
+];
+let currentLedModeAnims = ROVER_MODE_META.map(m => m.defMask);
+
+function describeAnimMask(mask) {
+  if (!mask || mask === 0) return 'OFF (Desligado)';
+  const parts = [];
+  NAUTICAL_ANIM_DEFS.forEach(a => {
+    if ((mask & a.bit) !== 0) parts.push(a.name);
+  });
+  return parts.length ? parts.join(' + ') : 'OFF';
+}
+
+function renderLedModeAnimsUI() {
+  const grid = document.getElementById('ledModeAnimsGrid');
+  if (!grid) return;
+  grid.innerHTML = ROVER_MODE_META.map(m => {
+    const mask = currentLedModeAnims[m.id] || 0;
+    const isOff = (mask === 0);
+    const chipsHtml = [
+      `<button type="button" onclick="toggleLedModeAnimBit(${m.id}, 0)" style="padding:4px 9px;border-radius:999px;font-size:0.72rem;font-weight:700;cursor:pointer;border:1px solid ${isOff ? '#ef4444' : '#334155'};background:${isOff ? 'rgba(239,68,68,0.22)' : '#0f172a'};color:${isOff ? '#fca5a5' : '#94a3b8'};">OFF</button>`
+    ].concat(NAUTICAL_ANIM_DEFS.map(a => {
+      const active = (mask & a.bit) !== 0;
+      return `<button type="button" onclick="toggleLedModeAnimBit(${m.id}, ${a.bit})" style="padding:4px 9px;border-radius:999px;font-size:0.72rem;font-weight:700;cursor:pointer;border:1px solid ${active ? a.color : '#334155'};background:${active ? a.color : '#0f172a'};color:${active ? '#ffffff' : '#94a3b8'};box-shadow:${active ? '0 0 8px ' + a.color + '66' : 'none'};">${a.name}</button>`;
+    })).join('');
+    return `
+      <div id="ledModeAnimCard_${m.id}" style="background:rgba(2,6,23,0.65);border:1px solid #334155;border-radius:8px;padding:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+          <div style="font-weight:700;font-size:0.82rem;color:var(--text);">${m.title}</div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span id="ledModeAnimSummary_${m.id}" class="badge" style="background:#1e1b4b;color:#c4b5fd;font-size:0.68rem;">${describeAnimMask(mask)}</span>
+            <button type="button" class="btn btn-secondary" style="padding:4px 8px;font-size:0.72rem;" onclick="testLedModeMask(${m.id})" title="Testar esta combinação na fita WS2812B"><i class="fa-solid fa-play"></i> Testar</button>
+          </div>
+        </div>
+        <div style="font-size:0.71rem;color:var(--muted);margin-bottom:8px;">${m.desc}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;" id="ledModeAnimChips_${m.id}">${chipsHtml}</div>
+      </div>`;
+  }).join('');
+}
+
+function toggleLedModeAnimBit(modeIdx, bit) {
+  if (bit === 0) {
+    currentLedModeAnims[modeIdx] = 0;
+  } else {
+    currentLedModeAnims[modeIdx] = (currentLedModeAnims[modeIdx] || 0) ^ bit;
+  }
+  renderLedModeAnimsUI();
+}
+
+function testLedModeMask(modeIdx) {
+  const mask = currentLedModeAnims[modeIdx] || 0;
+  fetch('/api/control/leds', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ test_mask: mask })
+  })
+  .then(r => r.json())
+  .then(res => {
+    const msg = res.msg || ('A testar combinação (' + describeAnimMask(mask) + ') na fita WS2812B!');
+    if (typeof showToast === 'function') showToast(msg);
+    showStatus(msg);
+  })
+  .catch(() => {});
+}
+
+function saveLedModeAnims() {
+  fetch('/api/control/leds', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ led_mode_anims: currentLedModeAnims, save: true })
+  })
+  .then(r => r.json())
+  .then(res => {
+    if (Array.isArray(res.led_mode_anims)) {
+      currentLedModeAnims = res.led_mode_anims.map(v => parseInt(v, 10) & 0x7F);
+      renderLedModeAnimsUI();
+    }
+    const msg = res.msg || 'Animações náuticas por modo guardadas no Rover!';
+    if (typeof showToast === 'function') showToast(msg);
+    showStatus(msg);
+  })
+  .catch(() => {});
+}
+
+function resetLedModeAnims() {
+  if (!confirm('Repor o mapeamento náutico padrão de animações para os 7 modos de operação?')) return;
+  fetch('/api/control/leds', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reset_mode_anims: true })
+  })
+  .then(r => r.json())
+  .then(res => {
+    if (Array.isArray(res.led_mode_anims)) {
+      currentLedModeAnims = res.led_mode_anims.map(v => parseInt(v, 10) & 0x7F);
+      renderLedModeAnimsUI();
+    }
+    const msg = res.msg || 'Mapeamento náutico padrão reposto!';
+    if (typeof showToast === 'function') showToast(msg);
+    showStatus(msg);
+  })
+  .catch(() => {});
+}
+setTimeout(renderLedModeAnimsUI, 50);
+
+
+function loadConfig() {
+  fetch('/api/rover/config')
+    .then(r => r.json())
+    .then(data => {
+      if (document.getElementById('cfg_id')) {
+        document.getElementById('cfg_id').value = data.rover_id || 1;
+        updateIdPreview(data.rover_id || 1);
+      }
+      if (document.getElementById('cfg_bright')) {
+        document.getElementById('cfg_bright').value = data.screen_brightness ?? 80;
+        const dVal = document.getElementById('brightDisplayVal');
+        if (dVal) dVal.innerText = (data.screen_brightness ?? 80) + '%';
+        const bVal = document.getElementById('brightValBadge');
+        if (bVal) bVal.innerText = (data.screen_brightness ?? 80) + '%';
+      }
+      if (document.getElementById('cfg_ssid')) {
+        document.getElementById('cfg_ssid').value = data.ap_ssid || 'WindDragon-AP';
+      }
+      if (document.getElementById('cfg_pass')) {
+        document.getElementById('cfg_pass').value = data.ap_password || '12345678';
+      }
+      if (data.joystick_enabled !== undefined && document.getElementById('cfg_joystick_enabled')) {
+        document.getElementById('cfg_joystick_enabled').checked = !!data.joystick_enabled;
+        updateJoyCfgBadge(!!data.joystick_enabled);
+      }
+      if (data.rack_angle_engaged !== undefined && document.getElementById('cfg_rack_engaged')) {
+        document.getElementById('cfg_rack_engaged').value = data.rack_angle_engaged;
+        const rs = document.getElementById('rackTestSlider');
+        if (rs) rs.value = data.rack_angle_engaged;
+      }
+      if (data.rack_angle_released !== undefined && document.getElementById('cfg_rack_released')) {
+        document.getElementById('cfg_rack_released').value = data.rack_angle_released;
+      }
+      if (data.rack_inverted !== undefined && document.getElementById('cfg_rack_inverted')) {
+        document.getElementById('cfg_rack_inverted').checked = !!data.rack_inverted;
+        updateRackBadge(!!data.rack_inverted);
+        const ang = data.rack_angle_engaged ?? 0;
+        const eff = data.rack_inverted ? (180 - ang) : ang;
+        const us = Math.round(1000 + (eff / 180.0) * 1000);
+        const rl = document.getElementById('rackLiveAngleVal');
+        if (rl) rl.innerText = ang + '° (' + us + ' µs)';
+      }
+      if (data.anchor_drum_diam_mm !== undefined && document.getElementById('cfg_drum_diam')) {
+        document.getElementById('cfg_drum_diam').value = data.anchor_drum_diam_mm;
+        updateDrumPreview();
+      }
+      if (data.anchor_pulses_per_rev !== undefined && document.getElementById('cfg_pulses_per_rev')) {
+        document.getElementById('cfg_pulses_per_rev').value = data.anchor_pulses_per_rev;
+      }
+      if (data.led_count !== undefined && document.getElementById('cfg_led_count')) {
+        document.getElementById('cfg_led_count').value = data.led_count;
+      }
+      if (data.led_brightness !== undefined && document.getElementById('cfg_led_bright')) {
+        document.getElementById('cfg_led_bright').value = data.led_brightness;
+        const lbv = document.getElementById('ledBrightVal');
+        if (lbv) lbv.innerText = data.led_brightness + '%';
+      }
+      if (data.led_mode) {
+        updateLedBadge(data.led_mode, data.led_mode === 'OFF' ? '#1e293b' : '#581c87', data.led_mode === 'OFF' ? 'var(--muted)' : '#f3e8ff');
+      }
+      if (data.c6_led_brightness !== undefined && document.getElementById('cfg_c6_led_bright')) {
+        document.getElementById('cfg_c6_led_bright').value = data.c6_led_brightness;
+        const c6bv = document.getElementById('c6LedBrightVal');
+        if (c6bv) c6bv.innerText = data.c6_led_brightness + '%';
+        const c6bb = document.getElementById('c6LedBrtBadge');
+        if (c6bb) c6bb.innerText = 'INTENSIDADE: ' + data.c6_led_brightness + '%';
+      }
+      if (Array.isArray(data.c6_mode_colors)) {
+        data.c6_mode_colors.forEach((c, idx) => updateC6ModeRowUI(idx, c));
+      }
+      if (Array.isArray(data.led_mode_anims) && data.led_mode_anims.length === 7) {
+        for (let i = 0; i < 7; i++) {
+          currentLedModeAnims[i] = parseInt(data.led_mode_anims[i], 10) & 0x7F;
+        }
+        renderLedModeAnimsUI();
+      }
+      if (data.motor_status !== undefined) {
+        updateC6ActiveModeUI(data.motor_status, data.motor_status_str || 'IDLE');
+      }
+      if (document.getElementById('summaryId')) document.getElementById('summaryId').innerText = 'Rover-' + (data.rover_id || 1);
+      if (document.getElementById('summarySsid')) document.getElementById('summarySsid').innerText = data.ap_ssid || 'WindDragon-AP';
+      if (data.version_lafvin && document.getElementById('fwLafvinVer')) document.getElementById('fwLafvinVer').innerText = data.version_lafvin;
+      if (data.version_c6 && document.getElementById('fwC6Ver')) document.getElementById('fwC6Ver').innerText = data.version_c6;
+    })
+    .catch(() => {});
+}
+
+function saveAllConfig(e) {
+  e.preventDefault();
+  const payload = {};
+  if (document.getElementById('cfg_id')) payload.rover_id = parseInt(document.getElementById('cfg_id').value);
+  if (document.getElementById('cfg_bright')) payload.screen_brightness = parseInt(document.getElementById('cfg_bright').value);
+  if (document.getElementById('cfg_ssid')) payload.ap_ssid = document.getElementById('cfg_ssid').value;
+  if (document.getElementById('cfg_pass')) payload.ap_password = document.getElementById('cfg_pass').value;
+  if (document.getElementById('cfg_joystick_enabled')) payload.joystick_enabled = document.getElementById('cfg_joystick_enabled').checked;
+  if (document.getElementById('cfg_rack_engaged')) payload.rack_angle_engaged = parseInt(document.getElementById('cfg_rack_engaged').value);
+  if (document.getElementById('cfg_rack_released')) payload.rack_angle_released = parseInt(document.getElementById('cfg_rack_released').value);
+  if (document.getElementById('cfg_rack_inverted')) payload.rack_inverted = document.getElementById('cfg_rack_inverted').checked;
+  if (document.getElementById('cfg_drum_diam')) payload.anchor_drum_diam_mm = parseFloat(document.getElementById('cfg_drum_diam').value);
+  if (document.getElementById('cfg_pulses_per_rev')) payload.anchor_pulses_per_rev = parseInt(document.getElementById('cfg_pulses_per_rev').value);
+  if (document.getElementById('cfg_led_count')) payload.led_count = parseInt(document.getElementById('cfg_led_count').value);
+  if (document.getElementById('cfg_led_bright')) payload.led_brightness = parseInt(document.getElementById('cfg_led_bright').value);
+  if (document.getElementById('cfg_c6_led_bright')) {
+    payload.c6_led_brightness = parseInt(document.getElementById('cfg_c6_led_bright').value);
+    payload.c6_mode_colors = getC6ModeColorsFromUI();
+  }
+  if (document.getElementById('ledModeAnimsGrid')) {
+    payload.led_mode_anims = currentLedModeAnims;
+  }
+
+  fetch('/api/rover/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  })
+  .then(r => r.json())
+  .then(res => {
+    if (res.success) {
+      showStatus('Configurações guardadas com sucesso no /config.json e na NVS!');
+      loadConfig();
+    } else {
+      showStatus('Erro ao guardar configurações: ' + (res.error || 'Erro desconhecido'), true);
+    }
+  })
+  .catch(err => {
+    showStatus('Falha de rede ao comunicar com o Rover', true);
+  });
+}
+
+
+document.addEventListener('DOMContentLoaded', () => { if (typeof loadConfig === 'function') loadConfig(); });
+</script>
+  </main>
+
+  <footer style="text-align:center;color:var(--muted);font-size:0.75rem;margin-top:24px;display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;padding:0 16px;">
+    <span>WindDragons Autonomous Surface Rover / Buoy &copy; 2026</span>
+    <span>&bull;</span>
+    <span>Master Lafvin: <b style="color:var(--green);" id="footerLafvinVer">v2.1.19</b></span>
+    <span>&bull;</span>
+    <span>Coprocessador C6: <b style="color:var(--yellow);" id="footerC6Ver">--</b></span>
+    <span>&bull;</span>
+    <span>Pacote Bundle: <b style="color:var(--primary);" id="footerBundleVer">v2.1.19</b></span>
+  </footer>
+</body>
+</html>

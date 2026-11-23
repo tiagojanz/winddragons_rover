@@ -46,6 +46,13 @@ public:
 
   void handleClient() {
     _server.handleClient();
+    if (_webMotorTestStopAtMs > 0 && millis() >= _webMotorTestStopAtMs) {
+      _webMotorTestStopAtMs = 0;
+      _actuators.stopMotor();
+      if (_commandQueueCb) {
+        _commandQueueCb("CMD:MOTOR:0");
+      }
+    }
     if (_restartScheduled > 0 && millis() >= _restartScheduled) {
       _restartScheduled = 0;
       delay(300);
@@ -167,6 +174,7 @@ private:
   String _c6Version = "--";
   uint32_t _c6OtaTimestamp = 0;
   uint32_t _restartScheduled = 0;
+  uint32_t _webMotorTestStopAtMs = 0;
 
   bool handleStaticFile(String path = "") {
     if (path.isEmpty()) {
@@ -453,7 +461,7 @@ private:
     _server.on("/api/sd/delete_dir", [this]() { handleApiSdDeleteDir(); });
     _server.on("/api/sd/mkdir", [this]() { handleApiSdMkdir(); });
 
-    // Relatório do Wizard de Teste de Navegação / Bússola / RTL
+    // Relatório e API Interativa do Wizard de Teste de Navegação / Bússola / RTL
     _server.on("/api/nav_wizard", HTTP_GET, [this]() {
       _server.sendHeader("Access-Control-Allow-Origin", "*");
       if (_sd.isReady() && _sd.fileExists("/nav_test_wizard.txt")) {
@@ -470,8 +478,12 @@ private:
       }
       _server.send(404, "text/plain; charset=utf-8",
                    "Ainda nao existe relatorio do Wizard de Navegacao.\n"
-                   "Execute em: Configuracoes -> TESTE NAV no ecra do Rover.");
+                   "Execute em: Configuracoes -> TESTE NAV no ecra do Rover ou Web UI.");
     });
+    _server.on("/api/nav_wizard/state", HTTP_GET,
+               [this]() { handleApiNavWizardState(); });
+    _server.on("/api/nav_wizard/action", HTTP_POST,
+               [this]() { handleApiNavWizardAction(); });
 
     // Upload de ficheiros para o SD
     _server.on(
@@ -580,15 +592,24 @@ private:
         });
 
     _server.onNotFound([this]() {
-      if (_server.uri().startsWith("/") && !_server.uri().startsWith("/www/")) {
-        if (handleStaticFile("/www/rover" + _server.uri())) {
+      String u = _server.uri();
+      if (u.startsWith("/") && !u.startsWith("/www/")) {
+        if (handleStaticFile("/www/rover" + u)) {
           return;
         }
-        if (handleStaticFile("/www" + _server.uri())) {
+        if (handleStaticFile("/www" + u)) {
           return;
+        }
+        if (u.indexOf('.') == -1) {
+          if (handleStaticFile("/www/rover" + u + ".html")) {
+            return;
+          }
+          if (handleStaticFile("/www" + u + ".html")) {
+            return;
+          }
         }
       }
-      if (handleStaticFile(_server.uri())) {
+      if (handleStaticFile(u)) {
         return;
       }
       _server.send(404, "text/plain", "Ficheiro ou pagina nao encontrada");
@@ -1109,1341 +1130,25 @@ private:
   }
 
   // -------------------------------------------------------------
-  // PÁGINA: CONFIGURAÇÕES GERAIS (/config.json & NVS)
+  // PÁGINA: CONFIGURAÇÕES GERAIS (Servida a partir do MicroSD /www/config.html)
   // -------------------------------------------------------------
   void handleConfigPage() {
+    if (tryServeSdFile("/www/config.html")) {
+      return;
+    }
     String html = getHtmlHeader("Configurações", "config");
-
-    html += "<div class='cfg-collapse-toolbar'>";
-    html += "<div class='cfg-collapse-toolbar-info'><i class='fa-solid fa-sliders' style='color:var(--primary);'></i><span>Painéis de Configuração Colapsáveis (clique no cabeçalho de qualquer painel para recolher/expandir)</span></div>";
-    html += "<div class='cfg-collapse-toolbar-actions'>";
-    html += "<button type='button' class='btn btn-secondary' style='padding:6px 12px;font-size:0.78rem;' onclick='setAllConfigPanels(false)'><i class='fa-solid fa-angles-down'></i> Expandir Todos</button>";
-    html += "<button type='button' class='btn btn-secondary' style='padding:6px 12px;font-size:0.78rem;' onclick='setAllConfigPanels(true)'><i class='fa-solid fa-angles-up'></i> Colapsar Todos</button>";
-    html += "</div></div>";
-
-    // Card 1: Estado do Armazenamento de Configurações
-    bool hasSd = _sd.isReady();
-    bool hasConfigFile = hasSd && _sd.fileExists("/config.json");
-
-    html += "<div class='card'>";
-    html +=
-        "<div class='card-title'><span><i class='fa-solid fa-floppy-disk'></i> "
-        "Ficheiro de Configurações do Sistema</span><span class='badge' "
-        "style='background:" +
-        String(hasConfigFile ? "#064e3b;color:#a7f3d0;"
-                             : "#78350f;color:#fde68a;") +
-        "'>" +
-        String(hasConfigFile
-                   ? "<i class='fa-solid fa-sd-card'></i> MicroSD: /config.json"
-                   : "<i class='fa-solid fa-microchip'></i> Apenas Flash NVS") +
-        "</span></div>";
-    html += "<p "
-            "style='color:var(--muted);font-size:0.875rem;margin-bottom:14px;'>"
-            "As opções abaixo são gravadas sincronizadamente no ficheiro "
-            "<code>/config.json</code> do Cartão MicroSD e na partição "
-            "não-volátil NVS do ESP32.</p>";
-
-    html += "<div class='grid-4'>";
-    html += "<div class='stat-box'><div class='stat-label'>ID Ativo</div><div "
-            "class='stat-value' style='color:var(--primary);'>Rover-" +
-            String(_config.getRoverId()) + "</div></div>";
-    html += "<div class='stat-box'><div class='stat-label'>Brilho do "
-            "Ecrã</div><div class='stat-value' id='summaryBright' "
-            "style='color:var(--yellow);'>" +
-            String(_config.getScreenBrightness()) + "%</div></div>";
-    html +=
-        "<div class='stat-box'><div class='stat-label'>SSID AP Local</div><div "
-        "class='stat-value' style='font-size:0.95rem;word-break:break-all;'>" +
-        _config.getApSsid() + "</div></div>";
-    html +=
-        "<div class='stat-box'><div class='stat-label'>Estado do "
-        "MicroSD</div><div class='stat-value' style='font-size:0.95rem;color:" +
-        String(hasSd ? "var(--green)" : "var(--yellow)") + "'>" +
-        (hasSd ? "Cartão Pronto" : "Sem Cartão") + "</div></div>";
-    html += "</div></div>";
-
-    // Card: Identificação do Dispositivo & Endereço MAC (com QR Code)
-    String cfgMac = getDeviceMacAddress();
-    String cfgQrSvg = generateQrCodeSvg(cfgMac.c_str(), 140);
-
-    html += "<div class='card' style='border-left:4px solid var(--primary);'>";
-    html += "<div class='card-title'><span><i class='fa-solid fa-qrcode'></i> "
-            "Endereço MAC & QR Code</span></div>";
-    html += "<div "
-            "style='display:flex;align-items:center;gap:24px;flex-wrap:wrap;'>";
-    html += "<div style='text-align:center;'>";
-    html += cfgQrSvg;
-    html += "</div>";
-    html += "<div style='flex:1;min-width:240px;'>";
-    html += "<div "
-            "style='color:var(--primary);font-family:monospace;letter-spacing:"
-            "2px;font-size:2.6rem;font-weight:900;word-break:break-all;line-"
-            "height:1.2;'>" +
-            cfgMac + "</div>";
-    html += "</div></div></div>";
-
-    // Formulário Principal
-    html += "<form id='configForm' onsubmit='saveAllConfig(event)'>";
-
-    // Card 2: Brilho do Ecrã
-    html += "<div class='card'>";
-    html += "<div class='card-title'><span><i class='fa-solid fa-sun'></i> "
-            "Brilho do Ecrã (Display LCD ST7789)</span><span "
-            "id='brightValBadge' class='badge' "
-            "style='background:#1e293b;color:var(--primary);font-size:0.9rem;"
-            "font-weight:700;'>" +
-            String(_config.getScreenBrightness()) + "%</span></div>";
-    html += "<p "
-            "style='color:var(--muted);font-size:0.875rem;margin-bottom:16px;'>"
-            "Ajuste o brilho da retroiluminação por PWM (LEDC GPIO 22). Ao "
-            "mover o cursor, o ecrã atualiza em tempo real.</p>";
-
-    html += "<div "
-            "style='background:rgba(0,0,0,0.25);padding:18px;border-radius:"
-            "12px;border:1px solid var(--card-border);'>";
-    html += "<div "
-            "style='display:flex;align-items:center;justify-content:space-"
-            "between;margin-bottom:10px;'>";
-    html += "<span style='font-size:0.85rem;color:var(--muted);'><i "
-            "class='fa-solid fa-moon'></i> 5% Mínimo</span>";
-    html += "<span id='brightDisplayVal' "
-            "style='font-size:1.8rem;font-weight:700;color:var(--primary);'>" +
-            String(_config.getScreenBrightness()) + "%</span>";
-    html += "<span style='font-size:0.85rem;color:var(--muted);'><i "
-            "class='fa-solid fa-sun'></i> 100% Máximo</span>";
-    html += "</div>";
-    html += "<input type='range' id='cfg_bright' min='5' max='100' step='1' "
-            "value='" +
-            String(_config.getScreenBrightness()) +
-            "' class='slider' oninput='onBrightSlide(this.value)' "
-            "onchange='onBrightChange(this.value)'>";
-
-    html +=
-        "<div style='display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;'>";
-    html += "<button type='button' onclick='setPreset(25)' class='btn "
-            "btn-secondary' style='padding:6px 12px;font-size:0.8rem;'><i "
-            "class='fa-solid fa-moon'></i> 25% (Poupança)</button>";
-    html += "<button type='button' onclick='setPreset(50)' class='btn "
-            "btn-secondary' style='padding:6px 12px;font-size:0.8rem;'><i "
-            "class='fa-solid fa-cloud-sun'></i> 50% (Normal)</button>";
-    html += "<button type='button' onclick='setPreset(75)' class='btn "
-            "btn-secondary' style='padding:6px 12px;font-size:0.8rem;'><i "
-            "class='fa-solid fa-sun'></i> 75% (Dia)</button>";
-    html += "<button type='button' onclick='setPreset(100)' class='btn "
-            "btn-secondary' style='padding:6px 12px;font-size:0.8rem;'><i "
-            "class='fa-solid fa-bolt'></i> 100% (Sol Máximo)</button>";
-    html += "</div>";
-    html += "</div></div>";
-
-    // Card 3: Identificação do Rover & Rádio
-    html += "<div class='card'>";
-    html += "<div class='card-title'><span><i class='fa-solid fa-robot'></i> "
-            "Identificação do Rover & Rádio LoRa</span></div>";
-    html += "<div class='grid-2'>";
-    html += "<div class='form-group'><label class='stat-label'>ID do Rover (1 "
-            "- 254):</label>";
-    html +=
-        "<input type='number' id='cfg_id' min='1' max='254' required value='" +
-        String(_config.getRoverId()) +
-        "' oninput='updateIdPreview(this.value)'>";
-    html +=
-        "<small "
-        "style='color:var(--muted);font-size:0.75rem;margin-top:4px;display:"
-        "block;'>Identificador único em mensagens LoRa SX1278 e telemetria: "
-        "<strong id='roverTag' style='color:var(--primary);'>ROVER-" +
-        String(_config.getRoverId() < 10 ? "0" : "") +
-        String(_config.getRoverId()) + "</strong></small>";
-    html += "</div>";
-    html += "<div class='form-group'><label class='stat-label'>Tipo de "
-            "Equipamento:</label>";
-    html +=
-        "<input type='text' disabled value='WindDragons Autonomous Surface "
-        "Rover / Buoy' "
-        "style='background:#0b1120;color:var(--muted);cursor:not-allowed;'>";
-    html += "<small "
-            "style='color:var(--muted);font-size:0.75rem;margin-top:4px;"
-            "display:block;'>Hardware: ESP32-C6 + ST7789 1.47\" + LoRa SX1278 "
-            "+ MicroSD</small>";
-    html += "</div>";
-    html += "</div></div>";
-
-    // Card 4: Ponto de Acesso Local (WiFi AP)
-    html += "<div class='card'>";
-    html +=
-        "<div class='card-title'><span><i class='fa-solid "
-        "fa-tower-broadcast'></i> Ponto de Acesso Local (WiFi AP)</span></div>";
-    html += "<div class='grid-2'>";
-    html += "<div class='form-group'><label class='stat-label'>Nome da Rede AP "
-            "(SSID):</label>";
-    html += "<input type='text' id='cfg_ssid' required value='" +
-            _config.getApSsid() + "'>";
-    html +=
-        "<small "
-        "style='color:var(--muted);font-size:0.75rem;margin-top:4px;display:"
-        "block;'>Nome do WiFi emitido quando não conectado a um router</small>";
-    html += "</div>";
-    html += "<div class='form-group'><label class='stat-label'>Palavra-passe "
-            "do AP (mín. 8 caracteres):</label>";
-    html += "<div style='display:flex;gap:6px;'>";
-    html +=
-        "<input type='password' id='cfg_pass' minlength='8' required value='" +
-        _config.getApPassword() + "' style='margin-top:0;'>";
-    html += "<button type='button' onclick='togglePass()' class='btn "
-            "btn-secondary' style='padding:0 12px;font-size:0.85rem;'><i "
-            "id='passEye' class='fa-solid fa-eye'></i></button>";
-    html += "</div>";
-    html +=
-        "<small "
-        "style='color:var(--muted);font-size:0.75rem;margin-top:4px;display:"
-        "block;'>Segurança WPA2-PSK para acesso à telemetria local</small>";
-    html += "</div>";
-    html += "</div></div>";
-
-    // Card 4.0: Configuração do Joystick Analógico Físico Onboard (GPIO 3 /
-    // GPIO 0)
-    html += "<div class='card' style='border:1px solid #f59e0b;'>";
-    html += "<div class='card-title' "
-            "style='display:flex;justify-content:space-between;align-items:"
-            "center;flex-wrap:wrap;gap:8px;'>";
-    html += "<span><i class='fa-solid fa-gamepad'></i> Joystick Analógico "
-            "Físico Onboard (GPIO 3 / GPIO 0)</span>";
-    html += "<span id='joyCfgBadge' class='badge' style='background:" +
-            String(_config.isJoystickEnabled() ? "#065f46;color:#6ee7b7;"
-                                               : "#78350f;color:#fde68a;") +
-            "'>" +
-            String(_config.isJoystickEnabled() ? "ATIVO (MONTADO)"
-                                               : "DESATIVADO (NÃO MONTADO)") +
-            "</span>";
-    html += "</div>";
-    html += "<p "
-            "style='color:var(--muted);font-size:0.85rem;margin-bottom:12px;'>"
-            "Ative ou desative a leitura do joystick analógico físico na placa "
-            "do Rover. <b>Desative esta opção nas situações em que o joystick "
-            "não está fisicamente montado</b> para evitar leituras flutuantes "
-            "nos pinos ADC (GPIO 3 e GPIO 0) e acionamentos involuntários do "
-            "motor ou leme.</p>";
-    html += "<div "
-            "style='display:flex;flex-wrap:wrap;gap:14px;align-items:center;"
-            "justify-content:space-between;'>";
-    html += "<div style='display:flex;align-items:center;gap:10px;padding:10px "
-            "14px;background:rgba(15,23,42,0.6);border:1px solid "
-            "#334155;border-radius:8px;flex:1;min-width:260px;'>";
-    html += "<input type='checkbox' id='cfg_joystick_enabled' " +
-            String(_config.isJoystickEnabled() ? "checked" : "") +
-            " onchange='saveJoystickConfig(this.checked)' "
-            "style='width:20px;height:20px;margin:0;cursor:pointer;'>";
-    html += "<label for='cfg_joystick_enabled' "
-            "style='cursor:pointer;font-size:0.92rem;font-weight:600;'>"
-            "Habilitar Joystick Analógico Físico no Rover";
-    html += "<div "
-            "style='font-size:0.75rem;font-weight:normal;color:var(--muted);"
-            "margin-top:2px;'>Desmarque quando o Rover operar sem joystick "
-            "físico soldado/ligado na PCB.</div></label>";
-    html += "</div></div></div>";
-
-    // Card 4.1: Calibração do Travão da Cremalheira (Sweet Spot de Encosto,
-    // Ponto Livre e Direção)
-    html += "<div class='card' style='border:1px solid #10b981;'>";
-    html += "<div class='card-title' "
-            "style='display:flex;justify-content:space-between;align-items:"
-            "center;flex-wrap:wrap;gap:8px;'>";
-    html += "<span><i class='fa-solid fa-sliders'></i> Calibração do Servo "
-            "\"Travão da Cremalheira\" (GPIO 21)</span>";
-    html += "<span id='rackDirBadge' class='badge' style='background:" +
-            String(_config.isRackInverted() ? "#065f46;color:#6ee7b7;"
-                                            : "#1e293b;color:var(--muted);") +
-            "'>" +
-            String(_config.isRackInverted() ? "DIREÇÃO: INVERTIDA"
-                                            : "DIREÇÃO: NORMAL") +
-            "</span>";
-    html += "</div>";
-    html += "<p "
-            "style='color:var(--muted);font-size:0.85rem;margin-bottom:12px;'>"
-            "Ajuste a direção de atuação do servo, o <b>sweet spot de encosto "
-            "da cremalheira</b> (travada) e o <b>ponto onde fica livre</b> "
-            "(solta).</p>";
-    html += "<div "
-            "style='display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;"
-            "margin-bottom:14px;'>";
-    html += "<div><label "
-            "style='display:block;font-size:0.8rem;color:var(--muted);margin-"
-            "bottom:4px;'>Sweet Spot Encosto / Travada (°):</label>";
-    html += "<div style='display:flex;gap:6px;'><input type='number' "
-            "id='cfg_rack_engaged' min='0' max='180' value='" +
-            String(_config.getRackAngleEngaged()) +
-            "' style='width:95px;margin:0;'>";
-    html +=
-        "<button type='button' onclick='testRackPoint(\"engaged\")' class='btn "
-        "btn-secondary' style='padding:8px 12px;'>Testar</button></div></div>";
-    html += "<div><label "
-            "style='display:block;font-size:0.8rem;color:var(--muted);margin-"
-            "bottom:4px;'>Ponto Livre / Solta (°):</label>";
-    html += "<div style='display:flex;gap:6px;'><input type='number' "
-            "id='cfg_rack_released' min='0' max='180' value='" +
-            String(_config.getRackAngleReleased()) +
-            "' style='width:95px;margin:0;'>";
-    html += "<button type='button' onclick='testRackPoint(\"released\")' "
-            "class='btn btn-secondary' style='padding:8px "
-            "12px;'>Testar</button></div></div>";
-    html += "<div style='display:flex;align-items:center;gap:8px;padding:8px "
-            "12px;background:rgba(15,23,42,0.6);border:1px solid "
-            "#334155;border-radius:8px;'>";
-    html += "<input type='checkbox' id='cfg_rack_inverted' " +
-            String(_config.isRackInverted() ? "checked" : "") +
-            " onchange='saveRackConfig()' "
-            "style='width:18px;height:18px;margin:0;cursor:pointer;'>";
-    html += "<label for='cfg_rack_inverted' "
-            "style='cursor:pointer;font-size:0.88rem;font-weight:600;'>"
-            "Inverter Direção do Servo</label></div>";
-    html += "<button type='button' onclick='saveRackConfig()' class='btn "
-            "btn-primary'><i class='fa-solid fa-floppy-disk'></i> Guardar "
-            "Calibração Cremalheira</button>";
-    html += "</div>";
-    html += "<div style='background:rgba(15,23,42,0.6);border:1px solid "
-            "#334155;border-radius:8px;padding:12px;'>";
-    html += "<div "
-            "style='display:flex;justify-content:space-between;align-items:"
-            "center;margin-bottom:6px;'>";
-    html += "<span class='stat-label'>Teste / Pesquisa de Sweet Spot Ao Vivo "
-            "(0° a 180°):</span>";
-    html += "<span id='rackLiveAngleVal' "
-            "style='font-weight:700;color:var(--primary);'>" +
-            String(_actuators.getCurrentRackAngle()) + "° (" +
-            String(_actuators.getCurrentRackPulseUs()) + " µs)</span></div>";
-    html += "<input type='range' id='rackTestSlider' min='0' max='180' "
-            "step='1' value='" +
-            String(_actuators.getCurrentRackAngle()) +
-            "' class='slider' oninput='onRackTestSlide(this.value)'>";
-    html += "<div class='btn-group' style='margin-top:10px;'>";
-    html += "<button type='button' onclick='stepRackTest(-5)' class='btn "
-            "btn-secondary'>-5°</button>";
-    html += "<button type='button' onclick='stepRackTest(-1)' class='btn "
-            "btn-secondary'>-1°</button>";
-    html += "<button type='button' onclick='stepRackTest(1)' class='btn "
-            "btn-secondary'>+1°</button>";
-    html += "<button type='button' onclick='stepRackTest(5)' class='btn "
-            "btn-secondary'>+5°</button>";
-    html +=
-        "<button type='button' onclick='useCurrentAsRack(\"engaged\")' "
-        "class='btn btn-secondary' style='background:#065f46;color:#fff;'>Usar "
-        "Atual como Encosto</button>";
-    html +=
-        "<button type='button' onclick='useCurrentAsRack(\"released\")' "
-        "class='btn btn-secondary' style='background:#92400e;color:#fff;'>Usar "
-        "Atual como Livre</button>";
-    html += "<button type='button' onclick='relaxRackServo()' class='btn "
-            "btn-secondary' style='background:#475569;color:#fff;'>Relaxar "
-            "Servo</button>";
-    html += "</div></div></div>";
-
-    // Card 4.2: Calibração do Tambor do Guincho (Sensor Hall DRV5032 - GPIO 20)
-    html += "<div class='card' style='border:1px solid #0284c7;'>";
-    html += "<div class='card-title'><span><i class='fa-solid "
-            "fa-compass-drafting'></i> Calibração do Tambor do Guincho (Sensor "
-            "Hall DRV5032 - GPIO 20)</span></div>";
-    html +=
-        "<div "
-        "style='display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;'>";
-    html += "<div><label "
-            "style='display:block;font-size:0.8rem;color:var(--muted);margin-"
-            "bottom:4px;'>Diâmetro do Tambor (mm):</label>";
-    html += "<input type='number' id='cfg_drum_diam' step='0.5' min='5' "
-            "max='500' value='" +
-            String(_config.getAnchorDrumDiamMm(), 1) +
-            "' style='width:130px;margin:0;'></div>";
-    html += "<div><label "
-            "style='display:block;font-size:0.8rem;color:var(--muted);margin-"
-            "bottom:4px;'>Pulsos por Volta (Ímanes):</label>";
-    html += "<input type='number' id='cfg_pulses_per_rev' min='1' max='24' "
-            "value='" +
-            String(_config.getAnchorPulsesPerRev()) +
-            "' style='width:110px;margin:0;'></div>";
-    html += "<button type='button' onclick='saveAnchorConfig()' class='btn "
-            "btn-primary'><i class='fa-solid fa-floppy-disk'></i> Guardar "
-            "Calibração do Tambor</button>";
-    html += "</div></div>";
-
-    // Card 4.3: Teste e Configuração da Fita de LEDs WS2812B (GPIO 19 - STRB)
-    html += "<div class='card' style='border:1px solid #a855f7;'>";
-    html += "<div class='card-title' "
-            "style='display:flex;justify-content:space-between;align-items:"
-            "center;flex-wrap:wrap;gap:8px;'>";
-    html += "<span><i class='fa-solid fa-lightbulb' "
-            "style='color:#c084fc;'></i> Teste e Configuração da Fita de LEDs "
-            "WS2812B (GPIO 19 - Conector STRB)</span>";
-    html +=
-        "<span id='ledModeBadge' class='badge' "
-        "style='background:#3b0764;color:#e9d5ff;border:1px solid #9333ea;'>"
-        "MODO: " +
-        String(_actuators.getLedMode()) + "</span>";
-    html += "</div>";
-    html += "<p "
-            "style='color:var(--muted);font-size:0.85rem;margin-bottom:14px;'>"
-            "Teste interativamente as cores, animações e estroboscópio da fita "
-            "de LEDs endereçáveis WS2812B ligada ao pino <b>GPIO 19 (STRB)</b> "
-            "do Coprocessador C6.</p>";
-
-    // Linha 1: Modos e Animações de Teste
-    html += "<div style='margin-bottom:14px;'>";
-    html += "<div class='stat-label' style='margin-bottom:8px;'><i "
-            "class='fa-solid fa-wand-magic-sparkles'></i> Modos de Animação e "
-            "Sinalização Náutica:</div>";
+    html += "<div class='card'><div class='card-title'><span><i class='fa-solid fa-gear'></i> Menu de Configurações (MicroSD)</span></div>";
+    html += "<p style='color:var(--muted);margin-bottom:14px;'>Insira o cartão MicroSD com os ficheiros <code>/www/config.html</code> e subpáginas <code>/www/cfg_*.html</code>.</p>";
     html += "<div class='btn-group'>";
-    html += "<button type='button' onclick='testLedMode(\"OFF\")' class='btn "
-            "btn-danger' style='background:#dc2626;'><i class='fa-solid "
-            "fa-power-off'></i> Desligar (OFF)</button>";
-    html += "<button type='button' onclick='testLedMode(\"STROBE\")' "
-            "class='btn btn-secondary' "
-            "style='background:#0284c7;color:#fff;'><i class='fa-solid "
-            "fa-bolt'></i> Strobe Náutico (Duplo Flash)</button>";
-    html += "<button type='button' onclick='testLedMode(\"NAV\")' class='btn "
-            "btn-secondary' "
-            "style='background:linear-gradient(90deg,#dc2626,#16a34a);color:#"
-            "fff;'>Bombordo / Estibordo (NAV)</button>";
-    html += "<button type='button' onclick='testLedMode(\"BEACON\")' "
-            "class='btn btn-secondary' "
-            "style='background:#d97706;color:#fff;'>Farol Âmbar "
-            "(Beacon)</button>";
-    html += "<button type='button' onclick='testLedMode(\"RAINBOW\")' "
-            "class='btn btn-secondary' "
-            "style='background:linear-gradient(90deg,#ef4444,#eab308,#22c55e,#"
-            "3b82f6,#a855f7);color:#fff;'>Arco-Íris (Rainbow)</button>";
-    html += "<button type='button' onclick='testLedMode(\"CHASE\")' class='btn "
-            "btn-secondary' "
-            "style='background:#0891b2;color:#fff;'>Scanner Pixel-a-Pixel "
-            "(Chase)</button>";
-    html += "<button type='button' onclick='testLedMode(\"POLICE\")' "
-            "class='btn btn-secondary' "
-            "style='background:linear-gradient(90deg,#dc2626,#2563eb);color:#"
-            "fff;'>Emergência (Vermelho/Azul)</button>";
+    html += "<a href='/cfg_nav_wizard.html' class='btn btn-primary'>Wizard Teste Navegação / RTL</a>";
+    html += "<a href='/cfg_bussola.html' class='btn btn-secondary'>Bússola GY-BNO055</a>";
+    html += "<a href='/cfg_atuadores.html' class='btn btn-secondary'>Motor &amp; Atuadores</a>";
+    html += "<a href='/cfg_geral.html' class='btn btn-secondary'>Identidade &amp; Ecrã</a>";
+    html += "<a href='/cfg_leds.html' class='btn btn-secondary'>LEDs Náuticos</a>";
+    html += "<a href='/cfg_lora_console.html' class='btn btn-secondary'>LoRa &amp; Consola</a>";
+    html += "<a href='/cfg_ota.html' class='btn btn-secondary'>Firmware OTA</a>";
+    html += "<a href='/sd' class='btn btn-secondary'>Cartão MicroSD</a>";
     html += "</div></div>";
-
-    // Linha 2: Cores Sólidas Rápidas + Seletor RGB
-    html += "<div "
-            "style='margin-bottom:14px;background:rgba(15,23,42,0.6);border:"
-            "1px solid #334155;border-radius:8px;padding:12px;'>";
-    html += "<div class='stat-label' style='margin-bottom:8px;'><i "
-            "class='fa-solid fa-palette'></i> Teste de Cores Sólidas (Todos os "
-            "LEDs):</div>";
-    html += "<div "
-            "style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;'>";
-    html += "<button type='button' onclick='testLedColor(255,0,0,\"VERMELHO\")'"
-            " class='btn' style='background:#ef4444;color:#fff;padding:8px "
-            "14px;'>Vermelho</button>";
-    html += "<button type='button' onclick='testLedColor(0,255,0,\"VERDE\")' "
-            "class='btn' style='background:#22c55e;color:#0f172a;padding:8px "
-            "14px;'>Verde</button>";
-    html += "<button type='button' onclick='testLedColor(0,0,255,\"AZUL\")' "
-            "class='btn' style='background:#3b82f6;color:#fff;padding:8px "
-            "14px;'>Azul</button>";
-    html += "<button type='button' "
-            "onclick='testLedColor(255,255,255,\"BRANCO\")' class='btn' "
-            "style='background:#f8fafc;color:#0f172a;padding:8px 14px;'>Branco "
-            "Puro</button>";
-    html += "<button type='button' "
-            "onclick='testLedColor(255,160,0,\"ÂMBAR\")' class='btn' "
-            "style='background:#f59e0b;color:#0f172a;padding:8px "
-            "14px;'>Âmbar</button>";
-    html += "<button type='button' onclick='testLedColor(0,255,255,\"CIANO\")' "
-            "class='btn' style='background:#06b6d4;color:#0f172a;padding:8px "
-            "14px;'>Ciano</button>";
-    html += "<button type='button' "
-            "onclick='testLedColor(255,0,255,\"MAGENTA\")' class='btn' "
-            "style='background:#d946ef;color:#fff;padding:8px "
-            "14px;'>Magenta</button>";
-    html += "<div "
-            "style='display:flex;align-items:center;gap:6px;margin-left:auto;'>"
-            "<label style='font-size:0.8rem;color:var(--muted);'>Cor "
-            "Personalizada:</label>";
-    html += "<input type='color' id='ledCustomColor' value='#00e5ff' "
-            "onchange='testLedHex(this.value)' "
-            "style='width:46px;height:36px;padding:2px;margin:0;cursor:pointer;"
-            "background:#0f172a;border:1px solid #475569;border-radius:6px;'>";
-    html += "</div></div></div>";
-
-    // Linha 3: Brilho e Número de LEDs da Fita
-    html += "<div "
-            "style='display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;"
-            "background:rgba(15,23,42,0.6);border:1px solid "
-            "#334155;border-radius:8px;padding:12px;'>";
-    html += "<div style='flex:1;min-width:220px;'>";
-    html += "<div "
-            "style='display:flex;justify-content:space-between;align-items:"
-            "center;margin-bottom:6px;'>";
-    html += "<span class='stat-label'>Brilho da Fita de LEDs (0% - "
-            "100%):</span>";
-    html += "<span id='ledBrightVal' "
-            "style='font-weight:700;color:#c084fc;font-size:1.05rem;'>" +
-            String(_config.getLedBrightness()) + "%</span></div>";
-    html += "<input type='range' id='cfg_led_bright' min='0' max='100' "
-            "step='1' value='" +
-            String(_config.getLedBrightness()) +
-            "' class='slider' oninput='onLedBrightSlide(this.value)'>";
-    html += "</div>";
-    html += "<div><label "
-            "style='display:block;font-size:0.8rem;color:var(--muted);margin-"
-            "bottom:4px;'>Nº de LEDs na Fita (1 - 120):</label>";
-    html +=
-        "<input type='number' id='cfg_led_count' min='1' max='120' value='" +
-        String(_config.getLedCount()) +
-        "' style='width:110px;margin:0;'></div>";
-    html += "<button type='button' onclick='saveLedConfig()' class='btn "
-            "btn-primary' style='background:#9333ea;color:#fff;'><i "
-            "class='fa-solid fa-floppy-disk'></i> Guardar Config LEDs</button>";
-    html += "</div>";
-
-    static const char *modeNamesPt[7] = {
-        "0 • IDLE (Standby)",           "1 • MANUAL (Comando)",
-        "2 • HOLD STATION (Manter)",    "3 • ANCHORED (Ancorado)",
-        "4 • GOTO TARGET (Navegar)",    "5 • RTL (Regresso Home)",
-        "6 • FAILSAFE (Emergência 2Hz)"};
-    static const char *modeDescsPt[7] = {
-        "Aguardando missão / motores parados",
-        "Controlo manual ativo (Web / LoRa / Joystick)",
-        "Manutenção autónoma de posição GPS",
-        "Âncora lançada no fundo",
-        "Navegação autónoma para Waypoint",
-        "Retorno automático ao ponto de partida",
-        "Perda de sinal / paragem de segurança (pisca a 2 Hz)"};
-    uint8_t curSt = (_motorStatus < 7) ? _motorStatus : 0;
-
-    // Linha 4: Animação e Sinalização Náutica por Modo de Operação (0..6) com Suporte a Combinações
-    html += "<div style='margin-top:14px;background:rgba(15,23,42,0.65);border:1px solid #4c1d95;border-radius:10px;padding:14px;'>";
-    html += "<div style='display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;'>";
-    html += "<div class='stat-label' style='color:#e9d5ff;font-size:0.86rem;'><i class='fa-solid fa-wand-magic-sparkles' style='color:#a855f7;'></i> Animação e Sinalização Náutica por Modo de Operação (0 a 6) — Seleção Simples ou Combinada:</div>";
-    html += "<span class='badge' style='background:#3b0764;color:#e9d5ff;border:1px solid #7e22ce;'>MULTI-SELEÇÃO POR MODO</span>";
-    html += "</div>";
-    html += "<p style='color:var(--muted);font-size:0.8rem;margin:0 0 12px 0;'>Para cada modo de operação do Rover, selecione <b>uma animação</b>, <b>OFF</b>, ou <b>combine várias animações</b> (ex.: <i>Luzes NAV + Strobe</i> sobrepõe o duplo-flash branco sobre Bombordo/Estibordo; múltiplas animações base alternam ciclicamente). A Base Station também pode configurar estes modos remotamente via LoRa.</p>";
-    html += "<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:10px;' id='ledModeAnimsGrid'>";
-    for (uint8_t m = 0; m < 7; m++) {
-      uint8_t mask = _config.getLedModeAnim(m);
-      bool isCur = (m == curSt);
-      html += "<div id='ledModeAnimCard_" + String(m) + "' style='background:rgba(2,6,23,0.65);border:1px solid " + String(isCur ? "#a855f7" : "#334155") + ";border-radius:8px;padding:10px;'>";
-      html += "<div style='display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;'>";
-      html += "<div style='font-weight:700;font-size:0.82rem;color:var(--text);'>" + String(modeNamesPt[m]) + "</div>";
-      html += "<div style='display:flex;align-items:center;gap:6px;'>";
-      html += "<span id='ledModeAnimSummary_" + String(m) + "' class='badge' style='background:#1e1b4b;color:#c4b5fd;font-size:0.68rem;'>MASK " + String(mask) + "</span>";
-      html += "<button type='button' class='btn btn-secondary' style='padding:4px 8px;font-size:0.72rem;' onclick='testLedModeMask(" + String(m) + ")' title='Testar esta combinação na fita WS2812B'><i class='fa-solid fa-play'></i> Testar</button>";
-      html += "</div></div>";
-      html += "<div style='font-size:0.71rem;color:var(--muted);margin-bottom:8px;'>" + String(modeDescsPt[m]) + "</div>";
-      html += "<div style='display:flex;flex-wrap:wrap;gap:5px;' id='ledModeAnimChips_" + String(m) + "'></div>";
-      html += "</div>";
-    }
-    html += "</div>";
-    html += "<div style='display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;'>";
-    html += "<button type='button' class='btn btn-primary' style='flex:1;min-width:210px;background:#7e22ce;color:#fff;' onclick='saveLedModeAnims()'><i class='fa-solid fa-floppy-disk'></i> Guardar Animações por Modo</button>";
-    html += "<button type='button' class='btn btn-secondary' onclick='resetLedModeAnims()'><i class='fa-solid fa-rotate-left'></i> Repor Padrão Náutico</button>";
-    html += "</div></div>";
-    html += "</div>";
-
-    // Card 4.3b: Controlo da Cor por Modo e Intensidade do LED RGB da C6 (GPIO
-    // 8)
-    String curCol = _config.getC6ModeColor(curSt);
-
-    html +=
-        "<div class='card' style='border:1px solid #10b981;' id='c6LedCard'>";
-    html += "<div class='card-title' "
-            "style='display:flex;justify-content:space-between;align-items:"
-            "center;flex-wrap:wrap;gap:8px;'>";
-    html += "<span><i class='fa-solid fa-palette' style='color:#10b981;'></i> "
-            "LED RGB do Coprocessador C6 — Cor por Modo &amp; Intensidade "
-            "(GPIO 8)</span>";
-    html +=
-        "<div style='display:flex;align-items:center;gap:8px;flex-wrap:wrap;'>";
-    html += "<span id='c6LedActiveBadge' class='badge' "
-            "style='background:rgba(16,185,129,0.18);color:#a7f3d0;border:1px "
-            "solid #10b981;display:inline-flex;align-items:center;gap:6px;'>"
-            "<span id='c6LedActiveDot' "
-            "style='width:10px;height:10px;border-radius:50%;display:inline-"
-            "block;background:" +
-            curCol + ";box-shadow:0 0 8px " + curCol +
-            ";'></span>MODO ATUAL: <b id='c6LedActiveModeTxt'>" +
-            String(get_motor_status_str(curSt)) + "</b></span>";
-    html +=
-        "<span id='c6LedBrtBadge' class='badge' "
-        "style='background:#064e3b;color:#6ee7b7;border:1px solid #059669;'>"
-        "INTENSIDADE: " +
-        String(_config.getC6LedBrightness()) + "%</span>";
-    html += "</div></div>";
-    html +=
-        "<p style='color:var(--muted);font-size:0.85rem;margin-bottom:14px;'>"
-        "Configure a <b>intensidade de brilho (0% a 100%)</b> e a <b>cor RGB "
-        "associada a cada modo de operação</b> no LED RGB endereçável onboard "
-        "do Coprocessador ESP32-C6 (<b>GPIO 8</b>). Pode testar qualquer cor "
-        "em tempo real na placa C6 antes de guardar.</p>";
-
-    // Controlo de Intensidade do LED da C6
-    html +=
-        "<div style='margin-bottom:14px;background:rgba(15,23,42,0.6);border:"
-        "1px solid #334155;border-radius:10px;padding:14px;'>";
-    html +=
-        "<div style='display:flex;justify-content:space-between;align-items:"
-        "center;margin-bottom:8px;flex-wrap:wrap;gap:8px;'>";
-    html +=
-        "<label for='cfg_c6_led_bright' class='stat-label' "
-        "style='font-size:0.82rem;color:var(--text);'>"
-        "<i class='fa-solid fa-sun' style='color:#fbbf24;'></i> Intensidade "
-        "do LED da C6 (0% Desligado — 100% Máximo):</label>";
-    html += "<span id='c6LedBrightVal' "
-            "style='font-size:1.25rem;font-weight:800;color:#10b981;'>" +
-            String(_config.getC6LedBrightness()) + "%</span>";
-    html += "</div>";
-    html += "<input type='range' id='cfg_c6_led_bright' min='0' max='100' "
-            "step='1' value='" +
-            String(_config.getC6LedBrightness()) +
-            "' class='slider' oninput='onC6LedBrightSlide(this.value)' "
-            "onchange='onC6LedBrightChange(this.value)'>";
-    html +=
-        "<div style='display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;'>";
-    html +=
-        "<button type='button' class='btn btn-secondary' style='padding:6px "
-        "12px;font-size:0.78rem;' onclick='setC6LedBrightPreset(0)'><i "
-        "class='fa-solid fa-power-off'></i> 0% (Off)</button>";
-    html += "<button type='button' class='btn btn-secondary' "
-            "style='padding:6px 12px;font-size:0.78rem;' "
-            "onclick='setC6LedBrightPreset(25)'>25% (Noturno)</button>";
-    html += "<button type='button' class='btn btn-secondary' "
-            "style='padding:6px 12px;font-size:0.78rem;' "
-            "onclick='setC6LedBrightPreset(50)'>50% (Médio)</button>";
-    html += "<button type='button' class='btn btn-secondary' "
-            "style='padding:6px 12px;font-size:0.78rem;' "
-            "onclick='setC6LedBrightPreset(80)'>80% (Padrão)</button>";
-    html +=
-        "<button type='button' class='btn btn-secondary' style='padding:6px "
-        "12px;font-size:0.78rem;' onclick='setC6LedBrightPreset(100)'><i "
-        "class='fa-solid fa-bolt'></i> 100% ( Sol)</button>";
-    html += "</div></div>";
-
-    // Grelha de Cores por Modo (0..6)
-    html += "<div style='margin-bottom:14px;'>";
-    html +=
-        "<div class='stat-label' style='margin-bottom:8px;'><i class='fa-solid "
-        "fa-sliders'></i> Cor do LED da C6 para cada Modo de Operação:</div>";
-    html += "<div "
-            "style='display:grid;grid-template-columns:repeat(auto-fit,minmax("
-            "240px,1fr));gap:10px;'>";
-    for (uint8_t m = 0; m < 7; m++) {
-      String hexCol = _config.getC6ModeColor(m);
-      bool isCur = (m == curSt);
-      html += "<div id='c6ModeCard_" + String(m) +
-              "' style='background:rgba(15,23,42,0.65);border:1px solid " +
-              String(isCur ? "#10b981" : "#334155") +
-              ";border-radius:10px;padding:10px "
-              "12px;display:flex;align-items:center;justify-content:space-"
-              "between;gap:10px;'>";
-      html += "<div style='min-width:0;flex:1;'>";
-      html += "<div "
-              "style='font-weight:700;font-size:0.84rem;color:var(--text);"
-              "display:flex;align-items:center;gap:6px;'>";
-      html += "<span id='c6ModeDot_" + String(m) +
-              "' "
-              "style='width:10px;height:10px;border-radius:50%;display:inline-"
-              "block;background:" +
-              hexCol + ";box-shadow:0 0 6px " + hexCol +
-              ";flex-shrink:0;'></span>";
-      html += "<span>" + String(modeNamesPt[m]) + "</span></div>";
-      html +=
-          "<div style='font-size:0.72rem;color:var(--muted);margin-top:2px;'>" +
-          String(modeDescsPt[m]) + "</div>";
-      html += "</div>";
-      html += "<div "
-              "style='display:flex;align-items:center;gap:6px;flex-shrink:0;'>";
-      html +=
-          "<input type='color' id='cfg_c6_mode_color_" + String(m) +
-          "' value='" + hexCol + "' onchange='onC6ModeColorPick(" + String(m) +
-          ",this.value)' "
-          "style='width:40px;height:34px;padding:2px;margin:0;cursor:pointer;"
-          "background:#0f172a;border:1px solid #475569;border-radius:6px;'>";
-      html += "<span id='c6ModeHexLbl_" + String(m) +
-              "' "
-              "style='font-family:monospace;font-size:0.76rem;color:var(--"
-              "muted);min-width:58px;'>" +
-              hexCol + "</span>";
-      html +=
-          "<button type='button' class='btn btn-secondary' style='padding:6px "
-          "10px;font-size:0.75rem;' onclick='testC6ModeColor(" +
-          String(m) +
-          ")' title='Pré-visualizar esta cor por 3s no LED da C6'><i "
-          "class='fa-solid fa-eye'></i></button>";
-      html += "</div></div>";
-    }
-    html += "</div></div>";
-
-    // Botões de ação do Card C6 LED
-    html += "<div "
-            "style='display:flex;justify-content:space-between;align-items:"
-            "center;flex-wrap:wrap;gap:10px;background:rgba(15,23,42,0.6);"
-            "border:1px solid #334155;border-radius:10px;padding:12px;'>";
-    html += "<div class='btn-group'>";
-    html += "<button type='button' onclick='saveC6LedConfig()' class='btn "
-            "btn-primary' style='background:#10b981;color:#0f172a;'><i "
-            "class='fa-solid fa-floppy-disk'></i> Guardar Config LED da "
-            "C6</button>";
-    html += "<button type='button' onclick='resetC6LedDefaults()' class='btn "
-            "btn-secondary'><i class='fa-solid fa-rotate'></i> Repor Cores "
-            "Padrão</button>";
-    html += "</div>";
-    html += "<span style='font-size:0.78rem;color:var(--muted);'><i "
-            "class='fa-solid fa-microchip'></i> Sincronizado em tempo real via "
-            "UART com o ESP32-C6 (GPIO 8)</span>";
-    html += "</div></div>";
-
-    // Card 4.4: Depuração, Calibração e Orientação 9-DOF — Bússola GY-BNO055
-    // (Ilha J_EXP: IO1=SDA, IO11=SCL)
-    html += "<div class='card' style='border:1px solid #06b6d4;' "
-            "id='compassDebugCard'>";
-    html += "<div class='card-title' "
-            "style='display:flex;justify-content:space-between;align-items:"
-            "center;flex-wrap:wrap;gap:8px;'>";
-    html += "<span><i class='fa-solid fa-compass' "
-            "style='color:var(--primary);'></i> Bússola Magnética & IMU 9-DOF "
-            "GY-BNO055 (J_EXP: IO1=SDA, IO11=SCL)</span>";
-    html += "<div style='display:flex;gap:8px;align-items:center;flex-wrap:"
-            "wrap;'>";
-    html += "<span id='cfgCmpI2cBadge' class='badge' "
-            "style='background:#1e293b;color:#38bdf8;border:1px solid #0284c7;"
-            "font-family:monospace;'>I2C: 0x" +
-            String(_gps.getCompassI2cAddr(), HEX) + "</span>";
-    html += "<span id='cfgCmpStatusBadge' class='badge' style='background:" +
-            String(_gps.hasCompass() ? "#064e3b;color:#a7f3d0;border:1px solid "
-                                       "#059669;"
-                                     : "#78350f;color:#fde68a;border:1px solid "
-                                       "#b45309;") +
-            "'>" +
-            String(_gps.hasCompass() ? "ONLINE (MODO NDOF 9-EIXOS)"
-                                     : "OFFLINE (FALLBACK GPS COG)") +
-            "</span>";
-    html += "</div></div>";
-    html += "<p "
-            "style='color:var(--muted);font-size:0.85rem;margin-bottom:14px;'>"
-            "Depuração em tempo real, estado de calibração dos 4 subsistemas "
-            "internos Bosch (Sistema, Giroscópio, Acelerómetro e Magnetómetro) "
-            "e alinhamento de proa da bússola ligada em <b>J_EXP (3V3, GND, "
-            "SCL=IO11, SDA=IO1)</b>.</p>";
-
-    // Grelha Principal: Rosa dos Ventos Visual + Leituras Ao Vivo
-    html += "<div style='display:grid;grid-template-columns:repeat(auto-fit,"
-            "minmax(250px,1fr));gap:16px;margin-bottom:14px;'>";
-
-    // Coluna 1: Mostrador / Rosa dos Ventos SVG + Horizonte Artificial
-    html += "<div style='background:rgba(15,23,42,0.6);border:1px solid "
-            "#334155;border-radius:10px;padding:14px;display:flex;align-items:"
-            "center;justify-content:space-around;gap:12px;'>";
-    html += "<div style='position:relative;width:110px;height:110px;border-"
-            "radius:50%;border:2px solid #0284c7;background:#090d16;display:"
-            "flex;align-items:center;justify-content:center;box-shadow:inset "
-            "0 0 15px rgba(6,182,212,0.2);flex-shrink:0;'>";
-    html += "<span style='position:absolute;top:4px;font-size:0.7rem;font-"
-            "weight:800;color:#ef4444;'>N</span>";
-    html += "<span style='position:absolute;bottom:4px;font-size:0.65rem;font-"
-            "weight:700;color:#64748b;'>S</span>";
-    html += "<span style='position:absolute;right:6px;font-size:0.65rem;font-"
-            "weight:700;color:#64748b;'>E</span>";
-    html += "<span style='position:absolute;left:6px;font-size:0.65rem;font-"
-            "weight:700;color:#64748b;'>O</span>";
-    html += "<div id='cfgCmpNeedle' style='width:100%;height:100%;position:"
-            "absolute;top:0;left:0;transition:transform 0.25s ease-out;"
-            "transform:rotate(" +
-            String(_gps.getCompassHeading(), 1) + "deg);'>";
-    html += "<div style='width:0;height:0;border-left:6px solid transparent;"
-            "border-right:6px solid transparent;border-bottom:36px solid "
-            "#ef4444;margin:16px auto 0;'></div>";
-    html += "<div style='width:0;height:0;border-left:6px solid transparent;"
-            "border-right:6px solid transparent;border-top:36px solid "
-            "#38bdf8;margin:0 auto;'></div>";
-    html += "</div>";
-    html += "<div style='width:10px;height:10px;border-radius:50%;background:"
-            "#f8fafc;z-index:2;border:2px solid #090d16;'></div>";
-    html += "</div>";
-    html += "<div style='flex:1;'>";
-    html += "<div class='stat-label'>Rumo Proa (Calibrado)</div>";
-    html += "<div style='display:flex;align-items:baseline;gap:8px;'>";
-    html += "<span id='cfgCmpHeading' style='font-size:1.85rem;font-weight:800;"
-            "color:var(--primary);'>" +
-            String(_gps.getCompassHeading(), 1) + "°</span>";
-    html += "<span id='cfgCmpCardDir' style='font-size:0.95rem;font-weight:700;"
-            "color:var(--yellow);'>N</span>";
-    html += "</div>";
-    html += "<div style='font-size:0.78rem;color:var(--muted);margin-top:4px;'>"
-            "Bruto Sensor: <b id='cfgCmpRaw' style='color:var(--text);'>" +
-            String(_gps.getCompassRawHeading(), 1) +
-            "°</b> &bull; Offset: <b id='cfgCmpOffVal' "
-            "style='color:var(--green);'>" +
-            String(_gps.getCompassOffset(), 1) + "°</b></div>";
-    html += "<div style='font-size:0.78rem;color:var(--muted);margin-top:2px;'>"
-            "Fonte Ativa: <b id='cfgCmpSource' style='color:#38bdf8;'>" +
-            String(_gps.hasCompass() ? "GY-BNO055 (NDOF)" : "GPS COG") +
-            "</b></div>";
-    html += "</div></div>";
-
-    // Coluna 2: Inclinómetro Todo-Terreno 3D (Esferas Roll & Pitch) +
-    // Calibração Interna 4-Eixos
-    html += "<div style='background:rgba(15,23,42,0.6);border:1px solid "
-            "#334155;border-radius:10px;padding:14px;display:flex;flex-"
-            "direction:column;justify-content:space-between;gap:12px;'>";
-    html +=
-        "<div style='display:grid;grid-template-columns:1fr 1fr;gap:12px;'>";
-    html += "<div style='background:#090d16;border:1px solid "
-            "#1e293b;border-radius:10px;padding:10px;display:flex;flex-"
-            "direction:column;align-items:center;gap:6px;'>";
-    html += "<div class='stat-label' style='font-size:0.7rem;'>ROLL "
-            "(LATERAL)</div>";
-    html +=
-        "<div "
-        "style='position:relative;width:92px;height:92px;border-radius:50%;"
-        "border:2px solid "
-        "#0284c7;background:#090d16;overflow:hidden;box-shadow:inset 0 0 14px "
-        "rgba(0,0,0,0.9);display:flex;align-items:center;justify-content:"
-        "center;'>";
-    html += "<div id='cfgRollSphere' "
-            "style='position:absolute;width:130%;height:130%;transition:"
-            "transform 0.25s ease-out;transform:rotate(" +
-            String(_gps.getRoll(), 1) +
-            "deg);display:flex;align-items:center;justify-content:center;'>";
-    html += "<div "
-            "style='position:absolute;inset:0;background:linear-gradient("
-            "180deg,rgba(2,132,199,0.35) 0%,rgba(56,189,248,0.15) "
-            "50%,rgba(180,83,9,0.35) 50%,rgba(120,53,15,0.55) 100%);'></div>";
-    html += "<div "
-            "style='position:absolute;left:0;right:0;top:50%;height:2px;"
-            "background:#38bdf8;'></div>";
-    html +=
-        "<svg viewBox='0 0 64 64' "
-        "style='width:54px;height:54px;position:relative;z-index:2;'><path "
-        "d='M14 36 L50 36 L44 44 L20 44 Z' fill='#38bdf8' stroke='#f8fafc' "
-        "stroke-width='1.5'/><rect x='24' y='26' width='16' height='10' rx='2' "
-        "fill='#0284c7' stroke='#f8fafc' stroke-width='1.2'/><line x1='32' "
-        "y1='16' x2='32' y2='26' stroke='#facc15' stroke-width='2'/><circle "
-        "cx='32' cy='15' r='2.5' fill='#ef4444'/></svg></div>";
-    html +=
-        "<div style='position:absolute;inset:4px;border-radius:50%;border:1px "
-        "dashed rgba(148,163,184,0.3);pointer-events:none;z-index:3;'></div>";
-    html +=
-        "<div "
-        "style='position:absolute;left:6px;right:6px;top:50%;border-top:1px "
-        "dotted rgba(248,250,252,0.35);pointer-events:none;z-index:3;'></div>";
-    html += "<span "
-            "style='position:absolute;top:3px;font-size:0.55rem;font-weight:"
-            "700;color:#94a3b8;z-index:3;'>0°</span></div>";
-    html += "<div class='stat-value' id='cfgCmpRoll' "
-            "style='font-size:1.15rem;color:#38bdf8;font-weight:800;'>" +
-            String(_gps.getRoll(), 1) + "°</div></div>";
-    html += "<div style='background:#090d16;border:1px solid "
-            "#1e293b;border-radius:10px;padding:10px;display:flex;flex-"
-            "direction:column;align-items:center;gap:6px;'>";
-    html += "<div class='stat-label' style='font-size:0.7rem;'>PITCH "
-            "(LONGIT.)</div>";
-    html +=
-        "<div "
-        "style='position:relative;width:92px;height:92px;border-radius:50%;"
-        "border:2px solid "
-        "#8b5cf6;background:#090d16;overflow:hidden;box-shadow:inset 0 0 14px "
-        "rgba(0,0,0,0.9);display:flex;align-items:center;justify-content:"
-        "center;'>";
-    html += "<div id='cfgPitchSphere' "
-            "style='position:absolute;width:130%;height:130%;transition:"
-            "transform 0.25s ease-out;transform:rotate(" +
-            String(-_gps.getPitch(), 1) +
-            "deg);display:flex;align-items:center;justify-content:center;'>";
-    html += "<div "
-            "style='position:absolute;inset:0;background:linear-gradient("
-            "180deg,rgba(109,40,217,0.32) 0%,rgba(167,139,250,0.14) "
-            "50%,rgba(180,83,9,0.35) 50%,rgba(120,53,15,0.55) 100%);'></div>";
-    html += "<div "
-            "style='position:absolute;left:0;right:0;top:50%;height:2px;"
-            "background:#a78bfa;'></div>";
-    html += "<svg viewBox='0 0 64 64' "
-            "style='width:54px;height:54px;position:relative;z-index:2;'><path "
-            "d='M10 35 L54 33 L46 43 L14 43 Z' fill='#a78bfa' stroke='#f8fafc' "
-            "stroke-width='1.5'/><polygon points='24,34 38,34 35,25 26,25' "
-            "fill='#7c3aed' stroke='#f8fafc' stroke-width='1.2'/><line x1='33' "
-            "y1='17' x2='33' y2='25' stroke='#facc15' "
-            "stroke-width='2'/></svg></div>";
-    html +=
-        "<div style='position:absolute;inset:4px;border-radius:50%;border:1px "
-        "dashed rgba(148,163,184,0.3);pointer-events:none;z-index:3;'></div>";
-    html +=
-        "<div "
-        "style='position:absolute;left:6px;right:6px;top:50%;border-top:1px "
-        "dotted rgba(248,250,252,0.35);pointer-events:none;z-index:3;'></div>";
-    html += "<span "
-            "style='position:absolute;top:3px;font-size:0.55rem;font-weight:"
-            "700;color:#94a3b8;z-index:3;'>0°</span></div>";
-    html += "<div class='stat-value' id='cfgCmpPitch' "
-            "style='font-size:1.15rem;color:#a78bfa;font-weight:800;'>" +
-            String(_gps.getPitch(), 1) + "°</div></div>";
-    html += "</div>";
-
-    // Barras de Calibração (0/3 a 3/3)
-    html += "<div>";
-    html += "<div style='display:flex;justify-content:space-between;align-"
-            "items:center;margin-bottom:6px;'>";
-    html +=
-        "<span class='stat-label'>Estado de Calibração NDOF (0 a 3):</span>";
-    html += "<span id='cfgCmpCalHint' style='font-size:0.72rem;color:var(--"
-            "yellow);'>Mova em '8' para calibrar Mag</span>";
-    html += "</div>";
-    html += "<div style='display:grid;grid-template-columns:repeat(4,1fr);gap:"
-            "6px;text-align:center;'>";
-    html += "<div style='background:#090d16;padding:6px 4px;border-radius:6px;"
-            "border:1px solid #1e293b;'><div style='font-size:0.68rem;color:"
-            "var(--muted);'>SYS</div><div id='cfgCalSys' style='font-weight:"
-            "700;font-size:0.95rem;'>" +
-            String(_gps.getCompassCalSys()) + "/3</div></div>";
-    html += "<div style='background:#090d16;padding:6px 4px;border-radius:6px;"
-            "border:1px solid #1e293b;'><div style='font-size:0.68rem;color:"
-            "var(--muted);'>GYRO</div><div id='cfgCalGyro' style='font-weight:"
-            "700;font-size:0.95rem;'>" +
-            String(_gps.getCompassCalGyro()) + "/3</div></div>";
-    html += "<div style='background:#090d16;padding:6px 4px;border-radius:6px;"
-            "border:1px solid #1e293b;'><div style='font-size:0.68rem;color:"
-            "var(--muted);'>ACCEL</div><div id='cfgCalAccel' style='font-"
-            "weight:700;font-size:0.95rem;'>" +
-            String(_gps.getCompassCalAccel()) + "/3</div></div>";
-    html += "<div style='background:#090d16;padding:6px 4px;border-radius:6px;"
-            "border:1px solid #1e293b;'><div style='font-size:0.68rem;color:"
-            "var(--muted);'>MAG</div><div id='cfgCalMag' style='font-weight:"
-            "700;font-size:0.95rem;'>" +
-            String(_gps.getCompassCalMag()) + "/3</div></div>";
-    html += "</div></div></div></div>";
-
-    // Controlos de Calibração de Proa, Offset Manual e Diagnóstico I2C
-    html +=
-        "<div style='background:rgba(15,23,42,0.6);border:1px solid "
-        "#334155;border-radius:10px;padding:12px;display:flex;flex-wrap:"
-        "wrap;gap:12px;align-items:flex-end;justify-content:space-between;'>";
-    html += "<div class='btn-group'>";
-    html += "<button type='button' onclick='cfgZeroCompass()' class='btn "
-            "btn-primary'><i class='fa-solid fa-compass-drafting'></i> Alinhar "
-            "Proa Atual = 0.0° (Norte)</button>";
-    html += "<button type='button' onclick='cfgResetCompassOffset()' "
-            "class='btn btn-secondary'><i class='fa-solid fa-rotate-left'></i> "
-            "Repor Offset (0.0°)</button>";
-    html += "<button type='button' onclick='cfgReinitCompass()' class='btn "
-            "btn-secondary' style='background:#0284c7;color:#fff;'><i "
-            "class='fa-solid fa-rotate'></i> Re-Scan I2C / Reiniciar "
-            "BNO055</button>";
-    html += "<button type='button' onclick='cfgDiagCompass()' class='btn "
-            "btn-secondary'><i class='fa-solid fa-terminal'></i> Dump na "
-            "Consola</button>";
-    html += "</div>";
-    html += "<div style='display:flex;align-items:flex-end;gap:8px;'>";
-    html += "<div><label style='display:block;font-size:0.75rem;color:var(--"
-            "muted);margin-bottom:4px;'>Offset Manual (-180° a +180°):</label>";
-    html += "<input type='number' id='cfg_cmp_offset' step='0.5' min='-180' "
-            "max='180' value='" +
-            String(_gps.getCompassOffset(), 1) +
-            "' style='width:110px;margin:0;'></div>";
-    html += "<button type='button' onclick='cfgSaveCompassOffset()' class='btn "
-            "btn-secondary' style='background:#065f46;color:#fff;'><i "
-            "class='fa-solid fa-check'></i> Aplicar Offset</button>";
-    html += "</div></div></div>";
-
-    // Card 5: Ações de Gravação & Gestão
-    html += "<div class='card' style='border-color:var(--primary);'>";
-    html += "<div class='card-title'><span><i class='fa-solid "
-            "fa-floppy-disk'></i> Gravar e Sincronizar</span></div>";
-    html += "<div id='statusMsg' "
-            "style='display:none;padding:12px;border-radius:8px;margin-bottom:"
-            "14px;font-size:0.9rem;'></div>";
-    html += "<div class='btn-group'>";
-    html += "<button type='submit' class='btn btn-primary' style='padding:12px "
-            "24px;font-size:1rem;'><i class='fa-solid fa-floppy-disk'></i> "
-            "Guardar no Ficheiro (/config.json + NVS)</button>";
-    html += "<button type='button' onclick='reloadConfig()' class='btn "
-            "btn-secondary'><i class='fa-solid fa-rotate'></i> Recarregar do "
-            "Ficheiro</button>";
-    if (hasSd) {
-      html += "<a href='/sd' class='btn btn-secondary'><i class='fa-solid "
-              "fa-folder-open'></i> Explorar Ficheiros MicroSD</a>";
-    }
-    html += "</div>";
-    html += "</div>";
-    html += "</form>";
-
-    // Script interativo
-    html += "<script>";
-    html += "let slideTimer=null,rackTimer=null;";
-    html += "function onBrightSlide(v){";
-    html += "  document.getElementById('brightDisplayVal').innerText=v+'%';";
-    html += "  document.getElementById('brightValBadge').innerText=v+'%';";
-    html += "  document.getElementById('summaryBright').innerText=v+'%';";
-    html += "  if(slideTimer) clearTimeout(slideTimer);";
-    html += "  slideTimer=setTimeout(()=>{";
-    html += "    "
-            "fetch('/api/display/"
-            "brightness?val='+v,{method:'POST'}).catch(()=>{});";
-    html += "  },60);";
-    html += "}";
-    html += "function onBrightChange(v){";
-    html += "  "
-            "fetch('/api/display/"
-            "brightness?val='+v,{method:'POST'}).catch(()=>{});";
-    html += "}";
-    html += "function setPreset(v){";
-    html += "  document.getElementById('cfg_bright').value=v;";
-    html += "  onBrightSlide(v);";
-    html += "  onBrightChange(v);";
-    html += "}";
-    html += "function updateIdPreview(id){";
-    html += "  const num=parseInt(id)||1;";
-    html += "  const tag='ROVER-'+(num<10?'0':'')+num;";
-    html += "  const "
-            "el=document.getElementById('roverTag');if(el)el.innerText=tag;";
-    html += "}";
-    html += "function togglePass(){";
-    html +=
-        "  const p=document.getElementById('cfg_pass');const "
-        "eye=document.getElementById('passEye');const "
-        "isPass=(p.type==='password');p.type=isPass?'text':'password';if(eye)"
-        "eye.className=isPass?'fa-solid fa-eye-slash':'fa-solid fa-eye';";
-    html += "}";
-    html += "function showStatus(msg,isErr=false){";
-    html += "  const d=document.getElementById('statusMsg');";
-    html += "  d.style.display='block';";
-    html += "  d.style.background=isErr?'#450a0a':'#064e3b';";
-    html += "  d.style.color=isErr?'#fecaca':'#a7f3d0';";
-    html += "  d.style.border='1px solid '+(isErr?'#ef4444':'#10b981');";
-    html += "  d.innerHTML=(isErr?'<i class=\"fa-solid fa-circle-xmark\"></i> "
-            "':'<i class=\"fa-solid fa-circle-check\"></i> ')+msg;";
-    html += "  setTimeout(()=>{d.style.display='none';},6000);";
-    html += "}";
-    html += "function onRackTestSlide(v){const "
-            "el=document.getElementById('rackLiveAngleVal');if(el)el.innerText="
-            "v+'°';if(rackTimer)clearTimeout(rackTimer);rackTimer=setTimeout(()"
-            "=>{fetch('/api/control/rack/"
-            "config',{method:'POST',headers:{'Content-Type':'application/"
-            "json'},body:JSON.stringify({test_angle:parseInt(v)})});},40);}";
-    html += "function stepRackTest(d){const "
-            "s=document.getElementById('rackTestSlider');if(!s)return;let "
-            "v=Math.max(0,Math.min(180,(parseInt(s.value)||0)+d));s.value=v;"
-            "onRackTestSlide(v);}";
-    html += "function testRackPoint(which){const "
-            "id=which==='engaged'?'cfg_rack_engaged':'cfg_rack_released';const "
-            "v=parseInt(document.getElementById(id).value)||0;const "
-            "s=document.getElementById('rackTestSlider');if(s)s.value=v;"
-            "onRackTestSlide(v);}";
-    html += "function useCurrentAsRack(which){const "
-            "s=document.getElementById('rackTestSlider');if(!s)return;const "
-            "id=which==='engaged'?'cfg_rack_engaged':'cfg_rack_released';"
-            "document.getElementById(id).value=s.value;saveRackConfig();}";
-    html += "function "
-            "relaxRackServo(){fetch('/api/control/"
-            "action',{method:'POST',headers:{'Content-Type':'application/"
-            "json'},body:JSON.stringify({action:13})}).then(r=>r.json()).then("
-            "res=>showStatus(res.msg||'Servo relaxado!'));}";
-    html +=
-        "function saveRackConfig(){const "
-        "eng=parseInt(document.getElementById('cfg_rack_engaged').value)||0;"
-        "const "
-        "rel=parseInt(document.getElementById('cfg_rack_released').value)||90;"
-        "const inv=document.getElementById('cfg_rack_inverted').checked;";
-    html += "fetch('/api/control/rack/"
-            "config',{method:'POST',headers:{'Content-Type':'application/"
-            "json'},body:JSON.stringify({angle_engaged:eng,angle_released:rel,"
-            "inverted:inv})})";
-    html += ".then(r=>r.json()).then(res=>{showStatus(res.msg||'Calibração da "
-            "cremalheira guardada!');const "
-            "b=document.getElementById('rackDirBadge');if(b){b.innerText=inv?'"
-            "DIREÇÃO: INVERTIDA':'DIREÇÃO: "
-            "NORMAL';b.style.background=inv?'#065f46':'#1e293b';b.style.color="
-            "inv?'#6ee7b7':'var(--muted)';}});}";
-    html +=
-        "function saveAnchorConfig(){const "
-        "d=parseFloat(document.getElementById('cfg_drum_diam').value)||30.0;"
-        "const "
-        "p=parseInt(document.getElementById('cfg_pulses_per_rev').value)||1;";
-    html += "fetch('/api/control/anchor/"
-            "config',{method:'POST',headers:{'Content-Type':'application/"
-            "json'},body:JSON.stringify({diam_mm:d,pulses_per_rev:p})})";
-    html += ".then(r=>r.json()).then(res=>showStatus(res.msg||'Calibração do "
-            "tambor guardada!'));}";
-    html += "function updateJoyCfgBadge(en){const "
-            "b=document.getElementById('joyCfgBadge');if(!b)return;b.innerText="
-            "en?'ATIVO (MONTADO)':'DESATIVADO (NÃO "
-            "MONTADO)';b.style.background=en?'#065f46':'#78350f';b.style.color="
-            "en?'#6ee7b7':'#fde68a';}";
-    html +=
-        "function "
-        "saveJoystickConfig(en){updateJoyCfgBadge(en);fetch('/api/control/"
-        "joystick/config',{method:'POST',headers:{'Content-Type':'application/"
-        "json'},body:JSON.stringify({joystick_enabled:en})}).then(r=>r.json())."
-        "then(res=>showStatus(res.msg||(en?'Joystick físico "
-        "ativado!':'Joystick físico desativado!'))).catch(()=>{});}";
-    html += "let ledBrightTimer=null;";
-    html += "function updateLedBadge(txt,bg='#3b0764',col='#e9d5ff'){const "
-            "b=document.getElementById('ledModeBadge');if(b){b.innerText='MODO:"
-            " '+txt;b.style.background=bg;b.style.color=col;}}";
-    html += "function testLedMode(m){updateLedBadge(m,m==='OFF'?'#1e293b':'#"
-            "581c87',m==='OFF'?'var(--muted)':'#f3e8ff');fetch('/api/control/"
-            "leds',{method:'POST',headers:{'Content-Type':'application/"
-            "json'},body:JSON.stringify({mode:m})}).then(r=>r.json()).then(res="
-            ">showStatus(res.msg||('Modo LED: '+m))).catch(()=>{});}";
-    html += "function testLedColor(r,g,b,label){updateLedBadge('COR: '+(label||"
-            "(r+','+g+','+b)),'rgb('+r+','+g+','+b+')',(r*0.299+g*0.587+b*0."
-            "114)>150?'#0f172a':'#fff');fetch('/api/control/leds',{method:'"
-            "POST',headers:{'Content-Type':'application/json'},body:JSON."
-            "stringify({mode:'SOLID',r:r,g:g,b:b})}).then(r=>r.json()).then("
-            "res=>showStatus(res.msg||'Cor aplicada na fita de LEDs!')).catch("
-            "()=>{});}";
-    html += "function testLedHex(hex){if(!hex||hex.length<7)return;const "
-            "r=parseInt(hex.slice(1,3),16)||0,g=parseInt(hex.slice(3,5),16)||0,"
-            "b=parseInt(hex.slice(5,7),16)||0;testLedColor(r,g,b,hex."
-            "toUpperCase());}";
-    html += "function parsePct(v,def=80){const n=parseInt(v,10);return "
-            "Number.isNaN(n)?def:Math.max(0,Math.min(100,n));}";
-    html += "function onLedBrightSlide(v){const pct=parsePct(v,100);const "
-            "el=document.getElementById('ledBrightVal');if(el)el.innerText="
-            "pct+'%';if(ledBrightTimer)clearTimeout(ledBrightTimer);"
-            "ledBrightTimer=setTimeout(()=>{fetch('/api/control/leds',{"
-            "method:'POST',headers:{'Content-Type':'application/json'},body:"
-            "JSON.stringify({brightness:pct})}).catch(()=>{});},60);}";
-    html += "function saveLedConfig(){const "
-            "cnt=parseInt(document.getElementById('cfg_led_count')?.value)||8;"
-            "const "
-            "brt=parsePct(document.getElementById('cfg_led_bright')?.value,"
-            "100);fetch('/api/control/leds',{method:'POST',headers:{'Content-"
-            "Type':'application/json'},body:JSON.stringify({count:cnt,"
-            "brightness:brt,save:true,led_mode_anims:ledModeAnims})}).then(r=>r.json()).then(res=>"
-            "showStatus(res.msg||'Configuração dos LEDs guardada!')).catch(()=>"
-            "{});}";
-    html += "const LED_ANIM_DEFS=[{bit:0,label:'OFF',color:'#475569'},{bit:1,label:'Strobe',color:'#64748b'},{bit:2,label:'NAV BB/EB',color:'#059669'},{bit:4,label:'Beacon',color:'#d97706'},{bit:8,label:'Rainbow',color:'#9333ea'},{bit:16,label:'Chase',color:'#0284c7'},{bit:32,label:'Police',color:'#dc2626'},{bit:64,label:'Boia Regata',color:'#0d9488'}];";
-    html += "let ledModeAnims=[" + String(_config.getLedModeAnim(0)) + "," +
-            String(_config.getLedModeAnim(1)) + "," +
-            String(_config.getLedModeAnim(2)) + "," +
-            String(_config.getLedModeAnim(3)) + "," +
-            String(_config.getLedModeAnim(4)) + "," +
-            String(_config.getLedModeAnim(5)) + "," +
-            String(_config.getLedModeAnim(6)) + "];";
-    html += "function formatLedAnimMask(mask){if(!mask)return 'OFF';const names=[];LED_ANIM_DEFS.forEach(d=>{if(d.bit&&((mask&d.bit)===d.bit))names.push(d.label);});return names.join(' + ')||'OFF';}";
-    html += "function renderLedModeAnimRow(m){const box=document.getElementById('ledModeAnimChips_'+m);if(!box)return;const mask=ledModeAnims[m]||0;const sum=document.getElementById('ledModeAnimSummary_'+m);if(sum){sum.innerText=formatLedAnimMask(mask);sum.style.background=mask?'#3b0764':'#1e293b';sum.style.color=mask?'#e9d5ff':'var(--muted)';}box.innerHTML=LED_ANIM_DEFS.map(d=>{const active=(d.bit===0)?(mask===0):((mask&d.bit)===d.bit);const bg=active?d.color:'rgba(15,23,42,0.8)';const bd=active?'#f8fafc':'#334155';const col=active?'#fff':'#94a3b8';return `<button type=\"button\" onclick=\"toggleLedModeAnimBit(${m},${d.bit})\" style=\"padding:4px 9px;font-size:0.72rem;border-radius:6px;border:1px solid ${bd};background:${bg};color:${col};cursor:pointer;font-weight:${active?700:500};\">${active?'✓ ':''}${d.label}</button>`;}).join('');}";
-    html += "function renderAllLedModeAnims(){for(let m=0;m<7;m++)renderLedModeAnimRow(m);}";
-    html += "function toggleLedModeAnimBit(m,bit){if(bit===0){ledModeAnims[m]=0;}else{ledModeAnims[m]=(ledModeAnims[m]^bit)&0x7F;}renderLedModeAnimRow(m);}";
-    html += "function testLedModeMask(m){const mask=ledModeAnims[m]||0;updateLedBadge('TESTE M'+m+': '+formatLedAnimMask(mask));fetch('/api/control/leds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({test_mask:mask})}).then(r=>r.json()).then(res=>showStatus(res.msg||('A testar: '+formatLedAnimMask(mask)))).catch(()=>{});}";
-    html += "function saveLedModeAnims(){fetch('/api/control/leds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({led_mode_anims:ledModeAnims,save:true})}).then(r=>r.json()).then(res=>{if(Array.isArray(res.led_mode_anims)){ledModeAnims=res.led_mode_anims;renderAllLedModeAnims();}showStatus(res.msg||'Animações náuticas por modo guardadas!');}).catch(()=>{});}";
-    html += "function resetLedModeAnims(){fetch('/api/control/leds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reset_mode_anims:true})}).then(r=>r.json()).then(res=>{if(Array.isArray(res.led_mode_anims)){ledModeAnims=res.led_mode_anims;renderAllLedModeAnims();}showStatus(res.msg||'Animações náuticas padrão repostas!');}).catch(()=>{});}";
-    html += "setTimeout(renderAllLedModeAnims,50);";
-    html += "let c6LedBrightTimer=null;";
-    html += "function onC6LedBrightSlide(v){const pct=parsePct(v,80);const "
-            "el=document.getElementById('c6LedBrightVal');if(el)el.innerText="
-            "pct+'%';const "
-            "b=document.getElementById('c6LedBrtBadge');if(b)b.innerText='"
-            "INTENSIDADE: '+pct+'%';if(c6LedBrightTimer)clearTimeout("
-            "c6LedBrightTimer);c6LedBrightTimer=setTimeout(()=>{fetch('/api/"
-            "control/c6_led',{method:'POST',headers:{'Content-Type':'"
-            "application/json'},body:JSON.stringify({brightness:pct})})"
-            ".catch(()=>{});},60);}";
-    html += "function onC6LedBrightChange(v){const pct=parsePct(v,80);fetch('"
-            "/api/control/c6_led',{method:'POST',headers:{'Content-Type':'"
-            "application/json'},body:JSON.stringify({brightness:pct,save:true}"
-            ")}).then(r=>r.json()).then(res=>showStatus(res.msg||('Intensidade"
-            " do LED da C6: '+pct+'%'))).catch(()=>{});}";
-    html += "function setC6LedBrightPreset(v){const pct=parsePct(v,80);const "
-            "s=document.getElementById('cfg_c6_led_bright');if(s)s.value=pct;"
-            "onC6LedBrightSlide(pct);onC6LedBrightChange(pct);}";
-    html += "function updateC6ModeRowUI(m,hex){if(!hex)return;const "
-            "up=hex.toUpperCase();const "
-            "inp=document.getElementById('cfg_c6_mode_color_'+m);if(inp)inp."
-            "value=up;const "
-            "lbl=document.getElementById('c6ModeHexLbl_'+m);if(lbl)lbl."
-            "innerText=up;const "
-            "dot=document.getElementById('c6ModeDot_'+m);if(dot){dot.style."
-            "background=up;dot.style.boxShadow='0 0 6px '+up;}}";
-    html += "function onC6ModeColorPick(m,hex){updateC6ModeRowUI(m,hex);fetch('"
-            "/api/control/c6_led',{method:'POST',headers:{'Content-Type':'"
-            "application/json'},body:JSON.stringify({mode_index:m,hex:hex})})."
-            "then(r=>r.json()).then(res=>showStatus(res.msg||('Cor do modo '+m+"
-            "' aplicada!'))).catch(()=>{});}";
-    html += "function testC6ModeColor(m){const "
-            "hex=document.getElementById('cfg_c6_mode_color_'+m)?.value||'#"
-            "06B6D4';fetch('/api/control/c6_led',{method:'POST',headers:{'"
-            "Content-Type':'application/json'},body:JSON.stringify({test_hex:"
-            "hex})}).then(r=>r.json()).then(res=>showStatus(res.msg||('A testar"
-            " cor '+hex+' no LED da C6!'))).catch(()=>{});}";
-    html +=
-        "function getC6ModeColorsFromUI(){const arr=[];for(let i=0;i<7;i++){"
-        "arr.push((document.getElementById('cfg_c6_mode_color_'+i)?.value||"
-        "'#06B6D4').toUpperCase());}return arr;}";
-    html += "function saveC6LedConfig(){const "
-            "brt=parsePct(document.getElementById('cfg_c6_led_bright')?.value,"
-            "80);const colors=getC6ModeColorsFromUI();fetch('/api/control/"
-            "c6_led',{method:'POST',headers:{'Content-Type':'application/json'}"
-            ",body:JSON.stringify({brightness:brt,mode_colors:colors,save:true}"
-            ")}).then(r=>r.json()).then(res=>showStatus(res.msg||'Configuração "
-            "do LED da C6 guardada!')).catch(()=>{});}";
-    html += "function resetC6LedDefaults(){fetch('/api/control/c6_led',{method:"
-            "'POST',headers:{'Content-Type':'application/json'},body:JSON."
-            "stringify({reset_defaults:true})}).then(r=>r.json()).then(res=>{"
-            "const brt=res.c6_led_brightness??80;const "
-            "s=document.getElementById('cfg_c6_led_bright');if(s)s.value=brt;"
-            "const vEl=document.getElementById('c6LedBrightVal');if(vEl)vEl."
-            "innerText=brt+'%';const "
-            "bEl=document.getElementById('c6LedBrtBadge');if(bEl)bEl."
-            "innerText='INTENSIDADE: '+brt+'%';if"
-            "(Array.isArray(res.c6_mode_colors)){res.c6_mode_colors.forEach((c,"
-            "i)=>updateC6ModeRowUI(i,c));}showStatus(res.msg||'Cores padrão do "
-            "LED da C6 repostas!');}).catch(()=>{});}";
-    html += "function degToCardinal(d){const "
-            "dirs=['N','NE','E','SE','S','SO','O','NO'];return "
-            "dirs[Math.round(((d%360)+360)%360/45)%8];}";
-    html += "function calColor(v){return v>=3?'var(--green)':(v>=1?'var(--"
-            "yellow)':'var(--red)');}";
-    html += "function pollCompassDebug(){if(window.otaInProgress)return;fetch("
-            "'/api/status').then(r=>r.json()).then(d=>{if(!d||!d.gps)return;"
-            "const g=d.gps;const "
-            "st=document.getElementById('cfgCmpStatusBadge');if(st){st."
-            "innerText=g.compass_active?'ONLINE (MODO NDOF 9-EIXOS)':'OFFLINE "
-            "(FALLBACK GPS COG)';st.style.background=g.compass_active?'#"
-            "064e3b':'#78350f';st.style.color=g.compass_active?'#a7f3d0':'#"
-            "fde68a';st.style.borderColor=g.compass_active?'#059669':'#b45309';"
-            "}const i2c=document.getElementById('cfgCmpI2cBadge');if(i2c&&g."
-            "compass_i2c_addr)i2c.innerText='I2C: 0x'+g.compass_i2c_addr."
-            "toString(16).toUpperCase();const h=g.compass_heading!==undefined?"
-            "g.compass_heading:(g.heading||0);const "
-            "elH=document.getElementById('cfgCmpHeading');if(elH)elH.innerText="
-            "h.toFixed(1)+'°';const "
-            "elC=document.getElementById('cfgCmpCardDir');if(elC)elC.innerText="
-            "degToCardinal(h);const "
-            "ndl=document.getElementById('cfgCmpNeedle');if(ndl)ndl.style."
-            "transform='rotate('+h.toFixed(1)+'deg)';const "
-            "elRaw=document.getElementById('cfgCmpRaw');if(elRaw&&g.compass_"
-            "raw_heading!==undefined)elRaw.innerText=g.compass_raw_heading."
-            "toFixed(1)+'°';const "
-            "elOff=document.getElementById('cfgCmpOffVal');if(elOff&&g.compass_"
-            "offset!==undefined)elOff.innerText=g.compass_offset.toFixed(1)+'°'"
-            ";const elSrc=document.getElementById('cfgCmpSource');if(elSrc)"
-            "elSrc.innerText=g.compass_active?'GY-BNO055 (NDOF)':'GPS COG';"
-            "const elR=document.getElementById('cfgCmpRoll');if(elR&&g.roll!=="
-            "undefined)elR.innerText=g.roll.toFixed(1)+'°';const "
-            "elRS=document.getElementById('cfgRollSphere');if(elRS&&g.roll!=="
-            "undefined)elRS.style.transform='rotate('+Math.max(-65,Math.min(65,"
-            "g.roll||0)).toFixed(1)+'deg)';const "
-            "elP=document.getElementById('cfgCmpPitch');if(elP&&g.pitch!=="
-            "undefined)elP.innerText=g.pitch.toFixed(1)+'°';const "
-            "elPS=document.getElementById('cfgPitchSphere');if(elPS&&g.pitch!=="
-            "undefined)elPS.style.transform='rotate('+(-Math.max(-65,Math.min("
-            "65,g.pitch||0))).toFixed(1)+'deg)';const "
-            "cs=g.compass_cal_sys||0,cg=g.compass_cal_gyro||0,ca=g.compass_cal_"
-            "accel||0,cm=g.compass_cal_mag||0;const "
-            "eS=document.getElementById('cfgCalSys');if(eS){eS.innerText=cs+'/"
-            "3';eS.style.color=calColor(cs);}const "
-            "eG=document.getElementById('cfgCalGyro');if(eG){eG.innerText=cg+'/"
-            "3';eG.style.color=calColor(cg);}const "
-            "eA=document.getElementById('cfgCalAccel');if(eA){eA.innerText=ca+"
-            "'/3';eA.style.color=calColor(ca);}const "
-            "eM=document.getElementById('cfgCalMag');if(eM){eM.innerText=cm+'/"
-            "3';eM.style.color=calColor(cm);}const "
-            "hint=document.getElementById('cfgCmpCalHint');if(hint){if(!g."
-            "compass_active){hint.innerText='Sensor não detetado em J_EXP';hint"
-            ".style.color='var(--red)';}else if(cm>=3&&cs>=2){hint.innerText="
-            "'✔ Calibração NDOF Ótima (3/3)';hint.style.color='var(--green)';}"
-            "else{hint.innerText='Mova a boia em \"8\" para Mag 3/3';hint.style"
-            ".color='var(--yellow)';}}}).catch(()=>{});}";
-    html +=
-        "setInterval(pollCompassDebug,800);setTimeout(pollCompassDebug,250);";
-    html += "function cfgZeroCompass(){fetch('/api/compass/"
-            "calibrate',{method:'POST',headers:{'Content-Type':'application/"
-            "json'},body:JSON.stringify({zero:true})}).then(r=>r.json()).then("
-            "res=>{showStatus(res.msg||'Proa alinhada a 0.0°!');setTimeout("
-            "pollCompassDebug,250);}).catch(()=>{});}";
-    html += "function cfgResetCompassOffset(){const "
-            "inp=document.getElementById('cfg_cmp_offset');if(inp)inp.value='0."
-            "0';fetch('/api/compass/calibrate',{method:'POST',headers:{"
-            "'Content-Type':'application/json'},body:JSON.stringify({offset:0."
-            "0})}).then(r=>r.json()).then(res=>{showStatus(res.msg||'Offset "
-            "reposto a 0.0°!');setTimeout(pollCompassDebug,250);}).catch(()=>{"
-            "});}";
-    html += "function cfgSaveCompassOffset(){const "
-            "v=parseFloat(document.getElementById('cfg_cmp_offset')?.value)||0."
-            "0;fetch('/api/compass/calibrate',{method:'POST',headers:{'Content-"
-            "Type':'application/json'},body:JSON.stringify({offset:v})}).then("
-            "r=>r.json()).then(res=>{showStatus(res.msg||('Offset '+v.toFixed("
-            "1)+'° aplicado!'));setTimeout(pollCompassDebug,250);}).catch(()=>{"
-            "});}";
-    html += "function cfgReinitCompass(){fetch('/api/compass/"
-            "calibrate',{method:'POST',headers:{'Content-Type':'application/"
-            "json'},body:JSON.stringify({reinit:true})}).then(r=>r.json()).then"
-            "(res=>{showStatus(res.msg||'Re-scan I2C BNO055 solicitado!');"
-            "setTimeout(pollCompassDebug,400);}).catch(()=>{});}";
-    html += "function cfgDiagCompass(){fetch('/api/compass/"
-            "calibrate',{method:'POST',headers:{'Content-Type':'application/"
-            "json'},body:JSON.stringify({diag:true})}).then(r=>r.json()).then("
-            "res=>{showStatus(res.msg||'Diagnóstico BNO055 enviado para a "
-            "Consola!');}).catch(()=>{});}";
-    html += "function saveAllConfig(e){";
-    html += "  e.preventDefault();";
-    html += "  const id=parseInt(document.getElementById('cfg_id').value);";
-    html += "  const ssid=document.getElementById('cfg_ssid').value;";
-    html += "  const pass=document.getElementById('cfg_pass').value;";
-    html +=
-        "  const bright=parseInt(document.getElementById('cfg_bright').value);";
-    html +=
-        "  const "
-        "rEng=parseInt(document.getElementById('cfg_rack_engaged')?.value??0);";
-    html += "  const "
-            "rRel=parseInt(document.getElementById('cfg_rack_released')?.value?"
-            "?90);";
-    html += "  const "
-            "rInv=document.getElementById('cfg_rack_inverted')?.checked??true;";
-    html += "  const "
-            "dDiam=parseFloat(document.getElementById('cfg_drum_diam')?.value??"
-            "30.0);";
-    html += "  const "
-            "pRev=parseInt(document.getElementById('cfg_pulses_per_rev')?."
-            "value??1);";
-    html +=
-        "  const "
-        "joyEn=document.getElementById('cfg_joystick_enabled')?.checked??true;";
-    html += "  const "
-            "ledCnt=parseInt(document.getElementById('cfg_led_count')?.value??"
-            "8);";
-    html += "  const "
-            "ledBrt=parseInt(document.getElementById('cfg_led_bright')?.value??"
-            "100);";
-    html += "  const "
-            "c6LedBrt=parseInt(document.getElementById('cfg_c6_led_bright')?."
-            "value??80);";
-    html += "  const c6Colors=getC6ModeColorsFromUI();";
-    html += "  fetch('/api/rover/config',{";
-    html += "    method:'POST',";
-    html += "    headers:{'Content-Type':'application/json'},";
-    html += "    "
-            "body:JSON.stringify({rover_id:id,ap_ssid:ssid,ap_password:pass,"
-            "screen_brightness:bright,rack_angle_engaged:rEng,rack_angle_"
-            "released:rRel,rack_inverted:rInv,anchor_drum_diam_mm:dDiam,anchor_"
-            "pulses_per_rev:pRev,joystick_enabled:joyEn,led_count:ledCnt,led_"
-            "brightness:ledBrt,led_mode_anims:ledModeAnims,c6_led_brightness:c6LedBrt,c6_mode_colors:"
-            "c6Colors})";
-    html += "  }).then(r=>r.json()).then(res=>{";
-    html += "    if(res.success){";
-    html += "      showStatus(res.msg||'Configurações guardadas com sucesso no "
-            "ficheiro /config.json!');";
-    html += "    }else{";
-    html +=
-        "      showStatus(res.error||'Erro ao guardar configurações.',true);";
-    html += "    }";
-    html += "  }).catch(err=>showStatus('Erro de comunicação: '+err,true));";
-    html += "}";
-    html += "function reloadConfig(){";
-    html += "  if(confirm('Recarregar as configurações gravadas no ficheiro "
-            "/config.json?')){";
-    html += "    "
-            "fetch('/api/rover/config/"
-            "reload',{method:'POST'}).then(r=>r.json()).then(res=>{";
-    html += "      alert(res.msg);location.reload();";
-    html += "    }).catch(err=>alert('Erro ao recarregar: '+err));";
-    html += "  }";
-    html += "}";
-    html += "const CFG_COLLAPSE_STORAGE_KEY='wd_rover_cfg_collapsed_v1';";
-    html += "const supportsBeforeMatch=(typeof HTMLElement!=='undefined')&&('onbeforematch' in HTMLElement.prototype);";
-    html += "function getSavedCollapsedPanels(){try{const r=localStorage.getItem(CFG_COLLAPSE_STORAGE_KEY);return r?JSON.parse(r):{};}catch(e){return {};}}";
-    html += "function saveCollapsedPanelsState(m){try{localStorage.setItem(CFG_COLLAPSE_STORAGE_KEY,JSON.stringify(m));}catch(e){}}";
-    html += "function setCardCollapsed(card,collapsed,persist=true){if(!card)return;const body=card.querySelector(':scope > .collapsible-card-body');const btn=card.querySelector(':scope > .card-title .card-collapse-btn');if(!body||!btn)return;if(collapsed){card.classList.add('is-collapsed');btn.setAttribute('aria-expanded','false');btn.title='Expandir painel';if(supportsBeforeMatch)body.setAttribute('hidden','until-found');else body.hidden=true;}else{card.classList.remove('is-collapsed');btn.setAttribute('aria-expanded','true');btn.title='Colapsar painel';body.removeAttribute('hidden');}if(persist&&card.dataset.panelKey){const st=getSavedCollapsedPanels();if(collapsed)st[card.dataset.panelKey]=1;else delete st[card.dataset.panelKey];saveCollapsedPanelsState(st);}}";
-    html += "function setAllConfigPanels(collapsed){const cards=document.querySelectorAll('.card.collapsible-card');const st={};cards.forEach(c=>{setCardCollapsed(c,collapsed,false);if(collapsed&&c.dataset.panelKey)st[c.dataset.panelKey]=1;});saveCollapsedPanelsState(st);}";
-    html += "function initCollapsibleConfigPanels(){const cards=document.querySelectorAll('.container .card');const saved=getSavedCollapsedPanels();cards.forEach((card,idx)=>{if(card.classList.contains('collapsible-card'))return;const titleEl=card.querySelector(':scope > .card-title');if(!titleEl)return;const panelKey=card.id||('cfg_card_'+idx);const bodyId='cfg_panel_body_'+idx;card.dataset.panelKey=panelKey;card.classList.add('collapsible-card');const bodyEl=document.createElement('div');bodyEl.className='collapsible-card-body';bodyEl.id=bodyId;const innerEl=document.createElement('div');innerEl.className='collapsible-card-inner';let sib=titleEl.nextSibling;while(sib){const nxt=sib.nextSibling;innerEl.appendChild(sib);sib=nxt;}bodyEl.appendChild(innerEl);card.appendChild(bodyEl);const btn=document.createElement('button');btn.type='button';btn.className='card-collapse-btn';btn.setAttribute('aria-expanded','true');btn.setAttribute('aria-controls',bodyId);btn.setAttribute('aria-label','Alternar visibilidade do painel');btn.title='Colapsar painel';btn.innerHTML='<i class=\"fa-solid fa-chevron-down card-collapse-icon\" aria-hidden=\"true\"></i>';let rw=titleEl.querySelector(':scope > .card-title-right');if(!rw){rw=document.createElement('div');rw.className='card-title-right';Array.from(titleEl.children).slice(1).forEach(ch=>{if(ch.tagName==='DIV'&&!ch.classList.length){while(ch.firstChild)rw.appendChild(ch.firstChild);ch.remove();}else{rw.appendChild(ch);}});titleEl.appendChild(rw);}rw.appendChild(btn);btn.addEventListener('click',e=>{e.stopPropagation();setCardCollapsed(card,!card.classList.contains('is-collapsed'),true);});titleEl.addEventListener('click',e=>{if(e.target.closest('button:not(.card-collapse-btn),a,input,select,textarea,label,.switch'))return;setCardCollapsed(card,!card.classList.contains('is-collapsed'),true);});bodyEl.addEventListener('beforematch',()=>setCardCollapsed(card,false,true));if(saved[panelKey])setCardCollapsed(card,true,false);});}";
-    html += "document.addEventListener('DOMContentLoaded',initCollapsibleConfigPanels);";
-    html += "</script>";
-
     html += getHtmlFooter();
     _server.send(200, "text/html", html);
   }
@@ -2564,6 +1269,15 @@ private:
     html += "    <button type='button' class='btn btn-secondary' onclick='clearGpsHome()'>"
             "<i class='fa-solid fa-trash-can'></i> Limpar Home</button>";
     html += "    <span id='homeFeedback' style='font-size:0.82rem;color:var(--green);font-weight:600;'></span>";
+    html += "  </div>";
+    html += "  <div style='margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.06);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;'>";
+    html += "    <span style='font-size:0.82rem;color:var(--muted);'><i class='fa-solid fa-bullseye' style='color:var(--primary);'></i> <strong>Raio de Chegada RTL:</strong> <span id='rtlRadLbl' style='color:var(--green);font-weight:700;'>1.0 m</span> (desacelera aos 3.5 m)</span>";
+    html += "    <div style='display:flex;gap:6px;flex-wrap:wrap;'>";
+    html += "      <button type='button' class='btn btn-secondary' style='padding:4px 10px;font-size:0.78rem;' onclick='setRtlRadius(0.8)'>0.8 m</button>";
+    html += "      <button type='button' class='btn btn-primary' style='padding:4px 10px;font-size:0.78rem;' onclick='setRtlRadius(1.0)'>1.0 m (Rec.)</button>";
+    html += "      <button type='button' class='btn btn-secondary' style='padding:4px 10px;font-size:0.78rem;' onclick='setRtlRadius(1.5)'>1.5 m</button>";
+    html += "      <button type='button' class='btn btn-secondary' style='padding:4px 10px;font-size:0.78rem;' onclick='setRtlRadius(2.5)'>2.5 m</button>";
+    html += "    </div>";
     html += "  </div>";
     html += "</div></div>";
 
@@ -2710,6 +1424,7 @@ private:
     html += "function setGpsHome(){fetch('/api/gps/home',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({use_current:true})}).then(r=>r.json()).then(res=>{const el=document.getElementById('homeFeedback');if(el){el.style.color=res.success?'var(--green)':'var(--red)';el.innerText=res.msg||'OK';setTimeout(()=>el.innerText='',4000);}});}";
     html += "function clearGpsHome(){fetch('/api/gps/home',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({clear:true})}).then(r=>r.json()).then(res=>{const el=document.getElementById('homeFeedback');if(el){el.style.color='var(--yellow)';el.innerText=res.msg||'Home limpo';setTimeout(()=>el.innerText='',4000);}});}";
     html += "function triggerGpsRtl(){fetch('/api/control/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:7})}).then(r=>r.json()).then(res=>{const el=document.getElementById('homeFeedback');if(el){el.style.color=res.success?'var(--green)':'var(--red)';el.innerText=res.msg||'OK';setTimeout(()=>el.innerText='',4000);}});}";
+    html += "function setRtlRadius(m){fetch('/api/gps/home',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rtl_radius_m:m})}).then(r=>r.json()).then(res=>{const lbl=document.getElementById('rtlRadLbl');if(lbl)lbl.innerText=Number(m).toFixed(1)+' m';const el=document.getElementById('homeFeedback');if(el){el.style.color='var(--green)';el.innerText=res.msg||('Raio RTL: '+m+' m');setTimeout(()=>el.innerText='',4000);}});}";
     html += "function "
             "zeroCompass(){fetch('/api/compass/"
             "calibrate',{method:'POST',headers:{'Content-Type':'application/"
@@ -4291,6 +3006,8 @@ private:
 
     bool doClear = false;
     bool hasCustomCoords = false;
+    bool hasRadius = false;
+    float rtlRadiusM = 1.0f;
     double customLat = 0.0;
     double customLng = 0.0;
 
@@ -4298,6 +3015,10 @@ private:
       JsonDocument doc;
       if (!deserializeJson(doc, _server.arg("plain"))) {
         doClear = doc["clear"] | false;
+        if (!doc["rtl_radius_m"].isNull()) {
+          rtlRadiusM = constrain(doc["rtl_radius_m"].as<float>(), 0.3f, 15.0f);
+          hasRadius = true;
+        }
         if (!doc["lat"].isNull() && !doc["lng"].isNull()) {
           customLat = doc["lat"].as<double>();
           customLng = doc["lng"].as<double>();
@@ -4307,7 +3028,20 @@ private:
     }
 
     JsonDocument res;
-    if (doClear) {
+    if (hasRadius) {
+      float holdRad = max(1.5f, rtlRadiusM * 1.8f);
+      if (_commandQueueCb) {
+        char cmd[48];
+        snprintf(cmd, sizeof(cmd), "CMD:NAV_RADIUS:%.1f:%.1f", rtlRadiusM,
+                 holdRad);
+        _commandQueueCb(cmd);
+      }
+      res["success"] = true;
+      res["rtl_radius_m"] = rtlRadiusM;
+      res["msg"] = String("Raio de chegada RTL ajustado para ") +
+                   String(rtlRadiusM, 1) + " m (Hold: " +
+                   String(holdRad, 1) + " m)!";
+    } else if (doClear) {
       _gps.clearHome();
       if (_commandQueueCb) {
         _commandQueueCb("CMD:CLEAR_HOME");
@@ -4367,6 +3101,263 @@ private:
     _server.send(200, "application/json", out);
   }
 
+  void handleApiNavWizardState() {
+    _server.sendHeader("Access-Control-Allow-Origin", "*");
+    JsonDocument doc;
+    uint8_t step = _display ? _display->getNavWizStep() : 0;
+    uint16_t runId = _display ? _display->getNavWizRunId() : 0;
+    float curFused = _gps.getHeading();
+    float curRaw = _gps.getCompassRawHeading();
+    float curOff = _gps.getCompassOffset();
+    bool gpsFix = _gps.hasFix();
+    uint8_t sats = _gps.getSatellites();
+
+    double refHomeLat = _gps.getLatitude();
+    double refHomeLng = _gps.getLongitude();
+    if (_display && step > 0 && _display->getNavWizStepSample(0).recorded) {
+      refHomeLat = _display->getNavWizStepSample(0).lat;
+      refHomeLng = _display->getNavWizStepSample(0).lng;
+    }
+    double curLat = _gps.getLatitude();
+    double curLng = _gps.getLongitude();
+
+    double liveDistM = 0.0;
+    float liveWalkAz = 0.0f;
+    float liveCourseToHome = 0.0f;
+    if (step > 0 && (refHomeLat != 0.0 || refHomeLng != 0.0) &&
+        (curLat != 0.0 || curLng != 0.0)) {
+      liveDistM =
+          TinyGPSPlus::distanceBetween(refHomeLat, refHomeLng, curLat, curLng);
+      if (liveDistM >= 0.2) {
+        liveWalkAz = (float)TinyGPSPlus::courseTo(refHomeLat, refHomeLng,
+                                                  curLat, curLng);
+        liveCourseToHome = (float)TinyGPSPlus::courseTo(curLat, curLng,
+                                                        refHomeLat, refHomeLng);
+      }
+    }
+
+    float p1Fused =
+        _display ? _display->getNavWizStepSample(0).fusedHeadingDeg : 0.0f;
+    float p4Fused =
+        _display ? _display->getNavWizStepSample(3).fusedHeadingDeg : curFused;
+
+    float targetDeg = 0.0f;
+    if (step == 0) {
+      targetDeg = 0.0f;
+    } else if (step == 1) {
+      targetDeg = RoverDisplay::wrapNavAngle360(p1Fused + 90.0f);
+    } else if (step == 2) {
+      targetDeg = RoverDisplay::wrapNavAngle360(p1Fused + 180.0f);
+    } else if (step == 3) {
+      targetDeg = (liveDistM >= 1.5) ? liveWalkAz : curFused;
+    } else {
+      targetDeg = (liveDistM >= 1.5)
+                      ? liveCourseToHome
+                      : RoverDisplay::wrapNavAngle360(p4Fused + 180.0f);
+    }
+
+    float liveErr = RoverDisplay::wrapNavAngle180(curFused - targetDeg);
+    float liveDeltaP1 =
+        (step == 0) ? 0.0f : RoverDisplay::wrapNavAngle180(curFused - p1Fused);
+
+    bool stepReady = false;
+    if (step == 0) {
+      stepReady = (fabsf(liveErr) <= 30.0f);
+    } else if (step == 1) {
+      stepReady = (liveDeltaP1 >= 55.0f && liveDeltaP1 <= 125.0f);
+    } else if (step == 2) {
+      stepReady =
+          (fabsf(RoverDisplay::wrapNavAngle180(liveDeltaP1 - 180.0f)) <= 35.0f);
+    } else if (step == 3) {
+      stepReady = (liveDistM >= 5.0);
+    } else if (step == 4) {
+      stepReady = (fabsf(liveErr) <= 35.0f);
+    }
+
+    float rtlErr = RoverDisplay::wrapNavAngle180(targetDeg - curFused);
+    int simRud = constrain((int)(rtlErr * 1.8f), -100, 100);
+    int simThr = (fabsf(rtlErr) > 60.0f) ? 25 : 50;
+
+    doc["step"] = step;
+    doc["run_id"] = runId;
+    doc["motor_inverted"] = _config.isMotorInverted();
+    doc["fused_heading"] = curFused;
+    doc["raw_heading"] = curRaw;
+    doc["offset"] = curOff;
+    doc["compass_active"] = _gps.hasCompass();
+    doc["gps_fix"] = gpsFix;
+    doc["sats"] = sats;
+    doc["lat"] = curLat;
+    doc["lng"] = curLng;
+    doc["dist_m"] = liveDistM;
+    doc["walk_az_deg"] = liveWalkAz;
+    doc["course_home_deg"] = liveCourseToHome;
+    doc["target_deg"] = targetDeg;
+    doc["live_err_deg"] = liveErr;
+    doc["delta_p1_deg"] = liveDeltaP1;
+    doc["step_ready"] = stepReady;
+    doc["sim_rtl_err_deg"] = rtlErr;
+    doc["sim_rudder_pct"] = simRud;
+    doc["sim_throttle_pct"] = simThr;
+    doc["track_points"] = _display ? _display->getNavWizTrackCount() : 0;
+    doc["overall_pass"] = _display ? _display->isNavWizOverallPass() : false;
+    doc["sd_saved"] = _display ? _display->isNavWizSdSaved() : false;
+    doc["sd_path"] = _display ? _display->getNavWizSdPath() : "/nav_test_wizard.txt";
+    doc["recommended_offset"] =
+        _display ? _display->getNavWizRecommendedOffset() : curOff;
+    doc["diag_line1"] = _display ? _display->getNavWizDiagLine1() : "";
+    doc["diag_line2"] = _display ? _display->getNavWizDiagLine2() : "";
+
+    JsonArray arr = doc["steps"].to<JsonArray>();
+    for (uint8_t i = 0; i < 5; ++i) {
+      JsonObject sObj = arr.add<JsonObject>();
+      if (_display) {
+        const NavWizardStepSample &s = _display->getNavWizStepSample(i);
+        sObj["recorded"] = s.recorded;
+        sObj["step_pass"] = s.stepPass;
+        sObj["verdict"] = s.verdict;
+        sObj["fused_heading"] = s.fusedHeadingDeg;
+        sObj["raw_heading"] = s.rawHeadingDeg;
+        sObj["offset"] = s.offsetDeg;
+        sObj["expected_heading"] = s.expectedHeadingDeg;
+        sObj["error_deg"] = s.errorVsExpectedDeg;
+        sObj["delta_p1_deg"] = s.deltaFromStep1Deg;
+        sObj["dist_m"] = s.distFromHomeM;
+      } else {
+        sObj["recorded"] = false;
+        sObj["step_pass"] = false;
+      }
+    }
+
+    String out;
+    serializeJson(doc, out);
+    _server.send(200, "application/json", out);
+  }
+
+  void handleApiNavWizardAction() {
+    _server.sendHeader("Access-Control-Allow-Origin", "*");
+    String action = "record";
+    if (_server.hasArg("plain")) {
+      JsonDocument doc;
+      if (!deserializeJson(doc, _server.arg("plain"))) {
+        action = doc["action"] | "record";
+      }
+    }
+
+    if (action == "motor_invert") {
+      bool inv = !_config.isMotorInverted();
+      _config.setMotorInverted(inv, true);
+      _actuators.setMotorInverted(inv);
+      if (_commandQueueCb) {
+        char cmd[32];
+        snprintf(cmd, sizeof(cmd), "CMD:MOTOR_INV:%d", inv ? 1 : 0);
+        _commandQueueCb(cmd);
+      }
+      if (_display) {
+        _display->showFeedback(
+            inv ? "MOTOR: INVERTIDO (REV)" : "MOTOR: NORMAL (PADRAO)", 1800);
+      }
+      handleApiNavWizardState();
+      return;
+    }
+
+    if (action == "motor_test") {
+      _actuators.setThrottle(25);
+      if (_commandQueueCb) {
+        _commandQueueCb("CMD:MOTOR:25");
+      }
+      _webMotorTestStopAtMs = millis() + 1000UL;
+      if (_display) {
+        _display->showFeedback("TESTE AVANCO +25% (1s)...", 1200);
+      }
+      handleApiNavWizardState();
+      return;
+    }
+
+    if (!_display) {
+      _server.send(500, "application/json",
+                   "{\"error\":\"Display instance unavailable\"}");
+      return;
+    }
+
+    if (action == "reset" || action == "start") {
+      _display->beginNavWizard();
+      _display->setPage(ROVER_PAGE_CONFIG_NAV_WIZARD);
+      _display->showFeedback("WIZARD WEB INICIADO!", 1500);
+      handleApiNavWizardState();
+      return;
+    }
+
+    // Action == "record"
+    uint8_t step = _display->getNavWizStep();
+    if (step >= 5) {
+      // Se já estava concluído e clicou de novo, reinicia no Passo 1/5
+      _display->beginNavWizard();
+      _display->setPage(ROVER_PAGE_CONFIG_NAV_WIZARD);
+      _display->showFeedback("NOVO TESTE INICIADO!", 1500);
+      handleApiNavWizardState();
+      return;
+    }
+
+    if (_display->getNavWizRunId() == 0 && step == 0) {
+      _display->beginNavWizard();
+    }
+    _display->setPage(ROVER_PAGE_CONFIG_NAV_WIZARD);
+
+    if (step == 0) {
+      if (_gps.setHomeToCurrent()) {
+        if (_commandQueueCb) {
+          char cmd[64];
+          snprintf(cmd, sizeof(cmd), "CMD:SET_HOME:%ld:%ld",
+                   (long)_gps.getHomeLatDeg7(), (long)_gps.getHomeLngDeg7());
+          _commandQueueCb(cmd);
+        }
+      } else if (_commandQueueCb) {
+        _commandQueueCb("CMD:SET_HOME");
+      }
+    }
+
+    _display->confirmNavWizardStep(step, _gps);
+
+    if (step < 4) {
+      _display->setNavWizStep(step + 1);
+      char fb[40];
+      snprintf(fb, sizeof(fb), "PASSO %u/5 GRAVADO (WEB)!",
+               (unsigned)(step + 1));
+      _display->showFeedback(fb, 1200);
+    } else {
+      // Concluiu o Passo 5/5 -> Gerar Relatório Completo e Gravar no MicroSD
+      String report = _display->buildNavWizardReport(
+          _config.getRoverId(), _config.isMotorInverted());
+      String csvRow = _display->buildNavWizardCsvRow(_config.getRoverId());
+
+      Serial.println("\n" + report);
+      webConsole.log("[NAV WIZARD WEB] Relatorio completo gerado!\n");
+
+      bool sdSaved = false;
+      if (_sd.isReady()) {
+        sdSaved = _sd.writeFile("/nav_test_wizard.txt", report.c_str());
+        if (!_sd.fileExists("/nav_test_history.csv")) {
+          _sd.writeFile(
+              "/nav_test_history.csv",
+              "uptime_s,rover,run_id,home_lat,home_lng,end_lat,end_lng,"
+              "dist_m,p1_raw_deg,p1_off_deg,p1_fused_deg,p2_dyaw_deg,"
+              "p3_dyaw_deg,p4_walk_gps_az_deg,p4_fused_deg,"
+              "p5_course_home_deg,p5_fused_deg,p5_rtl_err_deg,"
+              "p5_sim_rud_pct,p5_sim_thr_pct,result,diagnosis\n");
+        }
+        _sd.appendFile("/nav_test_history.csv", csvRow.c_str());
+      }
+
+      _display->setNavWizSdSaved(sdSaved, "/nav_test_wizard.txt");
+      _display->setNavWizStep(5);
+      _display->showFeedback(
+          sdSaved ? "GUARDADO NO SD: OK!" : "CONCLUIDO (VER WEB)!", 2200);
+    }
+
+    handleApiNavWizardState();
+  }
+
   void handleApiScan() {
     int n = WiFi.scanNetworks();
     JsonDocument doc;
@@ -4398,6 +3389,7 @@ private:
     doc["anchor_drum_diam_mm"] = _config.getAnchorDrumDiamMm();
     doc["anchor_pulses_per_rev"] = _config.getAnchorPulsesPerRev();
     doc["joystick_enabled"] = _config.isJoystickEnabled();
+    doc["motor_inverted"] = _config.isMotorInverted();
     doc["led_count"] = _config.getLedCount();
     doc["led_brightness"] = _config.getLedBrightness();
     JsonArray ledAnims = doc["led_mode_anims"].to<JsonArray>();

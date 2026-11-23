@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Motor ESC, Cremalheira & Âncora - WindDragons Rover</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/style.css?v=2.1.19">
+  <script>
+    (function(){
+      var t = localStorage.getItem('wd_theme') || 'dark';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <script src="/app.js?v=2.1.19"></script>
+</head>
+<body>
+  <header class="navbar">
+    <a href="/" class="brand">
+      <img src="/assets/logo_black_800.png" alt="WindDragons Logo" class="brand-logo logo-light" style="height:36px;width:auto;max-width:40px;object-fit:contain;display:none;">
+      <img src="/assets/logo_white_800.png" alt="WindDragons Logo" class="brand-logo logo-dark" style="height:36px;width:auto;max-width:40px;object-fit:contain;display:inline-block;">
+      <span>WindDragons</span> <span id="navRoverId">Rover</span>
+    </a>
+    <nav class="nav-links">
+      <a href="/wifi" class="nav-item "><i class="fa-solid fa-wifi"></i> WiFi</a>
+<a href="/gps" class="nav-item "><i class="fa-solid fa-location-dot"></i> GPS</a>
+<a href="/battery" class="nav-item "><i class="fa-solid fa-battery-three-quarters"></i> Bateria</a>
+<a href="/control" class="nav-item "><i class="fa-solid fa-gamepad"></i> Comandos</a>
+<a href="/config" class="nav-item active"><i class="fa-solid fa-gear"></i> Configurações</a>
+<a href="/sd" class="nav-item "><i class="fa-solid fa-folder"></i> Cartão SD</a>
+
+    </nav>
+    <div class="nav-actions">
+      <a href="/config" id="navVersionBadge" class="badge" style="background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.3);color:var(--primary);text-decoration:none;font-size:0.75rem;display:inline-flex;align-items:center;gap:6px;" title="Ver detalhes de firmware nas Configurações">
+        <i class="fa-solid fa-code-branch"></i> <span id="navLafvinVer">Lafvin: v2.1.19</span> &bull; <span id="navC6Ver">C6: ...</span>
+      </a>
+      <span id="navWifiBadge" class="badge badge-sta">
+        <i class="fa-solid fa-wifi"></i> A carregar...
+      </span>
+      <button type="button" class="theme-toggle" id="themeToggleBtn" onclick="toggleTheme()" title="Alternar tema claro/escuro" aria-label="Alternar tema claro/escuro">
+        <i class="fa-solid fa-sun icon-sun"></i>
+        <i class="fa-solid fa-moon icon-moon"></i>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;background:var(--card);border:1px solid var(--card-border);border-radius:12px;padding:12px 16px;margin-bottom:16px;box-shadow:var(--card-shadow);">
+  <a href="/config" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;gap:8px;font-weight:700;">
+    <i class="fa-solid fa-arrow-left"></i> Voltar ao Menu de Configurações
+  </a>
+  <div id="statusMsg" style="display:none;padding:8px 14px;border-radius:8px;font-size:0.88rem;font-weight:600;"></div>
+</div>
+
+  <div class="card" style="border:1px solid #eab308;">
+    <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+      <span><i class="fa-solid fa-propeller" style="color:#facc15;"></i> Sentido de Propulsão do Motor ESC (Manual &amp; RTL)</span>
+      <span id="actMotorPwmBadge" class="badge" style="background:#090d16;color:#38bdf8;border:1px solid #1e293b;font-family:monospace;">+100% -> 2000 us</span>
+    </div>
+    <p style="color:var(--muted);font-size:0.875rem;margin-bottom:14px;">
+      Se a hélice empurrar o barco para trás quando comanda potência positiva (ou quando ativa o RTL), inverta aqui o sentido lógico do sinal PWM enviado ao ESC.
+    </p>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;background:rgba(15,23,42,0.6);border:1px solid #334155;border-radius:10px;padding:12px 14px;">
+      <div>
+        <div class="stat-label">Sentido Atual do Motor ESC:</div>
+        <div id="actMotorDirTxt" style="font-size:1.3rem;font-weight:800;color:#34d399;margin-top:4px;">NORMAL (PADRÃO)</div>
+      </div>
+      <div class="btn-group">
+        <button type="button" onclick="actToggleMotorInv()" class="btn btn-secondary" style="background:#1e293b;border:1px solid #f59e0b;color:#fde68a;font-weight:700;">
+          <i class="fa-solid fa-arrows-rotate"></i> Alternar Sentido (Normal / Invertido)
+        </button>
+        <button type="button" onclick="actTestMotorFwd()" class="btn btn-primary" style="background:#059669;color:#fff;font-weight:700;">
+          <i class="fa-solid fa-play"></i> Testar Frente (+25% por 1 seg)
+        </button>
+      </div>
+    </div>
+  </div>
+  <script>
+  function refreshActMotorUI(inv) {
+    const t = document.getElementById('actMotorDirTxt');
+    if (t) { t.innerText = inv ? 'INVERTIDO (REVERSO)' : 'NORMAL (PADRÃO)'; t.style.color = inv ? '#fb923c' : '#34d399'; }
+    const b = document.getElementById('actMotorPwmBadge');
+    if (b) b.innerText = inv ? '+100% -> 1000 us' : '+100% -> 2000 us';
+  }
+  function actToggleMotorInv() {
+    fetch('/api/nav_wizard/action', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'motor_invert'}) })
+      .then(r => r.json()).then(st => { refreshActMotorUI(!!st.motor_inverted); showStatus('Sentido do Motor ESC alterado!'); }).catch(() => {});
+  }
+  function actTestMotorFwd() {
+    fetch('/api/nav_wizard/action', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'motor_test'}) })
+      .then(r => r.json()).then(() => showStatus('Pulso de teste +25% (1s) enviado ao motor!')).catch(() => {});
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    fetch('/api/rover/config').then(r => r.json()).then(d => refreshActMotorUI(!!d.motor_inverted)).catch(() => {});
+  });
+  </script>
+
+<form id="configForm" onsubmit="saveAllConfig(event)">
+  <div class="card" style="border:1px solid #f59e0b;">
+    <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+      <span><i class="fa-solid fa-gamepad"></i> Joystick Analógico Físico Onboard (GPIO 3 / GPIO 0)</span>
+      <span id="joyCfgBadge" class="badge" style="background:#065f46;color:#6ee7b7;font-size:0.82rem;">ATIVO (MONTADO)</span>
+    </div>
+    <p style="color:var(--muted);font-size:0.875rem;margin-bottom:14px;">
+      Ative ou desative a leitura do joystick analógico físico na placa do Rover. <strong>Desative esta opção nas situações em que o joystick não está fisicamente montado</strong> para evitar leituras flutuantes nos pinos ADC (GPIO 3 e GPIO 0) e acionamentos involuntários do motor ou leme.
+    </p>
+    <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;">
+      <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;background:rgba(15,23,42,0.6);border:1px solid #334155;border-radius:8px;flex:1;min-width:260px;">
+        <input type="checkbox" id="cfg_joystick_enabled" checked onchange="saveJoystickConfig(this.checked)" style="width:20px;height:20px;margin:0;cursor:pointer;">
+        <label for="cfg_joystick_enabled" style="cursor:pointer;font-size:0.95rem;font-weight:600;">
+          Habilitar Joystick Analógico Físico no Rover
+          <div style="font-size:0.75rem;font-weight:normal;color:var(--muted);margin-top:2px;">Desmarque quando o Rover operar sem joystick físico soldado/ligado na PCB.</div>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="border:1px solid #10b981;">
+    <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+      <span><i class="fa-solid fa-sliders"></i> Calibração do Servo "Travão da Cremalheira" (GPIO 21)</span>
+      <span id="rackDirBadge" class="badge" style="background:#065f46;color:#6ee7b7;font-size:0.82rem;">DIREÇÃO: INVERTIDA</span>
+    </div>
+    <p style="color:var(--muted);font-size:0.875rem;margin-bottom:14px;">
+      Configure a direção de atuação do servo, o <strong>sweet spot de encosto da cremalheira</strong> (travada) e o <strong>ponto onde fica livre</strong> (solta).
+    </p>
+    <div class="grid-2" style="margin-bottom:14px;">
+      <div class="form-group">
+        <label class="stat-label">Sweet Spot de Encosto / Travada (0° a 180°):</label>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:6px;">
+          <input type="number" id="cfg_rack_engaged" min="0" max="180" required value="0" style="margin:0;">
+          <button type="button" onclick="testRackPoint('engaged')" class="btn btn-secondary" style="padding:10px 14px;white-space:nowrap;" title="Mover servo para o ponto de encosto"><i class="fa-solid fa-play"></i> Testar</button>
+        </div>
+        <small style="color:var(--muted);font-size:0.75rem;margin-top:4px;display:block;">Posição onde o travão encosta/engata na cremalheira</small>
+      </div>
+      <div class="form-group">
+        <label class="stat-label">Ponto Livre / Solta (0° a 180°):</label>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:6px;">
+          <input type="number" id="cfg_rack_released" min="0" max="180" required value="90" style="margin:0;">
+          <button type="button" onclick="testRackPoint('released')" class="btn btn-secondary" style="padding:10px 14px;white-space:nowrap;" title="Mover servo para o ponto livre"><i class="fa-solid fa-play"></i> Testar</button>
+        </div>
+        <small style="color:var(--muted);font-size:0.75rem;margin-top:4px;display:block;">Posição onde a cremalheira fica livre para largar âncora</small>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin-bottom:14px;">
+      <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:rgba(15,23,42,0.6);border:1px solid #334155;border-radius:8px;">
+        <input type="checkbox" id="cfg_rack_inverted" checked onchange="saveRackConfig()" style="width:18px;height:18px;margin:0;cursor:pointer;">
+        <label for="cfg_rack_inverted" style="cursor:pointer;font-size:0.9rem;font-weight:600;">Inverter Direção do Servo da Cremalheira</label>
+      </div>
+      <button type="button" onclick="saveRackConfig()" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Guardar Calibração Cremalheira</button>
+    </div>
+
+    <div style="background:rgba(15,23,42,0.6);border:1px solid #334155;border-radius:8px;padding:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+        <span class="stat-label"><i class="fa-solid fa-compass-drafting"></i> Teste / Pesquisa de Sweet Spot Ao Vivo (0° a 180°):</span>
+        <span id="rackLiveAngleVal" style="font-size:1.1rem;font-weight:700;color:var(--primary);">0° (2000 µs)</span>
+      </div>
+      <input type="range" id="rackTestSlider" min="0" max="180" step="1" value="0" class="slider" oninput="isUserDraggingRack=true;onRackTestSlide(this.value)" onchange="isUserDraggingRack=false;onRackTestSlide(this.value)">
+      <div class="btn-group" style="margin-top:10px;">
+        <button type="button" onclick="stepRackTest(-5)" class="btn btn-secondary">-5°</button>
+        <button type="button" onclick="stepRackTest(-1)" class="btn btn-secondary">-1°</button>
+        <button type="button" onclick="stepRackTest(1)" class="btn btn-secondary">+1°</button>
+        <button type="button" onclick="stepRackTest(5)" class="btn btn-secondary">+5°</button>
+        <button type="button" onclick="useCurrentAsRack('engaged')" class="btn btn-secondary" style="background:#065f46;color:#fff;"><i class="fa-solid fa-lock"></i> Usar Atual como Encosto</button>
+        <button type="button" onclick="useCurrentAsRack('released')" class="btn btn-secondary" style="background:#92400e;color:#fff;"><i class="fa-solid fa-lock-open"></i> Usar Atual como Livre</button>
+        <button type="button" onclick="relaxRackServo()" class="btn btn-secondary" style="background:#475569;color:#fff;"><i class="fa-solid fa-feather"></i> Relaxar Servo</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="border:1px solid #0284c7;">
+    <div class="card-title">
+      <span><i class="fa-solid fa-compass-drafting"></i> Calibração do Tambor do Guincho (Sensor Hall DRV5032 - GPIO 20)</span>
+    </div>
+    <p style="color:var(--muted);font-size:0.875rem;margin-bottom:14px;">
+      Defina o diâmetro físico do tambor do guincho e o número de ímanes por volta para cálculo exato dos metros de cabo desenrolado.
+    </p>
+    <div class="grid-2" style="margin-bottom:12px;">
+      <div class="form-group">
+        <label class="stat-label">Diâmetro do Tambor (mm):</label>
+        <input type="number" id="cfg_drum_diam" step="0.5" min="5" max="500" required value="30.0" oninput="updateDrumPreview()">
+        <small style="color:var(--muted);font-size:0.75rem;margin-top:4px;display:block;">Perímetro calculado: <strong id="cfg_drum_circ" style="color:var(--yellow);">9.4 cm / volta</strong></small>
+      </div>
+      <div class="form-group">
+        <label class="stat-label">Pulsos por Volta (Ímanes no Tambor):</label>
+        <input type="number" id="cfg_pulses_per_rev" min="1" max="24" required value="1">
+        <small style="color:var(--muted);font-size:0.75rem;margin-top:4px;display:block;">Número de ímanes detetados pelo sensor Hall por cada rotação</small>
+      </div>
+    </div>
+    <div class="btn-group">
+      <button type="button" onclick="saveAnchorConfig()" class="btn btn-primary"><i class="fa-solid fa-floppy-disk"></i> Guardar Calibração do Tambor</button>
+    </div>
+  </div>
+
+
+  <div class="card" style="border-color:var(--primary);">
+    <div class="card-title">
+      <span><i class="fa-solid fa-floppy-disk"></i> Gravar e Sincronizar Tudo</span>
+    </div>
+    <div id="statusMsg" style="display:none;padding:12px;border-radius:8px;margin-bottom:14px;font-size:0.9rem;"></div>
+    <div class="btn-group">
+      <button type="submit" class="btn btn-primary" style="padding:12px 24px;font-size:1rem;">
+        <i class="fa-solid fa-floppy-disk"></i> Guardar no Ficheiro (/config.json + NVS)
+      </button>
+      <button type="button" onclick="loadConfig()" class="btn btn-secondary">
+        <i class="fa-solid fa-rotate"></i> Recarregar do Ficheiro
+      </button>
+      <a href="/sd" class="btn btn-secondary">
+        <i class="fa-solid fa-folder-open"></i> Explorar Ficheiros MicroSD
+      </a>
+    </div>
+  </div>
+</form>
+
+
+<script>
+let slideTimer = null;
+let isUserDraggingRack = false;
+let rackSlideTimer = null;
+
+function onBrightSlide(v) {
+  const dVal = document.getElementById('brightDisplayVal');
+  if (dVal) dVal.innerText = v + '%';
+  const bVal = document.getElementById('brightValBadge');
+  if (bVal) bVal.innerText = v + '%';
+  const sVal = document.getElementById('summaryBright');
+  if (sVal) sVal.innerText = v + '%';
+  if (slideTimer) clearTimeout(slideTimer);
+  slideTimer = setTimeout(() => {
+    fetch('/api/display/brightness?val=' + v, { method: 'POST' }).catch(() => {});
+  }, 60);
+}
+function onBrightChange(v) {
+  fetch('/api/display/brightness?val=' + v, { method: 'POST' }).catch(() => {});
+}
+function setPreset(v) {
+  const bInp = document.getElementById('cfg_bright');
+  if (bInp) bInp.value = v;
+  onBrightSlide(v);
+  onBrightChange(v);
+}
+function updateIdPreview(id) {
+  const num = parseInt(id) || 1;
+  const tag = 'ROVER-' + (num < 10 ? '0' : '') + num;
+  const el = document.getElementById('roverTag');
+  if (el) el.innerText = tag;
+}
+function togglePass() {
+  const p = document.getElementById('cfg_pass');
+  const eye = document.getElementById('passEye');
+  const isPass = (p.type === 'password');
+  p.type = isPass ? 'text' : 'password';
+  if (eye) eye.className = isPass ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
+}
+function showStatus(msg, isErr = false) {
+  const d = document.getElementById('statusMsg');
+  if (!d) return;
+  const parentCard = d.closest('.collapsible-card');
+  if (parentCard && parentCard.classList.contains('is-collapsed') && typeof setCardCollapsed === 'function') {
+    setCardCollapsed(parentCard, false, true);
+  }
+  d.style.display = 'block';
+  d.style.background = isErr ? '#450a0a' : '#064e3b';
+  d.style.color = isErr ? '#fecaca' : '#a7f3d0';
+  d.innerHTML = (isErr ? '<i class="fa-solid fa-triangle-exclamation"></i> ' : '<i class="fa-solid fa-circle-check"></i> ') + msg;
+  setTimeout(() => { d.style.display = 'none'; }, 4000);
+}
+
+
+function updateRackBadge(inv) {
+  const b = document.getElementById('rackDirBadge');
+  if (!b) return;
+  b.innerText = inv ? 'DIREÇÃO: INVERTIDA' : 'DIREÇÃO: NORMAL';
+  b.style.background = inv ? '#065f46' : '#1e293b';
+  b.style.color = inv ? '#6ee7b7' : 'var(--muted)';
+}
+
+function onRackTestSlide(val) {
+  const ang = Math.max(0, Math.min(180, parseInt(val) || 0));
+  const inv = document.getElementById('cfg_rack_inverted')?.checked ?? true;
+  const eff = inv ? (180 - ang) : ang;
+  const us = Math.round(1000 + (eff / 180.0) * 1000);
+  const lbl = document.getElementById('rackLiveAngleVal');
+  if (lbl) lbl.innerText = ang + '° (' + us + ' µs)';
+  if (rackSlideTimer) clearTimeout(rackSlideTimer);
+  rackSlideTimer = setTimeout(() => {
+    fetch('/api/control/rack/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ test_angle: ang })
+    }).catch(() => {});
+  }, 40);
+}
+
+function stepRackTest(delta) {
+  const s = document.getElementById('rackTestSlider');
+  if (!s) return;
+  let v = Math.max(0, Math.min(180, (parseInt(s.value) || 0) + delta));
+  s.value = v;
+  onRackTestSlide(v);
+}
+
+function testRackPoint(which) {
+  const id = which === 'engaged' ? 'cfg_rack_engaged' : 'cfg_rack_released';
+  const v = Math.max(0, Math.min(180, parseInt(document.getElementById(id)?.value) || 0));
+  const s = document.getElementById('rackTestSlider');
+  if (s) s.value = v;
+  onRackTestSlide(v);
+}
+
+function useCurrentAsRack(which) {
+  const s = document.getElementById('rackTestSlider');
+  if (!s) return;
+  const id = which === 'engaged' ? 'cfg_rack_engaged' : 'cfg_rack_released';
+  const inp = document.getElementById(id);
+  if (inp) inp.value = s.value;
+  saveRackConfig();
+}
+
+function relaxRackServo() {
+  fetch('/api/control/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 13 })
+  })
+  .then(r => r.json())
+  .then(res => { if (typeof showToast === 'function') showToast(res.msg); else showStatus(res.msg); })
+  .catch(() => {});
+}
+
+function saveRackConfig() {
+  const eng = Math.max(0, Math.min(180, parseInt(document.getElementById('cfg_rack_engaged')?.value) || 0));
+  const rel = Math.max(0, Math.min(180, parseInt(document.getElementById('cfg_rack_released')?.value) || 0));
+  const inv = document.getElementById('cfg_rack_inverted')?.checked ?? true;
+  updateRackBadge(inv);
+  fetch('/api/control/rack/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ angle_engaged: eng, angle_released: rel, inverted: inv })
+  })
+  .then(r => r.json())
+  .then(res => {
+    const msg = res.msg || 'Calibração da cremalheira guardada!';
+    if (typeof showToast === 'function') showToast(msg);
+    showStatus(msg);
+  })
+  .catch(() => {});
+}
+
+function updateDrumPreview() {
+  const d = parseFloat(document.getElementById('cfg_drum_diam')?.value) || 30.0;
+  const circ = (Math.PI * d / 10.0).toFixed(1);
+  const el = document.getElementById('cfg_drum_circ');
+  if (el) el.innerText = circ + ' cm / volta';
+}
+
+function saveAnchorConfig() {
+  const d = parseFloat(document.getElementById('cfg_drum_diam')?.value) || 30.0;
+  const p = parseInt(document.getElementById('cfg_pulses_per_rev')?.value) || 1;
+  updateDrumPreview();
+  fetch('/api/control/anchor/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ diam_mm: d, pulses_per_rev: p })
+  })
+  .then(r => r.json())
+  .then(res => {
+    const msg = res.msg || 'Calibração do tambor guardada com sucesso!';
+    if (typeof showToast === 'function') showToast(msg);
+    showStatus(msg);
+  })
+  .catch(() => {});
+}
+
+function updateJoyCfgBadge(en) {
+  const b = document.getElementById('joyCfgBadge');
+  if (!b) return;
+  b.innerText = en ? 'ATIVO (MONTADO)' : 'DESATIVADO (NÃO MONTADO)';
+  b.style.background = en ? '#065f46' : '#78350f';
+  b.style.color = en ? '#6ee7b7' : '#fde68a';
+}
+
+function saveJoystickConfig(en) {
+  updateJoyCfgBadge(en);
+  fetch('/api/control/joystick/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ joystick_enabled: !!en })
+  })
+  .then(r => r.json())
+  .then(res => {
+    const msg = res.msg || (en ? 'Joystick físico ativado!' : 'Joystick físico desativado!');
+    if (typeof showToast === 'function') showToast(msg);
+    showStatus(msg);
+  })
+  .catch(() => {});
+}
+
+
+function loadConfig() {
+  fetch('/api/rover/config')
+    .then(r => r.json())
+    .then(data => {
+      if (document.getElementById('cfg_id')) {
+        document.getElementById('cfg_id').value = data.rover_id || 1;
+        updateIdPreview(data.rover_id || 1);
+      }
+      if (document.getElementById('cfg_bright')) {
+        document.getElementById('cfg_bright').value = data.screen_brightness ?? 80;
+        const dVal = document.getElementById('brightDisplayVal');
+        if (dVal) dVal.innerText = (data.screen_brightness ?? 80) + '%';
+        const bVal = document.getElementById('brightValBadge');
+        if (bVal) bVal.innerText = (data.screen_brightness ?? 80) + '%';
+      }
+      if (document.getElementById('cfg_ssid')) {
+        document.getElementById('cfg_ssid').value = data.ap_ssid || 'WindDragon-AP';
+      }
+      if (document.getElementById('cfg_pass')) {
+        document.getElementById('cfg_pass').value = data.ap_password || '12345678';
+      }
+      if (data.joystick_enabled !== undefined && document.getElementById('cfg_joystick_enabled')) {
+        document.getElementById('cfg_joystick_enabled').checked = !!data.joystick_enabled;
+        updateJoyCfgBadge(!!data.joystick_enabled);
+      }
+      if (data.rack_angle_engaged !== undefined && document.getElementById('cfg_rack_engaged')) {
+        document.getElementById('cfg_rack_engaged').value = data.rack_angle_engaged;
+        const rs = document.getElementById('rackTestSlider');
+        if (rs) rs.value = data.rack_angle_engaged;
+      }
+      if (data.rack_angle_released !== undefined && document.getElementById('cfg_rack_released')) {
+        document.getElementById('cfg_rack_released').value = data.rack_angle_released;
+      }
+      if (data.rack_inverted !== undefined && document.getElementById('cfg_rack_inverted')) {
+        document.getElementById('cfg_rack_inverted').checked = !!data.rack_inverted;
+        updateRackBadge(!!data.rack_inverted);
+        const ang = data.rack_angle_engaged ?? 0;
+        const eff = data.rack_inverted ? (180 - ang) : ang;
+        const us = Math.round(1000 + (eff / 180.0) * 1000);
+        const rl = document.getElementById('rackLiveAngleVal');
+        if (rl) rl.innerText = ang + '° (' + us + ' µs)';
+      }
+      if (data.anchor_drum_diam_mm !== undefined && document.getElementById('cfg_drum_diam')) {
+        document.getElementById('cfg_drum_diam').value = data.anchor_drum_diam_mm;
+        updateDrumPreview();
+      }
+      if (data.anchor_pulses_per_rev !== undefined && document.getElementById('cfg_pulses_per_rev')) {
+        document.getElementById('cfg_pulses_per_rev').value = data.anchor_pulses_per_rev;
+      }
+      if (data.led_count !== undefined && document.getElementById('cfg_led_count')) {
+        document.getElementById('cfg_led_count').value = data.led_count;
+      }
+      if (data.led_brightness !== undefined && document.getElementById('cfg_led_bright')) {
+        document.getElementById('cfg_led_bright').value = data.led_brightness;
+        const lbv = document.getElementById('ledBrightVal');
+        if (lbv) lbv.innerText = data.led_brightness + '%';
+      }
+      if (data.led_mode) {
+        updateLedBadge(data.led_mode, data.led_mode === 'OFF' ? '#1e293b' : '#581c87', data.led_mode === 'OFF' ? 'var(--muted)' : '#f3e8ff');
+      }
+      if (data.c6_led_brightness !== undefined && document.getElementById('cfg_c6_led_bright')) {
+        document.getElementById('cfg_c6_led_bright').value = data.c6_led_brightness;
+        const c6bv = document.getElementById('c6LedBrightVal');
+        if (c6bv) c6bv.innerText = data.c6_led_brightness + '%';
+        const c6bb = document.getElementById('c6LedBrtBadge');
+        if (c6bb) c6bb.innerText = 'INTENSIDADE: ' + data.c6_led_brightness + '%';
+      }
+      if (Array.isArray(data.c6_mode_colors)) {
+        data.c6_mode_colors.forEach((c, idx) => updateC6ModeRowUI(idx, c));
+      }
+      if (Array.isArray(data.led_mode_anims) && data.led_mode_anims.length === 7) {
+        for (let i = 0; i < 7; i++) {
+          currentLedModeAnims[i] = parseInt(data.led_mode_anims[i], 10) & 0x7F;
+        }
+        renderLedModeAnimsUI();
+      }
+      if (data.motor_status !== undefined) {
+        updateC6ActiveModeUI(data.motor_status, data.motor_status_str || 'IDLE');
+      }
+      if (document.getElementById('summaryId')) document.getElementById('summaryId').innerText = 'Rover-' + (data.rover_id || 1);
+      if (document.getElementById('summarySsid')) document.getElementById('summarySsid').innerText = data.ap_ssid || 'WindDragon-AP';
+      if (data.version_lafvin && document.getElementById('fwLafvinVer')) document.getElementById('fwLafvinVer').innerText = data.version_lafvin;
+      if (data.version_c6 && document.getElementById('fwC6Ver')) document.getElementById('fwC6Ver').innerText = data.version_c6;
+    })
+    .catch(() => {});
+}
+
+function saveAllConfig(e) {
+  e.preventDefault();
+  const payload = {};
+  if (document.getElementById('cfg_id')) payload.rover_id = parseInt(document.getElementById('cfg_id').value);
+  if (document.getElementById('cfg_bright')) payload.screen_brightness = parseInt(document.getElementById('cfg_bright').value);
+  if (document.getElementById('cfg_ssid')) payload.ap_ssid = document.getElementById('cfg_ssid').value;
+  if (document.getElementById('cfg_pass')) payload.ap_password = document.getElementById('cfg_pass').value;
+  if (document.getElementById('cfg_joystick_enabled')) payload.joystick_enabled = document.getElementById('cfg_joystick_enabled').checked;
+  if (document.getElementById('cfg_rack_engaged')) payload.rack_angle_engaged = parseInt(document.getElementById('cfg_rack_engaged').value);
+  if (document.getElementById('cfg_rack_released')) payload.rack_angle_released = parseInt(document.getElementById('cfg_rack_released').value);
+  if (document.getElementById('cfg_rack_inverted')) payload.rack_inverted = document.getElementById('cfg_rack_inverted').checked;
+  if (document.getElementById('cfg_drum_diam')) payload.anchor_drum_diam_mm = parseFloat(document.getElementById('cfg_drum_diam').value);
+  if (document.getElementById('cfg_pulses_per_rev')) payload.anchor_pulses_per_rev = parseInt(document.getElementById('cfg_pulses_per_rev').value);
+  if (document.getElementById('cfg_led_count')) payload.led_count = parseInt(document.getElementById('cfg_led_count').value);
+  if (document.getElementById('cfg_led_bright')) payload.led_brightness = parseInt(document.getElementById('cfg_led_bright').value);
+  if (document.getElementById('cfg_c6_led_bright')) {
+    payload.c6_led_brightness = parseInt(document.getElementById('cfg_c6_led_bright').value);
+    payload.c6_mode_colors = getC6ModeColorsFromUI();
+  }
+  if (document.getElementById('ledModeAnimsGrid')) {
+    payload.led_mode_anims = currentLedModeAnims;
+  }
+
+  fetch('/api/rover/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  })
+  .then(r => r.json())
+  .then(res => {
+    if (res.success) {
+      showStatus('Configurações guardadas com sucesso no /config.json e na NVS!');
+      loadConfig();
+    } else {
+      showStatus('Erro ao guardar configurações: ' + (res.error || 'Erro desconhecido'), true);
+    }
+  })
+  .catch(err => {
+    showStatus('Falha de rede ao comunicar com o Rover', true);
+  });
+}
+
+
+document.addEventListener('DOMContentLoaded', () => { if (typeof loadConfig === 'function') loadConfig(); });
+</script>
+  </main>
+
+  <footer style="text-align:center;color:var(--muted);font-size:0.75rem;margin-top:24px;display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;padding:0 16px;">
+    <span>WindDragons Autonomous Surface Rover / Buoy &copy; 2026</span>
+    <span>&bull;</span>
+    <span>Master Lafvin: <b style="color:var(--green);" id="footerLafvinVer">v2.1.19</b></span>
+    <span>&bull;</span>
+    <span>Coprocessador C6: <b style="color:var(--yellow);" id="footerC6Ver">--</b></span>
+    <span>&bull;</span>
+    <span>Pacote Bundle: <b style="color:var(--primary);" id="footerBundleVer">v2.1.19</b></span>
+  </footer>
+</body>
+</html>

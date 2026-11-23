@@ -450,12 +450,16 @@ public:
         return _apPass;
     }
 
-    String getConnectedPassword() const {
-        if (_isApMode) return _apPass;
+    String getPasswordFor(const String &ssid) const {
         for (const auto &n : _networks) {
-            if (n.ssid.equalsIgnoreCase(_connectedSsid)) return n.password;
+            if (n.ssid.equalsIgnoreCase(ssid)) return n.password;
         }
         return "";
+    }
+
+    String getConnectedPassword() const {
+        if (_isApMode) return _apPass;
+        return getPasswordFor(_connectedSsid);
     }
 
 private:
@@ -468,15 +472,48 @@ private:
     SDCardManager *_sdCard;
 
     bool attemptConnection(const String &ssid, const String &pass, uint32_t timeoutMs) {
-        // Assegurar cancelamento de qualquer ligacao anterior pendente
-        WiFi.disconnect(false);
-        delay(100);
+        // Desligar SoftAP anterior se ativo para libertar o canal de radio do ESP32-C6
+        if (WiFi.getMode() == WIFI_AP || WiFi.getMode() == WIFI_AP_STA) {
+            WiFi.softAPdisconnect(true);
+            delay(60);
+        }
+        WiFi.mode(WIFI_STA);
+        WiFi.setSleep(false);
+        WiFi.setMinSecurity(WIFI_AUTH_OPEN);
+        WiFi.setAutoReconnect(true);
+        WiFi.disconnect(false, true);
+        delay(120);
 
-        WiFi.begin(ssid.c_str(), pass.c_str());
+        if (timeoutMs < 12000) timeoutMs = 12000;
+
+        Serial.printf("[WIFI] Handshake STA -> SSID='%s' (len=%u, passLen=%u, timeout=%lu ms)\n",
+                      ssid.c_str(), (unsigned)ssid.length(), (unsigned)pass.length(),
+                      (unsigned long)timeoutMs);
+
+        if (pass.length() > 0) {
+            WiFi.begin(ssid.c_str(), pass.c_str());
+        } else {
+            WiFi.begin(ssid.c_str());
+        }
+
         uint32_t start = millis();
+        bool retried = false;
         while (WiFi.status() != WL_CONNECTED && (millis() - start < timeoutMs)) {
             delay(250);
-            Serial.print(".");
+            wl_status_t st = WiFi.status();
+            Serial.printf(".(%d)", (int)st);
+            if (!retried && (millis() - start > 5000) &&
+                (st == WL_CONNECT_FAILED || st == WL_DISCONNECTED || st == WL_NO_SSID_AVAIL)) {
+                retried = true;
+                Serial.printf("\n[WIFI] Retry handshake p/ '%s'...\n", ssid.c_str());
+                WiFi.disconnect(false, true);
+                delay(150);
+                if (pass.length() > 0) {
+                    WiFi.begin(ssid.c_str(), pass.c_str());
+                } else {
+                    WiFi.begin(ssid.c_str());
+                }
+            }
         }
         Serial.println();
 
@@ -485,7 +522,7 @@ private:
         }
 
         // Interromper a tentativa pendente para libertar o estado do ESP-IDF antes da proxima rede
-        WiFi.disconnect(false);
+        WiFi.disconnect(false, true);
         delay(100);
         return false;
     }

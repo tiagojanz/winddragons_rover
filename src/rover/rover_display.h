@@ -77,7 +77,9 @@ enum RoverScreenPage : uint8_t {
       21, // Configurações -> Motor (Sentido Normal / Invertido + Teste Pulso)
   ROVER_PAGE_CONFIG_COMPASS =
       22, // Configurações -> Calibrar Norte (Alinhar BNO055 a 0° c/ Garmin)
-  ROVER_PAGE_COUNT = 23,
+  ROVER_PAGE_CONFIG_WIFI_NET_OPTS =
+      23, // Configurações -> WiFi -> Opções da Rede (Ver Pass, Ligar, Editar, Esquecer)
+  ROVER_PAGE_COUNT = 24,
 
   // Aliases de compatibilidade
   ROVER_PAGE_NETWORK = ROVER_PAGE_CONFIG_WIFI,
@@ -155,9 +157,10 @@ public:
         _wifiConfig(nullptr), _feedbackUntilMs(0), _loraTxTelems(0),
         _loraRxPolls(0), _loraLastRxSecAgo(999999), _loraSnr(0.0f),
         _loraHasContact(false), _motorMenuIdx(0), _compassMenuIdx(0),
-        _navWizStep(0), _navWizStartMs(0), _navWizLastSampleMs(0),
-        _navWizTrackCount(0), _navWizRunId(0), _navWizSdSaved(false),
-        _navWizRecommendedOffset(0.0f), _navWizOverallPass(false) {
+        _wifiNetOptsIdx(0), _wifiNetOptsFromScan(false), _navWizStep(0),
+        _navWizStartMs(0), _navWizLastSampleMs(0), _navWizTrackCount(0),
+        _navWizRunId(0), _navWizSdSaved(false), _navWizRecommendedOffset(0.0f),
+        _navWizOverallPass(false) {
     strncpy(_c6Version, "--", sizeof(_c6Version));
     strncpy(_battMahBuf, "3000", sizeof(_battMahBuf));
     _wifiTargetSsid[0] = '\0';
@@ -659,6 +662,16 @@ public:
   }
 
   bool isNavWizSdSaved() const { return _navWizSdSaved; }
+  bool isNavWizOverallPass() const { return _navWizOverallPass; }
+  uint16_t getNavWizRunId() const { return _navWizRunId; }
+  uint8_t getNavWizTrackCount() const { return _navWizTrackCount; }
+  float getNavWizRecommendedOffset() const { return _navWizRecommendedOffset; }
+  const char *getNavWizDiagLine1() const { return _navWizDiagLine1; }
+  const char *getNavWizDiagLine2() const { return _navWizDiagLine2; }
+  const char *getNavWizSdPath() const { return _navWizSdPath; }
+  const NavWizardStepSample &getNavWizStepSample(uint8_t idx) const {
+    return _navWizSteps[idx < 5 ? idx : 0];
+  }
   const String &getLastNavWizardReport() const { return _navWizLastReport; }
 
   void updateNavWizardLiveSample(GPSTracker &gps) {
@@ -980,7 +993,7 @@ public:
     r += "====================================================================\n";
     r += "  WINDDRAGONS ROVER - RELATORIO DO WIZARD DE NAVEGACAO / RTL\n";
     r += "====================================================================\n";
-    char hdr[240];
+    char hdr[600];
     snprintf(hdr, sizeof(hdr),
              "Rover ID       : ROVER-%02u\n"
              "Firmware Master: %s (%s)\n"
@@ -1019,7 +1032,7 @@ public:
       r += "\n--------------------------------------------------------------------\n";
       r += stepTitles[i];
       r += "\n--------------------------------------------------------------------\n";
-      char buf[640];
+      char buf[1200];
       snprintf(
           buf, sizeof(buf),
           "Instrucao Enviada  : %s\n"
@@ -1107,16 +1120,42 @@ public:
     lastRender = 0;
   }
 
-  // --- Controlo do Teclado QWERTY para Password WiFi ---
-  void beginWifiPasswordEntry(const char *ssid) {
+  void beginWifiNetOptions(const char *ssid, bool fromScan = false) {
     if (ssid) {
       strncpy(_wifiTargetSsid, ssid, sizeof(_wifiTargetSsid) - 1);
       _wifiTargetSsid[sizeof(_wifiTargetSsid) - 1] = '\0';
     } else {
       _wifiTargetSsid[0] = '\0';
     }
-    _wifiPassBuf[0] = '\0';
-    _wifiTextCursorPos = 0;
+    _wifiNetOptsIdx = 0;
+    _wifiNetOptsFromScan = fromScan;
+    lastRender = 0;
+  }
+
+  uint8_t getWifiNetOptsIdx() const { return _wifiNetOptsIdx; }
+  void setWifiNetOptsIdx(uint8_t idx) {
+    _wifiNetOptsIdx = idx % 3;
+    lastRender = 0;
+  }
+  bool isWifiNetOptsFromScan() const { return _wifiNetOptsFromScan; }
+
+  // --- Controlo do Teclado QWERTY para Password WiFi ---
+  void beginWifiPasswordEntry(const char *ssid,
+                              const char *initialPass = nullptr) {
+    if (ssid) {
+      strncpy(_wifiTargetSsid, ssid, sizeof(_wifiTargetSsid) - 1);
+      _wifiTargetSsid[sizeof(_wifiTargetSsid) - 1] = '\0';
+    } else {
+      _wifiTargetSsid[0] = '\0';
+    }
+    if (initialPass && initialPass[0] != '\0') {
+      strncpy(_wifiPassBuf, initialPass, sizeof(_wifiPassBuf) - 1);
+      _wifiPassBuf[sizeof(_wifiPassBuf) - 1] = '\0';
+      _wifiTextCursorPos = (uint8_t)strlen(_wifiPassBuf);
+    } else {
+      _wifiPassBuf[0] = '\0';
+      _wifiTextCursorPos = 0;
+    }
     _wifiKbRow = 0;
     _wifiKbCol = 0;
     _wifiKbMode = 0;
@@ -1325,6 +1364,9 @@ public:
         break;
       case ROVER_PAGE_CONFIG_WIFI_PASS:
         renderWifiPassPage("LIGAR");
+        break;
+      case ROVER_PAGE_CONFIG_WIFI_NET_OPTS:
+        renderWifiNetOptsPage();
         break;
       case ROVER_PAGE_CONFIG_BATT:
         renderBattMenuPage(batt);
@@ -1834,6 +1876,11 @@ private:
       canvas->print("WIFI > ");
       canvas->setTextColor(UI_YELLOW);
       canvas->printf("PASS: %.16s", _wifiTargetSsid);
+      break;
+    case ROVER_PAGE_CONFIG_WIFI_NET_OPTS:
+      canvas->print("WIFI > ");
+      canvas->setTextColor(UI_YELLOW);
+      canvas->printf("REDE: %.16s", _wifiTargetSsid);
       break;
     case ROVER_PAGE_CONFIG_BATT:
       canvas->print("CONFIG > ");
@@ -3526,7 +3573,64 @@ private:
       canvas->fillRect(sbX + 1, thumbY, sbW - 2, thumbH, UI_CYAN);
     }
 
-    renderFooter("<-X: Lista | Y/BOOT: Rede | X->/Hold: Ligar");
+    renderFooter("<-X: Lista | Y/BOOT: Rede | X->/Hold: Opcoes");
+  }
+
+  // =========================================================================
+  // CONFIGURAÇÕES -> WIFI -> OPÇÕES DA REDE GUARDADA
+  // (Mostra Password Guardada em grande + Ligar / Mudar Pass / Esquecer Rede)
+  // =========================================================================
+  void renderWifiNetOptsPage() {
+    String savedPass =
+        _wifiConfig ? _wifiConfig->getPasswordFor(_wifiTargetSsid) : "";
+    bool isConn =
+        _wifiConfig ? _wifiConfig->isConnectedTo(_wifiTargetSsid) : false;
+
+    // 1. Caixa Superior: SSID e Password Guardada visível em letra grande (Size 2)
+    canvas->fillRect(6, 26, 308, 36, UI_PANEL_BG);
+    canvas->drawRect(6, 26, 308, 36, isConn ? UI_GREEN : UI_CYAN);
+
+    canvas->setTextSize(1);
+    canvas->setTextColor(UI_LIGHTGREY);
+    canvas->setCursor(12, 29);
+    canvas->printf("REDE: %.22s %s", _wifiTargetSsid,
+                   isConn ? "[CONECTADA]" : "");
+
+    canvas->setTextSize(2);
+    canvas->setTextColor(UI_YELLOW);
+    canvas->setCursor(12, 42);
+    if (savedPass.length() > 0) {
+      canvas->printf("PASS: %.18s", savedPass.c_str());
+    } else {
+      canvas->setTextColor(UI_LIGHTGREY);
+      canvas->print("PASS: (ABERTA / VAZIA)");
+    }
+
+    // 2. Três Botões de Ação (Ligar / Mudar Password / Esquecer Rede)
+    static const char *const optLabels[3] = {
+        "1. LIGAR A REDE", "2. MUDAR PASSWORD", "3. ESQUECER REDE"};
+    const uint16_t optColors[3] = {UI_GREEN, UI_CYAN, UI_ORANGE};
+
+    for (uint8_t i = 0; i < 3; ++i) {
+      bool sel = (_wifiNetOptsIdx == i);
+      int x = 6;
+      int y = 66 + i * 27;
+      int w = 308;
+      int h = 25;
+
+      canvas->fillRect(x, y, w, h, sel ? UI_NAVY : UI_PANEL_BG);
+      canvas->drawRect(x, y, w, h, sel ? optColors[i] : UI_CARD_BG);
+      if (sel) {
+        canvas->fillRect(x, y, 4, h, optColors[i]);
+      }
+
+      canvas->setTextSize(2);
+      canvas->setTextColor(sel ? UI_YELLOW : optColors[i]);
+      canvas->setCursor(x + 12, y + 5);
+      canvas->print(optLabels[i]);
+    }
+
+    renderFooter("<-X: Voltar | Y: Mover | BOOT/X->: Confirmar");
   }
 
   // =========================================================================
@@ -4276,6 +4380,8 @@ private:
   bool _loraHasContact;
   uint8_t _motorMenuIdx;
   uint8_t _compassMenuIdx;
+  uint8_t _wifiNetOptsIdx;
+  bool _wifiNetOptsFromScan;
 
   uint8_t _navWizStep;
   uint32_t _navWizStartMs;

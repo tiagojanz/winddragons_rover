@@ -146,8 +146,8 @@ double stationTargetLat = 0.0;
 double stationTargetLng = 0.0;
 double navTargetLat = 0.0;
 double navTargetLng = 0.0;
-const float STATION_KEEPING_TOLERANCE_M = 8.0f;
-const float WAYPOINT_ARRIVAL_RADIUS_M = 4.0f;
+float stationKeepingToleranceM = 2.0f;
+float waypointArrivalRadiusM = 1.0f;
 
 void sendHomeStatToMaster() {
   char hmLine[96];
@@ -889,7 +889,7 @@ void updateAutonomousNavigation() {
 
   if (currentMotorStatus == MOTOR_HOLDING_STATION) {
     double distM = gps.distanceTo(stationTargetLat, stationTargetLng);
-    if (distM > STATION_KEEPING_TOLERANCE_M) {
+    if (distM > stationKeepingToleranceM) {
       double targetCourse = gps.courseTo(stationTargetLat, stationTargetLng);
       double headingError = targetCourse - gps.getHeading();
       while (headingError > 180.0)
@@ -898,9 +898,10 @@ void updateAutonomousNavigation() {
         headingError += 360.0;
 
       int8_t rudder =
-          constrain(static_cast<int>(headingError * 1.5f), -100, 100);
+          constrain(static_cast<int>(headingError * 1.6f), -100, 100);
       actuators.setRudder(rudder);
-      int8_t throttle = (abs(headingError) > 50.0) ? 20 : 35;
+      int8_t throttle =
+          (abs(headingError) > 50.0) ? 20 : ((distM < 3.5) ? 25 : 35);
       actuators.setThrottle(throttle);
     } else {
       actuators.stopMotor();
@@ -909,7 +910,7 @@ void updateAutonomousNavigation() {
   } else if (currentMotorStatus == MOTOR_MOVING_TO_TARGET ||
              currentMotorStatus == MOTOR_RTL) {
     double distM = gps.distanceTo(navTargetLat, navTargetLng);
-    if (distM <= WAYPOINT_ARRIVAL_RADIUS_M) {
+    if (distM <= waypointArrivalRadiusM) {
       actuators.stopMotor();
       actuators.centerRudder();
       if (currentMotorStatus == MOTOR_MOVING_TO_TARGET) {
@@ -919,6 +920,8 @@ void updateAutonomousNavigation() {
       } else {
         currentMotorStatus = MOTOR_IDLE;
       }
+      printLog("[C6 ROVER] ★ Chegada a Home/Destino concluida (Dist=%.2fm <= Raio=%.2fm)!\n",
+               distM, waypointArrivalRadiusM);
     } else {
       double targetCourse = gps.courseTo(navTargetLat, navTargetLng);
       double headingError = targetCourse - gps.getHeading();
@@ -930,7 +933,13 @@ void updateAutonomousNavigation() {
       int8_t rudder =
           constrain(static_cast<int>(headingError * 1.8f), -100, 100);
       actuators.setRudder(rudder);
-      int8_t throttle = (abs(headingError) > 60.0) ? 25 : 50;
+      int8_t throttle = 50;
+      if (abs(headingError) > 60.0) {
+        throttle = 25;
+      } else if (distM <= 3.5) {
+        // Aproximação final suave nos últimos 3.5 metros
+        throttle = 28;
+      }
       actuators.setThrottle(throttle);
     }
   }
@@ -1098,6 +1107,12 @@ void setup() {
   c6Prefs.begin("rover_c6", false);
   roverId = c6Prefs.getUChar("id", 1);
   joystickEnabled = c6Prefs.getBool("joy_en", false);
+  waypointArrivalRadiusM = c6Prefs.getFloat("rtl_rad", 1.0f);
+  if (waypointArrivalRadiusM < 0.3f || waypointArrivalRadiusM > 15.0f)
+    waypointArrivalRadiusM = 1.0f;
+  stationKeepingToleranceM = c6Prefs.getFloat("hold_rad", 2.0f);
+  if (stationKeepingToleranceM < 0.5f || stationKeepingToleranceM > 20.0f)
+    stationKeepingToleranceM = 2.0f;
   uint8_t c6Cells = c6Prefs.getUChar("cells", 4);
   if (c6Cells == 3 || c6Cells == 4 || c6Cells == 6) {
     battery.setCellCount(c6Cells);
@@ -1350,6 +1365,19 @@ void handleIncomingCommand(const char *cmdStr) {
       currentMotorStatus = MOTOR_IDLE;
     }
     printLog("[C6 ROVER] Posicao Home/RTL limpa da RAM\n");
+  } else if (strncmp(cmdStr, "CMD:NAV_RADIUS:", 15) == 0) {
+    float rtlR = waypointArrivalRadiusM;
+    float holdR = stationKeepingToleranceM;
+    if (sscanf(cmdStr + 15, "%f:%f", &rtlR, &holdR) >= 1) {
+      waypointArrivalRadiusM = constrain(rtlR, 0.3f, 15.0f);
+      if (holdR >= 0.5f && holdR <= 20.0f) {
+        stationKeepingToleranceM = holdR;
+      }
+      c6Prefs.putFloat("rtl_rad", waypointArrivalRadiusM);
+      c6Prefs.putFloat("hold_rad", stationKeepingToleranceM);
+      printLog("[C6 ROVER] ★ Raio de chegada RTL=%.1fm | Hold=%.1fm gravado em NVS\n",
+               waypointArrivalRadiusM, stationKeepingToleranceM);
+    }
   } else if (strncmp(cmdStr, "CMD:TX_TELEM", 12) == 0) {
     sendLoRaTelemetry();
   } else if (strncmp(cmdStr, "CMD:GET_LORA", 12) == 0) {

@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wizard Teste de Navegação & RTL - WindDragons Rover</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/style.css?v=2.1.19">
+  <script>
+    (function(){
+      var t = localStorage.getItem('wd_theme') || 'dark';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <script src="/app.js?v=2.1.19"></script>
+</head>
+<body>
+  <header class="navbar">
+    <a href="/" class="brand">
+      <img src="/assets/logo_black_800.png" alt="WindDragons Logo" class="brand-logo logo-light" style="height:36px;width:auto;max-width:40px;object-fit:contain;display:none;">
+      <img src="/assets/logo_white_800.png" alt="WindDragons Logo" class="brand-logo logo-dark" style="height:36px;width:auto;max-width:40px;object-fit:contain;display:inline-block;">
+      <span>WindDragons</span> <span id="navRoverId">Rover</span>
+    </a>
+    <nav class="nav-links">
+      <a href="/wifi" class="nav-item "><i class="fa-solid fa-wifi"></i> WiFi</a>
+<a href="/gps" class="nav-item "><i class="fa-solid fa-location-dot"></i> GPS</a>
+<a href="/battery" class="nav-item "><i class="fa-solid fa-battery-three-quarters"></i> Bateria</a>
+<a href="/control" class="nav-item "><i class="fa-solid fa-gamepad"></i> Comandos</a>
+<a href="/config" class="nav-item active"><i class="fa-solid fa-gear"></i> Configurações</a>
+<a href="/sd" class="nav-item "><i class="fa-solid fa-folder"></i> Cartão SD</a>
+
+    </nav>
+    <div class="nav-actions">
+      <a href="/config" id="navVersionBadge" class="badge" style="background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.3);color:var(--primary);text-decoration:none;font-size:0.75rem;display:inline-flex;align-items:center;gap:6px;" title="Ver detalhes de firmware nas Configurações">
+        <i class="fa-solid fa-code-branch"></i> <span id="navLafvinVer">Lafvin: v2.1.19</span> &bull; <span id="navC6Ver">C6: ...</span>
+      </a>
+      <span id="navWifiBadge" class="badge badge-sta">
+        <i class="fa-solid fa-wifi"></i> A carregar...
+      </span>
+      <button type="button" class="theme-toggle" id="themeToggleBtn" onclick="toggleTheme()" title="Alternar tema claro/escuro" aria-label="Alternar tema claro/escuro">
+        <i class="fa-solid fa-sun icon-sun"></i>
+        <i class="fa-solid fa-moon icon-moon"></i>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;background:var(--card);border:1px solid var(--card-border);border-radius:12px;padding:12px 16px;margin-bottom:16px;box-shadow:var(--card-shadow);">
+  <a href="/config" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;gap:8px;font-weight:700;">
+    <i class="fa-solid fa-arrow-left"></i> Voltar ao Menu de Configurações
+  </a>
+  <div id="statusMsg" style="display:none;padding:8px 14px;border-radius:8px;font-size:0.88rem;font-weight:600;"></div>
+</div>
+
+<div class="card" style="border:2px solid #eab308;" id="navWizardCard">
+  <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+    <span><i class="fa-solid fa-route" style="color:#facc15;"></i> Wizard de Teste de Navegação, Bússola &amp; RTL (5 Passos — Drone Montado)</span>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <span id="nwRunBadge" class="badge" style="background:#1e293b;color:#38bdf8;border:1px solid #0284c7;">TESTE PRONTO</span>
+      <span id="nwStepBadge" class="badge" style="background:#713f12;color:#fef08a;border:1px solid #eab308;">PASSO 1 / 5</span>
+    </div>
+  </div>
+  <p style="color:var(--muted);font-size:0.88rem;margin-bottom:14px;">
+    Execute o <b>teste completo de 5 passos no telemóvel</b> com o Rover totalmente montado e fechado antes de o colocar na água.
+    Em cada passo, siga a instrução em letra grande e toque em <b>GRAVAR PASSO</b> — no final o relatório completo é gravado automaticamente no cartão SD (<code>/nav_test_wizard.txt</code> e <code>/nav_test_history.csv</code>) e mostrado abaixo para copiar ou descarregar.
+  </p>
+
+  <!-- Bloco A: Sentido de Propulsão do Motor ESC + Teste Rápido (+25% 1s) -->
+  <div style="background:rgba(15,23,42,0.75);border:1px solid #334155;border-radius:10px;padding:12px 14px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+    <div>
+      <div class="stat-label" style="font-size:0.78rem;">SENTIDO DE PROPULSÃO DO MOTOR ESC (MANUAL &amp; RTL):</div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:4px;">
+        <span id="nwMotorDirTxt" style="font-size:1.25rem;font-weight:800;color:#34d399;">NORMAL (PADRÃO)</span>
+        <span id="nwMotorPwmTxt" class="badge" style="background:#090d16;color:#38bdf8;border:1px solid #1e293b;font-family:monospace;">+100% -> 2000 us</span>
+      </div>
+    </div>
+    <div class="btn-group">
+      <button type="button" onclick="nwToggleMotorInvert()" class="btn btn-secondary" style="background:#1e293b;border:1px solid #f59e0b;color:#fde68a;font-weight:700;">
+        <i class="fa-solid fa-arrows-rotate"></i> Alternar Sentido (Normal / Invertido)
+      </button>
+      <button type="button" onclick="nwTestMotorForward()" class="btn btn-primary" style="background:#059669;color:#fff;font-weight:700;">
+        <i class="fa-solid fa-play"></i> Testar Frente (+25% por 1 seg)
+      </button>
+    </div>
+  </div>
+
+  <!-- Bloco B: Barra dos 5 Passos (P1..P5) -->
+  <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:14px;" id="nwStepsGrid">
+    <div id="nwPill_0" style="background:#090d16;border:2px solid #334155;border-radius:10px;padding:10px 6px;text-align:center;font-weight:800;font-size:0.88rem;color:#94a3b8;">P1: NORTE</div>
+    <div id="nwPill_1" style="background:#090d16;border:2px solid #334155;border-radius:10px;padding:10px 6px;text-align:center;font-weight:800;font-size:0.88rem;color:#94a3b8;">P2: +90° DIR</div>
+    <div id="nwPill_2" style="background:#090d16;border:2px solid #334155;border-radius:10px;padding:10px 6px;text-align:center;font-weight:800;font-size:0.88rem;color:#94a3b8;">P3: 180° SUL</div>
+    <div id="nwPill_3" style="background:#090d16;border:2px solid #334155;border-radius:10px;padding:10px 6px;text-align:center;font-weight:800;font-size:0.88rem;color:#94a3b8;">P4: ANDAR</div>
+    <div id="nwPill_4" style="background:#090d16;border:2px solid #334155;border-radius:10px;padding:10px 6px;text-align:center;font-weight:800;font-size:0.88rem;color:#94a3b8;">P5: HOME</div>
+  </div>
+
+  <!-- Bloco C: Painel de Alta Visibilidade da Instrução Atual + 2 Cartões Gigantes -->
+  <div style="background:#090d16;border:2px solid #0284c7;border-radius:12px;padding:16px;margin-bottom:14px;" id="nwLiveBox">
+    <div id="nwStepTitle" style="font-size:1.35rem;font-weight:900;color:#facc15;letter-spacing:0.3px;margin-bottom:6px;">1/5: APONTAR PROA PARA NORTE (0°)</div>
+    <div id="nwStepInstr" style="font-size:1.05rem;color:#e2e8f0;margin-bottom:14px;">Segure o Rover montado no ponto HOME com a PROA apontada para o NORTE (0° pelo Garmin) e aguarde alinhamento.</div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px;">
+      <div id="nwBigCardLeft" style="background:rgba(15,23,42,0.9);border:2px solid #06b6d4;border-radius:12px;padding:14px;text-align:center;">
+        <div id="nwBigLblLeft" style="font-size:0.9rem;font-weight:700;color:#94a3b8;text-transform:uppercase;">PROA ATUAL</div>
+        <div id="nwBigValLeft" style="font-size:2.7rem;font-weight:900;color:#38bdf8;line-height:1.15;margin-top:4px;">0°</div>
+        <div id="nwBigSubLeft" style="font-size:0.82rem;color:#94a3b8;margin-top:4px;">Raw: 0.0° | Off: 0.0°</div>
+      </div>
+      <div id="nwBigCardRight" style="background:rgba(15,23,42,0.9);border:2px solid #eab308;border-radius:12px;padding:14px;text-align:center;">
+        <div id="nwBigLblRight" style="font-size:0.9rem;font-weight:700;color:#94a3b8;text-transform:uppercase;">ALVO ESPERADO</div>
+        <div id="nwBigValRight" style="font-size:2.7rem;font-weight:900;color:#facc15;line-height:1.15;margin-top:4px;">0° N</div>
+        <div id="nwBigSubRight" style="font-size:0.82rem;color:#94a3b8;margin-top:4px;">GPS: 0 sats</div>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:10px;">
+      <button type="button" id="nwBtnRecord" onclick="nwRecordStep()" class="btn btn-primary" style="flex:2;min-width:220px;padding:16px 20px;font-size:1.18rem;font-weight:900;background:#059669;color:#fff;border-radius:10px;justify-content:center;">
+        <i class="fa-solid fa-circle-check"></i> GRAVAR PASSO 1/5
+      </button>
+      <button type="button" onclick="cfgZeroCompass()" class="btn btn-secondary" style="flex:1;min-width:170px;padding:14px 16px;font-size:0.95rem;font-weight:700;background:#0284c7;color:#fff;border-radius:10px;justify-content:center;">
+        <i class="fa-solid fa-compass-drafting"></i> Calibrar Norte = 0°
+      </button>
+      <button type="button" onclick="nwResetWizard()" class="btn btn-secondary" style="padding:14px 16px;font-size:0.95rem;font-weight:700;border-radius:10px;justify-content:center;">
+        <i class="fa-solid fa-rotate-left"></i> Reiniciar (Passo 1)
+      </button>
+    </div>
+  </div>
+
+  <!-- Bloco D: Resumo dos Passos & Relatório Completo (/nav_test_wizard.txt) -->
+  <div id="nwSummaryBox" style="background:rgba(15,23,42,0.65);border:1px solid #334155;border-radius:10px;padding:14px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+      <div class="stat-label" style="font-size:0.88rem;color:#f8fafc;">
+        <i class="fa-solid fa-clipboard-check" style="color:#10b981;"></i> Diagnóstico &amp; Relatório Guardado no SD (<code>/nav_test_wizard.txt</code>):
+      </div>
+      <div class="btn-group">
+        <button type="button" onclick="nwLoadReportText()" class="btn btn-secondary" style="padding:6px 12px;font-size:0.8rem;"><i class="fa-solid fa-arrows-rotate"></i> Atualizar Relatório</button>
+        <button type="button" onclick="nwCopyReport()" class="btn btn-secondary" style="padding:6px 12px;font-size:0.8rem;"><i class="fa-solid fa-copy"></i> Copiar Texto</button>
+        <a href="/api/nav_wizard" target="_blank" download="nav_test_wizard.txt" class="btn btn-primary" style="padding:6px 12px;font-size:0.8rem;text-decoration:none;"><i class="fa-solid fa-download"></i> Descarregar .TXT</a>
+      </div>
+    </div>
+    <div id="nwDiagBanner" style="display:none;padding:12px;border-radius:8px;margin-bottom:10px;font-weight:800;font-size:1rem;"></div>
+    <pre id="nwReportPre" style="background:#020617;color:#a7f3d0;border:1px solid #1e293b;border-radius:8px;padding:12px;font-size:0.78rem;max-height:320px;overflow:auto;white-space:pre-wrap;margin:0;font-family:monospace;">Clique em "Atualizar Relatório" ou conclua os 5 passos do Wizard para ver o relatório completo aqui.</pre>
+  </div>
+</div>
+
+<script>
+function showStatus(msg, isErr = false) {
+  const d = document.getElementById('statusMsg');
+  if (!d) return;
+  d.style.display = 'block';
+  d.style.background = isErr ? '#450a0a' : '#064e3b';
+  d.style.color = isErr ? '#fecaca' : '#a7f3d0';
+  d.innerHTML = (isErr ? '<i class="fa-solid fa-triangle-exclamation"></i> ' : '<i class="fa-solid fa-circle-check"></i> ') + msg;
+  setTimeout(() => { d.style.display = 'none'; }, 4000);
+}
+function cfgZeroCompass() {
+  fetch('/api/compass/calibrate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ zero: true })
+  }).then(r => r.json()).then(res => {
+    showStatus(res.msg || 'Proa atual definida como 0.0° (Norte)!');
+    setTimeout(pollNavWizardState, 200);
+  }).catch(() => {});
+}
+const NW_TITLES = [
+  '1/5: APONTAR PROA PARA NORTE (0°)',
+  '2/5: RODAR +90° PARA A DIREITA (ESTE)',
+  '3/5: RODAR 180° PARA SUL (OPOSTO P1)',
+  '4/5: CAMINHAR EM FRENTE (6 a 15 m)',
+  '5/5: APONTAR PROA DIRETA PARA O HOME'
+];
+const NW_INSTR = [
+  '1. Segure o Rover montado no ponto HOME com a PROA apontada para NORTE (0° pelo Garmin) e clique em GRAVAR PASSO 1/5.',
+  '2. No mesmo local, rode o Rover +90° no sentido horário (para a Direita / Este) e clique em GRAVAR PASSO 2/5.',
+  '3. No mesmo local, dê meia-volta (180° Sul, sentido oposto ao Passo 1) e clique em GRAVAR PASSO 3/5.',
+  '4. Caminhe 6 a 15 metros em frente mantendo a PROA apontada no sentido da caminhada, pare e clique em GRAVAR PASSO 4/5.',
+  '5. No ponto afastado, vire 180° apontando a PROA diretamente para o ponto de partida (HOME) e clique em CONCLUIR & GUARDAR NO SD.'
+];
+const NW_PILLS = ['P1: NORTE', 'P2: +90° DIR', 'P3: 180° SUL', 'P4: ANDAR', 'P5: HOME'];
+let nwLastLoadedRun = 0;
+
+function renderNavWizardUI(st) {
+  if (!st) return;
+  const step = st.step ?? 0;
+  const inv = !!st.motor_inverted;
+  const mTxt = document.getElementById('nwMotorDirTxt');
+  if (mTxt) {
+    mTxt.innerText = inv ? 'INVERTIDO (REVERSO)' : 'NORMAL (PADRÃO)';
+    mTxt.style.color = inv ? '#fb923c' : '#34d399';
+  }
+  const mPwm = document.getElementById('nwMotorPwmTxt');
+  if (mPwm) mPwm.innerText = inv ? '+100% -> 1000 us' : '+100% -> 2000 us';
+  const rb = document.getElementById('nwRunBadge');
+  if (rb) rb.innerText = st.run_id ? ('RUN #' + st.run_id + (st.sd_saved ? ' • SD OK' : '')) : 'TESTE PRONTO';
+  const sb = document.getElementById('nwStepBadge');
+  if (sb) {
+    if (step < 5) {
+      sb.innerText = 'PASSO ' + (step + 1) + ' / 5';
+      sb.style.background = '#713f12';
+      sb.style.color = '#fef08a';
+      sb.style.borderColor = '#eab308';
+    } else {
+      sb.innerText = st.overall_pass ? 'CONCLUÍDO: APROVADO' : 'CONCLUÍDO: REVER';
+      sb.style.background = st.overall_pass ? '#064e3b' : '#7c2d12';
+      sb.style.color = st.overall_pass ? '#a7f3d0' : '#fed7aa';
+      sb.style.borderColor = st.overall_pass ? '#10b981' : '#f97316';
+    }
+  }
+  for (let i = 0; i < 5; i++) {
+    const p = document.getElementById('nwPill_' + i);
+    if (!p) continue;
+    const sObj = (st.steps && st.steps[i]) ? st.steps[i] : null;
+    if (i < step && sObj && sObj.recorded) {
+      p.style.background = sObj.step_pass ? '#065f46' : '#7f1d1d';
+      p.style.borderColor = sObj.step_pass ? '#10b981' : '#ef4444';
+      p.style.color = '#fff';
+      p.innerText = (sObj.step_pass ? '✓ ' : '✗ ') + NW_PILLS[i];
+    } else if (i === step && step < 5) {
+      p.style.background = '#713f12';
+      p.style.borderColor = '#facc15';
+      p.style.color = '#fef08a';
+      p.innerText = '▶ ' + NW_PILLS[i];
+    } else {
+      p.style.background = '#090d16';
+      p.style.borderColor = '#334155';
+      p.style.color = '#94a3b8';
+      p.innerText = NW_PILLS[i];
+    }
+  }
+  const tEl = document.getElementById('nwStepTitle');
+  const iEl = document.getElementById('nwStepInstr');
+  const box = document.getElementById('nwLiveBox');
+  const lLbl = document.getElementById('nwBigLblLeft');
+  const lVal = document.getElementById('nwBigValLeft');
+  const lSub = document.getElementById('nwBigSubLeft');
+  const lCard = document.getElementById('nwBigCardLeft');
+  const rLbl = document.getElementById('nwBigLblRight');
+  const rVal = document.getElementById('nwBigValRight');
+  const rSub = document.getElementById('nwBigSubRight');
+  const btnRec = document.getElementById('nwBtnRecord');
+  const rdy = !!st.step_ready;
+
+  if (step < 5) {
+    if (tEl) tEl.innerText = NW_TITLES[step];
+    if (iEl) iEl.innerText = NW_INSTR[step];
+    if (box) box.style.borderColor = rdy ? '#10b981' : '#0284c7';
+    if (lCard) lCard.style.borderColor = rdy ? '#10b981' : '#06b6d4';
+
+    if (step === 3) {
+      if (lLbl) lLbl.innerText = 'DISTÂNCIA AO HOME';
+      if (lVal) { lVal.innerText = (st.dist_m || 0).toFixed(1) + ' m'; lVal.style.color = rdy ? '#34d399' : '#facc15'; }
+      if (lSub) lSub.innerText = 'Proa: ' + (st.fused_heading || 0).toFixed(0) + '° | Azimute GPS: ' + (st.walk_az_deg || 0).toFixed(0) + '°';
+      if (rLbl) rLbl.innerText = 'SINAL GPS';
+      if (rVal) { rVal.innerText = st.gps_fix ? ((st.sats || 0) + ' SAT') : 'NO FIX'; rVal.style.color = st.gps_fix ? '#34d399' : '#ef4444'; }
+      if (rSub) rSub.innerText = 'Pontos gravados: ' + (st.track_points || 0);
+    } else if (step === 1 || step === 2) {
+      if (lLbl) lLbl.innerText = 'RODOU (dYAW VS P1)';
+      if (lVal) {
+        const dy = st.delta_p1_deg || 0;
+        lVal.innerText = (dy >= 0 ? '+' : '') + dy.toFixed(0) + '°';
+        lVal.style.color = rdy ? '#34d399' : '#38bdf8';
+      }
+      if (lSub) lSub.innerText = 'Proa atual: ' + (st.fused_heading || 0).toFixed(1) + '°';
+      if (rLbl) rLbl.innerText = 'ALVO ESPERADO';
+      if (rVal) { rVal.innerText = step === 1 ? '+90° E' : '180° S'; rVal.style.color = '#facc15'; }
+      if (rSub) rSub.innerText = 'Erro: ' + ((st.live_err_deg || 0) >= 0 ? '+' : '') + (st.live_err_deg || 0).toFixed(0) + '°';
+    } else {
+      if (lLbl) lLbl.innerText = 'PROA ATUAL';
+      if (lVal) { lVal.innerText = (st.fused_heading || 0).toFixed(0) + '°'; lVal.style.color = rdy ? '#34d399' : '#38bdf8'; }
+      if (lSub) lSub.innerText = 'Raw: ' + (st.raw_heading || 0).toFixed(1) + '° | Off: ' + ((st.offset || 0) >= 0 ? '+' : '') + (st.offset || 0).toFixed(1) + '°';
+      if (rLbl) rLbl.innerText = step === 0 ? 'ALVO NORTE' : 'RUMO AO HOME';
+      if (rVal) { rVal.innerText = step === 0 ? '0° N' : ((st.target_deg || 0).toFixed(0) + '°'); rVal.style.color = '#facc15'; }
+      if (rSub) rSub.innerText = step === 0 ? ('GPS: ' + (st.gps_fix ? 'FIX 3D' : 'SEM FIX') + ' (' + (st.sats || 0) + ' sats)') : ('Dist: ' + (st.dist_m || 0).toFixed(1) + 'm | Sim Leme: ' + ((st.sim_rudder_pct || 0) >= 0 ? '+' : '') + (st.sim_rudder_pct || 0) + '%');
+    }
+    if (btnRec) {
+      btnRec.disabled = false;
+      btnRec.style.background = rdy ? '#10b981' : '#0284c7';
+      btnRec.style.color = rdy ? '#020617' : '#fff';
+      btnRec.innerHTML = '<i class="fa-solid fa-circle-check"></i> ' + (step < 4 ? ((rdy ? 'OK! ' : '') + 'GRAVAR PASSO ' + (step + 1) + '/5') : ((rdy ? 'OK! ' : '') + 'CONCLUIR & GUARDAR NO SD'));
+    }
+  } else {
+    if (tEl) tEl.innerText = st.overall_pass ? '✓ TESTE CONCLUÍDO: TUDO OK!' : '⚠ TESTE CONCLUÍDO: VERIFICAR DIAGNÓSTICO';
+    if (iEl) iEl.innerText = (st.diag_line1 || '') + ' — ' + (st.diag_line2 || '');
+    if (box) box.style.borderColor = st.overall_pass ? '#10b981' : '#f97316';
+    if (lLbl) lLbl.innerText = 'RESULTADO RTL';
+    if (lVal) { lVal.innerText = st.overall_pass ? 'OK' : 'REVER'; lVal.style.color = st.overall_pass ? '#34d399' : '#fb923c'; }
+    if (lSub) lSub.innerText = st.sd_saved ? 'Guardado em /nav_test_wizard.txt' : 'Relatório em memória';
+    if (rLbl) rLbl.innerText = 'OFFSET SUGERIDO';
+    if (rVal) { const ro = st.recommended_offset || 0; rVal.innerText = (ro >= 0 ? '+' : '') + ro.toFixed(0) + '°'; rVal.style.color = '#facc15'; }
+    if (rSub) rSub.innerText = 'Offset atual: ' + ((st.offset || 0) >= 0 ? '+' : '') + (st.offset || 0).toFixed(1) + '°';
+    if (btnRec) {
+      btnRec.style.background = '#334155';
+      btnRec.style.color = '#f8fafc';
+      btnRec.innerHTML = '<i class="fa-solid fa-rotate"></i> TESTE CONCLUÍDO (CLIQUE P/ NOVO TESTE)';
+    }
+    if (nwLastLoadedRun !== st.run_id) {
+      nwLastLoadedRun = st.run_id;
+      nwLoadReportText();
+    }
+  }
+  const db = document.getElementById('nwDiagBanner');
+  if (db) {
+    if (step >= 5 && st.diag_line1) {
+      db.style.display = 'block';
+      db.style.background = st.overall_pass ? '#064e3b' : '#7c2d12';
+      db.style.color = st.overall_pass ? '#a7f3d0' : '#fed7aa';
+      db.style.border = '1px solid ' + (st.overall_pass ? '#10b981' : '#f97316');
+      db.innerText = st.diag_line1 + ' | ' + (st.diag_line2 || '');
+    } else {
+      db.style.display = 'none';
+    }
+  }
+}
+
+function pollNavWizardState() {
+  fetch('/api/nav_wizard/state').then(r => r.json()).then(renderNavWizardUI).catch(() => {});
+}
+function nwRecordStep() {
+  fetch('/api/nav_wizard/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'record' })
+  }).then(r => r.json()).then(st => {
+    renderNavWizardUI(st);
+    if (st.step >= 5) {
+      nwLoadReportText();
+      showStatus('Teste de Navegação concluído e gravado no cartão SD!');
+    } else {
+      showStatus('Passo ' + st.step + '/5 gravado!');
+    }
+  }).catch(e => showStatus('Erro no Wizard: ' + e, true));
+}
+function nwResetWizard() {
+  fetch('/api/nav_wizard/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'reset' })
+  }).then(r => r.json()).then(st => {
+    nwLastLoadedRun = 0;
+    renderNavWizardUI(st);
+    showStatus('Wizard reiniciado no Passo 1/5!');
+  }).catch(() => {});
+}
+function nwToggleMotorInvert() {
+  fetch('/api/nav_wizard/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'motor_invert' })
+  }).then(r => r.json()).then(st => {
+    renderNavWizardUI(st);
+    showStatus('Sentido do Motor ESC: ' + (st.motor_inverted ? 'INVERTIDO (REVERSO)' : 'NORMAL (PADRÃO)'));
+  }).catch(() => {});
+}
+function nwTestMotorForward() {
+  fetch('/api/nav_wizard/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'motor_test' })
+  }).then(r => r.json()).then(st => {
+    renderNavWizardUI(st);
+    showStatus('Pulso de teste +25% (Frente) enviado durante 1 segundo!');
+  }).catch(() => {});
+}
+function nwLoadReportText() {
+  fetch('/api/nav_wizard').then(r => r.text()).then(t => {
+    const p = document.getElementById('nwReportPre');
+    if (p) p.innerText = t;
+  }).catch(() => {});
+}
+function nwCopyReport() {
+  const p = document.getElementById('nwReportPre');
+  if (!p) return;
+  navigator.clipboard.writeText(p.innerText).then(() => showStatus('Relatório copiado para a área de transferência!')).catch(() => alert('Copie manualmente o texto da caixa.'));
+}
+document.addEventListener('DOMContentLoaded', () => {
+  pollNavWizardState();
+  setInterval(pollNavWizardState, 650);
+  setTimeout(nwLoadReportText, 400);
+});
+</script>
+
+  </main>
+
+  <footer style="text-align:center;color:var(--muted);font-size:0.75rem;margin-top:24px;display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;padding:0 16px;">
+    <span>WindDragons Autonomous Surface Rover / Buoy &copy; 2026</span>
+    <span>&bull;</span>
+    <span>Master Lafvin: <b style="color:var(--green);" id="footerLafvinVer">v2.1.19</b></span>
+    <span>&bull;</span>
+    <span>Coprocessador C6: <b style="color:var(--yellow);" id="footerC6Ver">--</b></span>
+    <span>&bull;</span>
+    <span>Pacote Bundle: <b style="color:var(--primary);" id="footerBundleVer">v2.1.19</b></span>
+  </footer>
+</body>
+</html>
