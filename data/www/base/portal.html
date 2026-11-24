@@ -120,6 +120,50 @@
   </div>
 </div>
 
+<div class="card" id="portalApiKeyCard">
+  <div class="card-title">
+    <span><i class="fa-solid fa-key" style="color:var(--primary);"></i> Autenticação do Portal (API Key)</span>
+    <span id="apiKeyStatusBadge" class="badge" style="background:#334155;color:#cbd5e1;font-size:0.8rem;">
+      A verificar...
+    </span>
+  </div>
+  <p style="color:var(--muted);font-size:0.875rem;margin-bottom:16px;">
+    Chave secreta enviada no cabeçalho HTTP <code>X-API-Key</code> em todas as comunicações com o Portal WindDragons. Guardada de forma persistente na memória NVS e no Cartão SD.
+  </p>
+
+  <div class="stat-box" id="apiKeyCurrentBox" style="margin-bottom:16px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div class="stat-label">Chave Atualmente Guardada</div>
+      <span id="apiKeyLenVal" style="font-size:0.75rem;color:var(--muted);">--</span>
+    </div>
+    <div class="stat-value" id="apiKeyMaskedVal" style="font-size:1.05rem;font-family:monospace;color:var(--muted);margin-top:6px;">
+      A verificar...
+    </div>
+  </div>
+
+  <form id="portalApiKeyForm" onsubmit="savePortalApiKey(event)">
+    <div class="form-group">
+      <label class="stat-label" for="portalApiKeyInput">Nova API Key do Portal</label>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:6px;">
+        <input type="password" id="portalApiKeyInput" autocomplete="off" spellcheck="false" placeholder="Cole aqui a API Key do Portal WindDragons..." style="margin-top:0;flex:1;font-family:monospace;">
+        <button type="button" id="btnToggleApiKey" onclick="toggleApiKeyVisibility()" class="btn btn-secondary" style="padding:10px 14px;" title="Mostrar/Ocultar API Key" aria-label="Mostrar ou ocultar API Key">
+          <i id="iconToggleApiKey" class="fa-solid fa-eye"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="btn-group">
+      <button type="submit" id="btnSaveApiKey" class="btn btn-primary">
+        <i class="fa-solid fa-floppy-disk"></i> Guardar API Key
+      </button>
+      <button type="button" id="btnClearApiKey" onclick="clearPortalApiKey()" class="btn btn-danger" style="display:none;">
+        <i class="fa-solid fa-trash-can"></i> Remover Chave
+      </button>
+    </div>
+    <div id="apiKeyFeedback" style="margin-top:10px;font-size:0.85rem;min-height:1.2em;"></div>
+  </form>
+</div>
+
 <div class="card">
   <div class="card-title">
     <span><i class="fa-solid fa-ship"></i> Rovers da Missão (Enviados pelo Portal)</span>
@@ -155,6 +199,39 @@
       </tbody>
     </table>
   </div>
+</div>
+
+<div class="card" id="portalLastJsonCard">
+  <div class="card-title" style="flex-wrap:wrap;gap:8px;">
+    <span><i class="fa-solid fa-file-code" style="color:var(--primary);"></i> Última Comunicação JSON do Portal</span>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <span id="lastJsonHttpBadge" class="badge" style="background:#334155;color:#cbd5e1;font-size:0.78rem;">HTTP --</span>
+      <span id="lastJsonAgeBadge" class="badge" style="background:rgba(255,255,255,0.06);color:var(--muted);font-size:0.78rem;">Sem dados</span>
+    </div>
+  </div>
+  <p style="color:var(--muted);font-size:0.875rem;margin-bottom:12px;">
+    Payload JSON mais recente recebido do Portal WindDragons (RX) e enviado pela Estação Base (TX) para diagnóstico de sincronização:
+  </p>
+
+  <div class="btn-group" style="margin-bottom:12px;">
+    <button type="button" id="btnJsonTabRx" onclick="setPortalJsonTab('rx')" class="btn btn-primary" style="padding:6px 12px;font-size:0.8rem;">
+      <i class="fa-solid fa-download"></i> Resposta Portal (RX)
+    </button>
+    <button type="button" id="btnJsonTabTx" onclick="setPortalJsonTab('tx')" class="btn btn-secondary" style="padding:6px 12px;font-size:0.8rem;">
+      <i class="fa-solid fa-upload"></i> Pedido Base (TX)
+    </button>
+    <button type="button" id="btnToggleJsonPause" onclick="togglePortalJsonPause()" class="btn btn-secondary" style="padding:6px 12px;font-size:0.8rem;">
+      <i class="fa-solid fa-pause"></i> Pausar
+    </button>
+    <button type="button" id="btnCopyPortalJson" onclick="copyLastPortalJson()" class="btn btn-secondary" style="padding:6px 12px;font-size:0.8rem;">
+      <i class="fa-solid fa-copy"></i> Copiar JSON
+    </button>
+    <button type="button" onclick="fetchLastPortalJson(true)" class="btn btn-secondary" style="padding:6px 12px;font-size:0.8rem;">
+      <i class="fa-solid fa-rotate"></i> Atualizar
+    </button>
+  </div>
+
+  <pre id="portalLastJsonPre" style="background:#090e1a;border:1px solid var(--card-border);border-radius:10px;padding:14px;margin:0;max-height:440px;overflow:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:0.8rem;line-height:1.45;color:#e2e8f0;white-space:pre-wrap;word-break:break-word;">A aguardar primeira comunicação com o Portal...</pre>
 </div>
 
 <script>
@@ -203,16 +280,29 @@ function refreshData() {
           hv.innerText = (c.last_http_status || 200) + ' OK';
           hv.style.color = 'var(--green)';
         } else if (c.connected) {
-          b.className = 'badge';
-          b.style.background = '#78350f';
-          b.style.color = '#fde68a';
-          b.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> A CONECTAR...';
+          if (c.last_http_status === 401 || c.last_http_status === 403) {
+            b.className = 'badge';
+            b.style.background = '#7f1d1d';
+            b.style.color = '#fca5a5';
+            b.innerHTML = '<i class="fa-solid fa-key"></i> ERRO AUTH (API KEY)';
 
-          cv.innerText = 'A CONECTAR';
-          cv.style.color = 'var(--yellow)';
+            cv.innerText = 'AUTH ERRO';
+            cv.style.color = 'var(--red)';
 
-          hv.innerText = c.last_http_status ? (c.last_http_status + ' ERRO') : 'A tentar';
-          hv.style.color = 'var(--red)';
+            hv.innerText = c.last_http_status === 401 ? '401 NÃO AUTORIZADO' : '403 PROIBIDO';
+            hv.style.color = 'var(--red)';
+          } else {
+            b.className = 'badge';
+            b.style.background = '#78350f';
+            b.style.color = '#fde68a';
+            b.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> A CONECTAR...';
+
+            cv.innerText = 'A CONECTAR';
+            cv.style.color = 'var(--yellow)';
+
+            hv.innerText = c.last_http_status ? (c.last_http_status + ' ERRO') : 'A tentar';
+            hv.style.color = 'var(--red)';
+          }
         } else {
           b.className = 'badge';
           b.style.background = '#7f1d1d';
@@ -231,6 +321,51 @@ function refreshData() {
         fv.style.color = (c.fail_count > 0) ? 'var(--red)' : 'var(--muted)';
         
         lastSyncTimeMs = c.last_sync_ms || 0;
+      }
+
+      // 2b. Estado da API Key do Portal
+      const keyConfigured = (c && typeof c.api_key_configured !== 'undefined')
+        ? !!c.api_key_configured
+        : !!data.portal_api_key_configured;
+      const keyMasked = (c && c.api_key_masked) ? c.api_key_masked : '';
+      const keyLen = (c && c.api_key_length) ? c.api_key_length : 0;
+
+      const keyBadge = document.getElementById('apiKeyStatusBadge');
+      const keyMaskedEl = document.getElementById('apiKeyMaskedVal');
+      const keyLenEl = document.getElementById('apiKeyLenVal');
+      const clearBtn = document.getElementById('btnClearApiKey');
+      const keyInput = document.getElementById('portalApiKeyInput');
+
+      if (keyBadge) {
+        if (keyConfigured) {
+          keyBadge.style.background = '#065f46';
+          keyBadge.style.color = '#6ee7b7';
+          keyBadge.innerHTML = '<i class="fa-solid fa-circle-check"></i> CONFIGURADA';
+        } else {
+          keyBadge.style.background = '#7f1d1d';
+          keyBadge.style.color = '#fca5a5';
+          keyBadge.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> NÃO CONFIGURADA';
+        }
+      }
+      if (keyMaskedEl) {
+        if (keyConfigured) {
+          keyMaskedEl.innerText = keyMasked || '****';
+          keyMaskedEl.style.color = 'var(--green)';
+        } else {
+          keyMaskedEl.innerText = 'Nenhuma API Key definida — o Portal pode rejeitar pedidos.';
+          keyMaskedEl.style.color = 'var(--yellow)';
+        }
+      }
+      if (keyLenEl) {
+        keyLenEl.innerText = keyConfigured ? (keyLen + ' caracteres') : '0 caracteres';
+      }
+      if (clearBtn) {
+        clearBtn.style.display = keyConfigured ? 'inline-flex' : 'none';
+      }
+      if (keyInput) {
+        keyInput.placeholder = keyConfigured
+          ? 'Introduza uma nova API Key para substituir a atual...'
+          : 'Cole aqui a API Key do Portal WindDragons...';
       }
 
       // 3. Tabela da Frota do Portal
@@ -290,9 +425,220 @@ function updateTimer() {
   }
 }
 
+function toggleApiKeyVisibility() {
+  const inp = document.getElementById('portalApiKeyInput');
+  const icon = document.getElementById('iconToggleApiKey');
+  if (!inp) return;
+  const show = inp.type === 'password';
+  inp.type = show ? 'text' : 'password';
+  if (icon) {
+    icon.className = show ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
+  }
+}
+
+function setApiKeyFeedback(msg, isError = false) {
+  const fb = document.getElementById('apiKeyFeedback');
+  if (!fb) return;
+  fb.style.color = isError ? 'var(--red)' : 'var(--green)';
+  fb.innerText = msg;
+}
+
+function savePortalApiKey(e) {
+  e.preventDefault();
+  const inp = document.getElementById('portalApiKeyInput');
+  const btn = document.getElementById('btnSaveApiKey');
+  const key = (inp ? inp.value : '').replace(/[\r\n]+/g, '').trim();
+  if (!key) {
+    setApiKeyFeedback('Introduza uma API Key válida antes de guardar.', true);
+    if (typeof showToast === 'function') showToast('Introduza uma API Key válida', true);
+    return;
+  }
+  if (btn) btn.disabled = true;
+  fetch('/api/portal/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ api_key: key })
+  })
+    .then(r => r.json())
+    .then(d => {
+      if (d.success) {
+        if (inp) {
+          inp.value = '';
+          inp.type = 'password';
+        }
+        const icon = document.getElementById('iconToggleApiKey');
+        if (icon) icon.className = 'fa-solid fa-eye';
+        setApiKeyFeedback(d.message || 'API Key guardada com sucesso!');
+        if (typeof showToast === 'function') showToast(d.message || 'API Key guardada!');
+        refreshData();
+        setTimeout(refreshData, 1500);
+      } else {
+        setApiKeyFeedback(d.message || 'Erro ao guardar API Key.', true);
+        if (typeof showToast === 'function') showToast(d.message || 'Erro ao guardar API Key', true);
+      }
+    })
+    .catch(() => {
+      setApiKeyFeedback('Erro de comunicação com a Estação Base.', true);
+      if (typeof showToast === 'function') showToast('Erro de comunicação', true);
+    })
+    .finally(() => {
+      if (btn) btn.disabled = false;
+    });
+}
+
+function clearPortalApiKey() {
+  if (!confirm('Tem a certeza que deseja remover a API Key do Portal?')) return;
+  const btn = document.getElementById('btnClearApiKey');
+  if (btn) btn.disabled = true;
+  fetch('/api/portal/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ api_key: '', clear: true })
+  })
+    .then(r => r.json())
+    .then(d => {
+      if (d.success) {
+        const inp = document.getElementById('portalApiKeyInput');
+        if (inp) inp.value = '';
+        setApiKeyFeedback(d.message || 'API Key removida.');
+        if (typeof showToast === 'function') showToast(d.message || 'API Key removida');
+        refreshData();
+      } else {
+        setApiKeyFeedback(d.message || 'Erro ao remover API Key.', true);
+      }
+    })
+    .catch(() => {
+      setApiKeyFeedback('Erro de comunicação com a Estação Base.', true);
+    })
+    .finally(() => {
+      if (btn) btn.disabled = false;
+    });
+}
+
 setInterval(refreshData, 1500);
 setInterval(updateTimer, 1000);
-document.addEventListener('DOMContentLoaded', refreshData);
+setInterval(() => fetchLastPortalJson(false), 3000);
+document.addEventListener('DOMContentLoaded', () => {
+  refreshData();
+  fetchLastPortalJson(true);
+});
+
+let lastPortalJsonData = null;
+let portalJsonTab = 'rx';
+let portalJsonPaused = false;
+let lastRenderedJsonText = '';
+
+function formatPrettyJson(raw) {
+  if (!raw || !raw.trim()) {
+    return portalJsonTab === 'tx'
+      ? 'Ainda não foi enviado nenhum pedido JSON para o Portal.'
+      : 'Ainda não foi recebida nenhuma resposta JSON do Portal.';
+  }
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch (e) {
+    return raw;
+  }
+}
+
+function setPortalJsonTab(tab) {
+  portalJsonTab = tab;
+  const rxBtn = document.getElementById('btnJsonTabRx');
+  const txBtn = document.getElementById('btnJsonTabTx');
+  if (rxBtn && txBtn) {
+    rxBtn.className = tab === 'rx' ? 'btn btn-primary' : 'btn btn-secondary';
+    txBtn.className = tab === 'tx' ? 'btn btn-primary' : 'btn btn-secondary';
+  }
+  renderLastPortalJson(true);
+}
+
+function togglePortalJsonPause() {
+  portalJsonPaused = !portalJsonPaused;
+  const btn = document.getElementById('btnToggleJsonPause');
+  if (btn) {
+    btn.innerHTML = portalJsonPaused
+      ? '<i class="fa-solid fa-play"></i> Retomar'
+      : '<i class="fa-solid fa-pause"></i> Pausar';
+  }
+}
+
+function renderLastPortalJson(force = false) {
+  const pre = document.getElementById('portalLastJsonPre');
+  if (!pre || !lastPortalJsonData) return;
+  const raw = portalJsonTab === 'tx'
+    ? (lastPortalJsonData.request_json || '')
+    : (lastPortalJsonData.response_json || '');
+  const formatted = formatPrettyJson(raw);
+  if (force || formatted !== lastRenderedJsonText) {
+    pre.textContent = formatted;
+    lastRenderedJsonText = formatted;
+  }
+}
+
+function fetchLastPortalJson(force = false) {
+  if (portalJsonPaused && !force) return;
+  fetch('/api/portal/last_json')
+    .then(r => r.json())
+    .then(d => {
+      lastPortalJsonData = d;
+      const httpBadge = document.getElementById('lastJsonHttpBadge');
+      const ageBadge = document.getElementById('lastJsonAgeBadge');
+      if (httpBadge) {
+        const code = d.http_status || 0;
+        if (code === 200 || code === 201) {
+          httpBadge.style.background = '#065f46';
+          httpBadge.style.color = '#6ee7b7';
+          httpBadge.innerText = 'HTTP ' + code + ' OK';
+        } else if (code !== 0) {
+          httpBadge.style.background = '#7f1d1d';
+          httpBadge.style.color = '#fca5a5';
+          httpBadge.innerText = 'HTTP ' + code;
+        } else {
+          httpBadge.style.background = '#334155';
+          httpBadge.style.color = '#cbd5e1';
+          httpBadge.innerText = 'HTTP --';
+        }
+      }
+      if (ageBadge) {
+        if (d.last_response_ms > 0 && d.uptime_ms >= d.last_response_ms) {
+          const sec = Math.floor((d.uptime_ms - d.last_response_ms) / 1000);
+          ageBadge.innerText = sec <= 1 ? 'Agora mesmo' : ('Há ' + sec + 's');
+        } else {
+          ageBadge.innerText = 'Sem dados';
+        }
+      }
+      renderLastPortalJson(force);
+    })
+    .catch(() => {});
+}
+
+function copyLastPortalJson() {
+  const pre = document.getElementById('portalLastJsonPre');
+  if (!pre) return;
+  const text = pre.textContent || '';
+  const done = () => {
+    if (typeof showToast === 'function') showToast('JSON copiado para a área de transferência!');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopyText(text, done));
+  } else {
+    fallbackCopyText(text, done);
+  }
+}
+
+function fallbackCopyText(text, onDone) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand('copy');
+    if (onDone) onDone();
+  } catch (e) {}
+  document.body.removeChild(ta);
+}
 </script>
 
   </main>

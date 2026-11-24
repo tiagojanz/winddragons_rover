@@ -13,6 +13,7 @@
 
 // WindDragons Telemetry & Command API
 #define WINDDRAGONS_API_URL   "https://winddragons.app/api/circuits/station/telemetry"
+#define WINDDRAGONS_DEFAULT_API_KEY ""
 
 // Interval to sync with Cloud (milliseconds)
 #define TELEMETRY_SYNC_INTERVAL_MS  3000

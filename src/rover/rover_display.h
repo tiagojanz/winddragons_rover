@@ -9,6 +9,7 @@
 #include "lora_protocol.h"
 #include "qrcode_helper.h"
 #include "rover_version.h"
+#include "sd_card_manager.h"
 #include "wifi_config_manager.h"
 #include <Arduino.h>
 #include <Arduino_GFX_Library.h>
@@ -79,7 +80,9 @@ enum RoverScreenPage : uint8_t {
       22, // Configurações -> Calibrar Norte (Alinhar BNO055 a 0° c/ Garmin)
   ROVER_PAGE_CONFIG_WIFI_NET_OPTS =
       23, // Configurações -> WiFi -> Opções da Rede (Ver Pass, Ligar, Editar, Esquecer)
-  ROVER_PAGE_COUNT = 24,
+  ROVER_PAGE_CONFIG_SD =
+      24, // Configurações -> Cartão SD (Estado, Detetar e Formatar FAT32)
+  ROVER_PAGE_COUNT = 25,
 
   // Aliases de compatibilidade
   ROVER_PAGE_NETWORK = ROVER_PAGE_CONFIG_WIFI,
@@ -154,7 +157,9 @@ public:
         _joyCalStep(0), _joyCalCenterX(1600), _joyCalCenterY(1600),
         _joyCalXLeft(50), _joyCalXRight(3200), _joyCalYUp(50),
         _joyCalYDown(3200), _joyCalPeakDist(0), _bootHoldPct(0),
-        _wifiConfig(nullptr), _feedbackUntilMs(0), _loraTxTelems(0),
+        _wifiConfig(nullptr), _sdCard(nullptr), _sdMenuIdx(0),
+        _sdConfirmActive(false), _sdConfirmCursorIdx(0), _feedbackUntilMs(0),
+        _loraTxTelems(0),
         _loraRxPolls(0), _loraLastRxSecAgo(999999), _loraSnr(0.0f),
         _loraHasContact(false), _motorMenuIdx(0), _compassMenuIdx(0),
         _wifiNetOptsIdx(0), _wifiNetOptsFromScan(false), _navWizStep(0),
@@ -204,6 +209,37 @@ public:
   uint8_t getBrightness() const { return _brightness; }
 
   void setWiFiConfigManager(WiFiConfigManager *wcm) { _wifiConfig = wcm; }
+
+  void setSDCardManager(SDCardManager *sd) { _sdCard = sd; }
+
+  void setSdProbeInfo(const SDCardManager::SDProbeInfo &info) {
+    _sdProbeInfo = info;
+    lastRender = 0;
+  }
+
+  const SDCardManager::SDProbeInfo &getSdProbeInfo() const {
+    return _sdProbeInfo;
+  }
+
+  uint8_t getSdMenuIdx() const { return _sdMenuIdx; }
+  void setSdMenuIdx(uint8_t idx) {
+    _sdMenuIdx = idx % 2;
+    lastRender = 0;
+  }
+
+  bool isSdConfirmActive() const { return _sdConfirmActive; }
+  void setSdConfirmActive(bool active) {
+    _sdConfirmActive = active;
+    if (active)
+      _sdConfirmCursorIdx = 0;
+    lastRender = 0;
+  }
+
+  uint8_t getSdConfirmCursorIdx() const { return _sdConfirmCursorIdx; }
+  void setSdConfirmCursorIdx(uint8_t idx) {
+    _sdConfirmCursorIdx = idx % 2;
+    lastRender = 0;
+  }
 
   void setLoraStats(uint32_t txTelems, uint32_t rxPolls, uint32_t lastRxSecAgo,
                     float snr, bool hasContact) {
@@ -368,7 +404,7 @@ public:
 
   uint8_t getConfigMenuIdx() const { return _configMenuIdx; }
   void setConfigMenuIdx(uint8_t idx) {
-    _configMenuIdx = idx % 9;
+    _configMenuIdx = idx % 10;
     lastRender = 0;
   }
 
@@ -1351,7 +1387,7 @@ public:
       case ROVER_PAGE_CONFIG_MENU:
         renderConfigMenuPage(roverId, gps, batt, joyInvX, joyInvY,
                              actuators.isMotorInverted(), isApMode, ip, lastRssi,
-                             failsafeActive);
+                             failsafeActive, sdOk);
         break;
       case ROVER_PAGE_CONFIG_WIFI:
         renderNetworkPage(isApMode, ip, ssid, wifiRssi, apClients, apPassword);
@@ -1404,6 +1440,9 @@ public:
         break;
       case ROVER_PAGE_CONFIG_COMPASS:
         renderCompassCalPage(gps);
+        break;
+      case ROVER_PAGE_CONFIG_SD:
+        renderSdConfigPage(sdOk);
         break;
       default:
         renderHomePage(roverId, gps, batt, motorStatus, lastRssi,
@@ -1473,6 +1512,57 @@ public:
     canvas->print("Aguarde (ate 8 segundos)...");
 
     renderFooter("A estabelecer ligacao WiFi...");
+    display.drawPixelBuffer(0, 0, LCD_WIDTH - 1, LCD_HEIGHT - 1,
+                            canvas->getFramebuffer());
+  }
+
+  void showSdFormattingScreen(uint64_t cardSizeMB = 0) {
+    if (!canvas)
+      return;
+    pinMode(PIN_SD_CS, OUTPUT);
+    digitalWrite(PIN_SD_CS, HIGH);
+
+    canvas->fillScreen(UI_BLACK);
+    canvas->fillRect(0, 0, SCREEN_W, 24, UI_NAVY);
+    canvas->setTextSize(1);
+    canvas->setTextColor(UI_CYAN);
+    canvas->setCursor(8, 8);
+    canvas->print("CONFIG > FORMATAR CARTAO SD");
+
+    canvas->fillRect(12, 34, 296, 106, UI_PANEL_BG);
+    canvas->drawRect(12, 34, 296, 106, UI_ORANGE);
+    canvas->fillRect(12, 34, 4, 106, UI_ORANGE);
+
+    canvas->setTextSize(2);
+    canvas->setTextColor(UI_YELLOW);
+    canvas->setCursor(24, 46);
+    canvas->print("A FORMATAR FAT32...");
+
+    canvas->setTextSize(1);
+    canvas->setTextColor(UI_WHITE);
+    canvas->setCursor(24, 72);
+    if (cardSizeMB >= 1024ULL) {
+      canvas->printf("Cartao: %.1f GB (%llu MB)", cardSizeMB / 1024.0f,
+                     (unsigned long long)cardSizeMB);
+    } else if (cardSizeMB > 0) {
+      canvas->printf("Cartao: %llu MB", (unsigned long long)cardSizeMB);
+    } else {
+      canvas->print("A criar tabela MBR + FAT32...");
+    }
+
+    canvas->setTextColor(UI_LIGHTGREY);
+    canvas->setCursor(24, 88);
+    canvas->print("A criar tabela MBR + FAT32...");
+
+    canvas->setTextColor(UI_RED);
+    canvas->setCursor(24, 106);
+    canvas->print("NAO DESLIGUE NEM RETIRE O SD!");
+
+    canvas->setTextColor(UI_CYAN);
+    canvas->setCursor(24, 122);
+    canvas->print("Pode demorar ate 30s...");
+
+    renderFooter("A formatar MicroSD... Aguarde...");
     display.drawPixelBuffer(0, 0, LCD_WIDTH - 1, LCD_HEIGHT - 1,
                             canvas->getFramebuffer());
   }
@@ -1797,7 +1887,7 @@ private:
       canvas->setTextSize(1);
       canvas->setTextColor(sel ? UI_WHITE : UI_LIGHTGREY);
       canvas->setCursor(x + 10, y + 34);
-      canvas->print("WiFi, Bat, Joy, ID, FW, LoRa");
+      canvas->print("WiFi, Bat, Joy, SD, FW, LoRa");
     }
 
     // Rodapé do Painel Direito
@@ -1946,6 +2036,11 @@ private:
       canvas->print("CONFIG > ");
       canvas->setTextColor(UI_YELLOW);
       canvas->print("CALIBRAR NORTE (0)");
+      break;
+    case ROVER_PAGE_CONFIG_SD:
+      canvas->print("CONFIG > ");
+      canvas->setTextColor(UI_YELLOW);
+      canvas->print("CARTAO SD");
       break;
     default:
       canvas->printf("ROVER-%02d", _roverId);
@@ -2464,20 +2559,22 @@ private:
   }
 
   // =========================================================================
-  // SUBMENU: CONFIGURAÇÕES (WIFI, BATERIA, JOYSTICK, ID, FIRMWARE, LORA)
+  // SUBMENU: CONFIGURAÇÕES (WIFI, BATERIA, JOYSTICK, ..., LORA, CARTAO SD)
   // =========================================================================
   void renderConfigMenuPage(uint8_t roverId, GPSTracker &gps,
                             BatteryMonitor &batt, bool joyInvX, bool joyInvY,
                             bool motorInverted, bool isApMode, const char *ip,
-                            int16_t lastRssi, bool failsafeActive) {
+                            int16_t lastRssi, bool failsafeActive,
+                            bool sdOk) {
     (void)roverId;
     String mac = getDeviceMacAddress();
 
-    const uint8_t total = 9;
+    const uint8_t total = 10;
     const uint8_t visibleRows = 4;
-    const char *titles[9] = {"WIFI",      "BATERIA",    "JOYSTICK",
-                             "MOTOR",     "CAL. NORTE", "TESTE NAV",
-                             "ID",        "FIRMWARE",   "LORA"};
+    const char *titles[10] = {"WIFI",      "BATERIA",    "JOYSTICK",
+                              "MOTOR",     "CAL. NORTE", "TESTE NAV",
+                              "ID",        "FIRMWARE",   "LORA",
+                              "CARTAO SD"};
 
     if (_configMenuIdx >= total)
       _configMenuIdx = 0;
@@ -2544,7 +2641,7 @@ private:
         canvas->setTextColor(UI_LIGHTGREY);
         canvas->setCursor(x + 124, y + 10);
         canvas->printf("M:%s | C6:%s", ROVER_LAFVIN_VERSION, _c6Version);
-      } else {
+      } else if (i == 8) {
         canvas->setTextColor(failsafeActive
                                  ? UI_RED
                                  : (_loraHasContact ? UI_GREEN : UI_LIGHTGREY));
@@ -2555,6 +2652,20 @@ private:
           canvas->printf("433MHz | %d dBm", lastRssi);
         } else {
           canvas->print("433MHz | A aguardar");
+        }
+      } else {
+        canvas->setCursor(x + 128, y + 10);
+        if (sdOk && _sdCard) {
+          canvas->setTextColor(UI_GREEN);
+          uint64_t mb = _sdCard->getCardSizeMB();
+          if (mb >= 1024ULL) {
+            canvas->printf("OK | %.1fGB FAT32", mb / 1024.0f);
+          } else {
+            canvas->printf("OK | %lluMB FAT", (unsigned long long)mb);
+          }
+        } else {
+          canvas->setTextColor(UI_ORANGE);
+          canvas->print("NAO MONTADO / FORMATAR");
         }
       }
 
@@ -4357,6 +4468,201 @@ private:
     renderFooter("BOOT/X->: Aplicar | Y: Opcao | <-X: Sair");
   }
 
+  // =========================================================================
+  // CONFIGURAÇÕES -> CARTAO SD (ESTADO, DETETAR E FORMATAR FAT32)
+  // =========================================================================
+  void renderSdConfigPage(bool sdOk) {
+    bool cardPresent = false;
+    bool mounted = false;
+    uint8_t cardType = CARD_NONE;
+    uint64_t cardSizeMB = 0;
+    uint64_t totalBytes = 0;
+    uint64_t freeBytes = 0;
+
+    if (sdOk && _sdCard && _sdCard->isReady()) {
+      cardPresent = true;
+      mounted = true;
+      cardType = _sdCard->getCardType();
+      cardSizeMB = _sdCard->getCardSizeMB();
+      totalBytes = _sdCard->getTotalBytes();
+      freeBytes = _sdCard->getFreeBytes();
+    } else {
+      cardPresent = _sdProbeInfo.cardPresent;
+      mounted = _sdProbeInfo.mounted;
+      cardType = _sdProbeInfo.cardType;
+      cardSizeMB = _sdProbeInfo.cardSizeMB;
+      totalBytes = _sdProbeInfo.totalBytes;
+      freeBytes = _sdProbeInfo.freeBytes;
+    }
+
+    // 1. Card Superior: Estado e Capacidade do Cartão MicroSD (x=6, y=26, w=308, h=46)
+    uint16_t statusCol = mounted ? UI_GREEN : (cardPresent ? UI_ORANGE : UI_RED);
+    canvas->fillRect(6, 26, 308, 46, UI_PANEL_BG);
+    canvas->drawRect(6, 26, 308, 46, statusCol);
+    canvas->fillRect(6, 26, 4, 46, statusCol);
+
+    canvas->setTextSize(1);
+    canvas->setTextColor(UI_LIGHTGREY);
+    canvas->setCursor(16, 30);
+    if (cardPresent) {
+      canvas->printf("MICRO SD (%s):",
+                     SDCardManager::cardTypeToStr(cardType));
+    } else {
+      canvas->print("ESTADO DO LEITOR MICRO SD:");
+    }
+
+    canvas->setTextSize(2);
+    canvas->setTextColor(statusCol);
+    canvas->setCursor(16, 40);
+    if (mounted) {
+      canvas->print("FAT32 MONTADO");
+    } else if (cardPresent) {
+      canvas->print("NAO FORMATADO");
+    } else {
+      canvas->print("SEM CARTAO SD");
+    }
+
+    canvas->setTextSize(1);
+    canvas->setCursor(16, 59);
+    if (mounted) {
+      canvas->setTextColor(UI_CYAN);
+      uint64_t totMB = totalBytes / (1024ULL * 1024ULL);
+      uint64_t freeMB = freeBytes / (1024ULL * 1024ULL);
+      if (totMB >= 1024ULL) {
+        canvas->printf("Cap:%.1fGB | Tot:%.1fGB | Livre:%.1fGB",
+                       cardSizeMB / 1024.0f, totMB / 1024.0f,
+                       freeMB / 1024.0f);
+      } else {
+        canvas->printf("Cap:%lluMB | Tot:%lluMB | Livre:%lluMB",
+                       (unsigned long long)cardSizeMB,
+                       (unsigned long long)totMB,
+                       (unsigned long long)freeMB);
+      }
+    } else if (cardPresent) {
+      canvas->setTextColor(UI_YELLOW);
+      if (cardSizeMB >= 1024ULL) {
+        canvas->printf("Detetado: %.1f GB (Sem FAT32 valido)",
+                       cardSizeMB / 1024.0f);
+      } else {
+        canvas->printf("Detetado: %llu MB (Sem FAT32 valido)",
+                       (unsigned long long)cardSizeMB);
+      }
+    } else {
+      canvas->setTextColor(UI_LIGHTGREY);
+      canvas->print("Insira um MicroSD e prima DETETAR SD");
+    }
+
+    // 2. Dois Itens Selecionáveis: DETETAR SD e FORMATAR FAT32
+    for (uint8_t i = 0; i < 2; ++i) {
+      bool sel = (_sdMenuIdx == i);
+      int x = 6;
+      int y = 76 + i * 36;
+      int w = 308;
+      int h = 32;
+
+      uint16_t borderCol = UI_CARD_BG;
+      uint16_t accentCol = UI_CYAN;
+      if (sel) {
+        borderCol = (i == 1 && cardPresent) ? UI_RED : UI_CYAN;
+        accentCol = (i == 1 && cardPresent) ? UI_RED : UI_CYAN;
+      }
+
+      canvas->fillRect(x, y, w, h, sel ? UI_NAVY : UI_PANEL_BG);
+      canvas->drawRect(x, y, w, h, borderCol);
+      if (sel) {
+        canvas->fillRect(x, y, 4, h, accentCol);
+      }
+
+      if (i == 0) {
+        canvas->setTextSize(2);
+        canvas->setTextColor(sel ? UI_YELLOW : UI_WHITE);
+        canvas->setCursor(x + 12, y + 8);
+        canvas->print("DETETAR SD");
+
+        canvas->setTextSize(1);
+        canvas->setTextColor(sel ? UI_CYAN : UI_LIGHTGREY);
+        canvas->setCursor(x + 188, y + 12);
+        canvas->print("[REMONTAR / LER]");
+      } else {
+        canvas->setTextSize(2);
+        canvas->setTextColor(
+            cardPresent ? (sel ? UI_YELLOW : UI_ORANGE) : UI_DARKGREY);
+        canvas->setCursor(x + 12, y + 8);
+        canvas->print("FORMATAR FAT32");
+
+        canvas->setTextSize(1);
+        canvas->setTextColor(
+            cardPresent ? (sel ? UI_RED : UI_ORANGE) : UI_DARKGREY);
+        canvas->setCursor(x + 214, y + 12);
+        canvas->print("[APAGA TUDO]");
+      }
+    }
+
+    // 3. Modal de Confirmação antes de apagar o cartão
+    if (_sdConfirmActive) {
+      int mx = 18, my = 30, mw = 284, mh = 112;
+      canvas->fillRect(mx - 2, my - 2, mw + 4, mh + 4, UI_BLACK);
+      canvas->fillRect(mx, my, mw, mh, UI_PANEL_BG);
+      canvas->drawRect(mx, my, mw, mh, UI_RED);
+
+      canvas->fillRect(mx + 1, my + 1, mw - 2, 20, UI_RED);
+      canvas->setTextSize(1);
+      canvas->setTextColor(UI_WHITE);
+      canvas->setCursor(mx + 42, my + 7);
+      canvas->print("CONFIRMAR FORMATACAO FAT32?");
+
+      canvas->setTextSize(1);
+      canvas->setTextColor(UI_YELLOW);
+      canvas->setCursor(mx + 46, my + 27);
+      canvas->print("ATENCAO: APAGA TODOS OS DADOS!");
+
+      canvas->setTextColor(UI_CYAN);
+      canvas->setCursor(mx + 46, my + 40);
+      if (cardSizeMB >= 1024ULL) {
+        canvas->printf("%s | %.1f GB (%llu MB)",
+                       SDCardManager::cardTypeToStr(cardType),
+                       cardSizeMB / 1024.0f, (unsigned long long)cardSizeMB);
+      } else {
+        canvas->printf("%s | %llu MB",
+                       SDCardManager::cardTypeToStr(cardType),
+                       (unsigned long long)cardSizeMB);
+      }
+
+      bool selCancel = (_sdConfirmCursorIdx == 0);
+      int b1x = mx + 12, b1y = my + 56, b1w = 122, b1h = 34;
+      canvas->fillRect(b1x, b1y, b1w, b1h, selCancel ? UI_NAVY : UI_CARD_BG);
+      canvas->drawRect(b1x, b1y, b1w, b1h, selCancel ? UI_CYAN : UI_DARKGREY);
+      if (selCancel) {
+        canvas->drawRect(b1x + 1, b1y + 1, b1w - 2, b1h - 2, UI_YELLOW);
+      }
+      canvas->setTextSize(2);
+      canvas->setTextColor(selCancel ? UI_YELLOW : UI_LIGHTGREY);
+      canvas->setCursor(b1x + 13, b1y + 9);
+      canvas->print("CANCELAR");
+
+      bool selFmt = (_sdConfirmCursorIdx == 1);
+      int b2x = mx + 150, b2y = my + 56, b2w = 122, b2h = 34;
+      canvas->fillRect(b2x, b2y, b2w, b2h, selFmt ? UI_RED : UI_CARD_BG);
+      canvas->drawRect(b2x, b2y, b2w, b2h, selFmt ? UI_YELLOW : UI_DARKGREY);
+      if (selFmt) {
+        canvas->drawRect(b2x + 1, b2y + 1, b2w - 2, b2h - 2, UI_WHITE);
+      }
+      canvas->setTextSize(2);
+      canvas->setTextColor(selFmt ? UI_WHITE : UI_LIGHTGREY);
+      canvas->setCursor(b2x + 13, b2y + 9);
+      canvas->print("FORMATAR");
+
+      canvas->setTextSize(1);
+      canvas->setTextColor(UI_LIGHTGREY);
+      canvas->setCursor(mx + 22, my + 97);
+      canvas->print("X/Y: Escolher | BOOT: Confirmar | MODE: Sair");
+
+      renderFooter("X/Y: Escolher | BOOT: Confirmar | MODE: Sair");
+    } else {
+      renderFooter("<-X: Config | Y: Opcao | BOOT/X->: Executar");
+    }
+  }
+
   ST7789Display display;
   Arduino_Canvas *canvas;
   RoverScreenPage currentPage;
@@ -4399,6 +4705,11 @@ private:
   char _wifiTargetSsid[36];
   char _wifiPassBuf[64];
   WiFiConfigManager *_wifiConfig;
+  SDCardManager *_sdCard;
+  SDCardManager::SDProbeInfo _sdProbeInfo;
+  uint8_t _sdMenuIdx;
+  bool _sdConfirmActive;
+  uint8_t _sdConfirmCursorIdx;
   char _feedbackMsg[44];
   uint32_t _feedbackUntilMs;
 

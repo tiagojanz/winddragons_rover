@@ -18,7 +18,7 @@ public:
   BaseNetwork(FleetManager &fleet, WiFiConfigManager &wifi)
       : fleetManager(fleet), wifiConfig(wifi), lastSyncTime(0),
         lastHttpStatus(0), syncSuccess(false), successCount(0), failCount(0),
-        consecutiveFails(0) {}
+        consecutiveFails(0), lastResponseMs(0) {}
 
   void begin() {
     // Conexão e fallback AP geridos pelo WiFiConfigManager
@@ -31,6 +31,13 @@ public:
   uint32_t getLastSyncTime() const { return lastSyncTime; }
   uint32_t getSuccessCount() const { return successCount; }
   uint32_t getFailCount() const { return failCount; }
+  const String &getLastResponseJson() const { return lastResponseJson; }
+  const String &getLastRequestJson() const { return lastRequestJson; }
+  uint32_t getLastResponseMs() const { return lastResponseMs; }
+  void triggerImmediateSync() {
+    lastSyncTime = 0;
+    consecutiveFails = 0;
+  }
 
   void update() {
     uint32_t now = millis();
@@ -157,25 +164,47 @@ private:
 
       https.addHeader("Content-Type", "application/json");
       https.addHeader("Connection", "close");
+      const String &apiKey = fleetManager.getPortalApiKey();
+      if (apiKey.length() > 0) {
+        https.addHeader("X-API-Key", apiKey);
+      }
 
       httpResponseCode = https.POST(requestBody);
+      lastRequestJson = capJsonPayload(requestBody, 2048);
       requestBody = String(); // Libertar imediatamente o body de envio
       lastHttpStatus = httpResponseCode;
 
-      if (httpResponseCode == HTTP_CODE_OK || httpResponseCode == 201) {
+      if (httpResponseCode > 0) {
         responsePayload = https.getString();
-      } else {
+      }
+      if (httpResponseCode != HTTP_CODE_OK && httpResponseCode != 201) {
         Serial.printf("[HTTP] POST failed, error: %d - %s (falhas: %u | "
                       "FreeHeap: %u | MaxAlloc: %u)\n",
                       httpResponseCode,
                       https.errorToString(httpResponseCode).c_str(),
                       failCount + 1, (unsigned)ESP.getFreeHeap(),
                       (unsigned)ESP.getMaxAllocHeap());
+        if ((httpResponseCode == 401 || httpResponseCode == 403) &&
+            (consecutiveFails == 0 || (failCount % 6 == 0))) {
+          Serial.println("[HTTP] Autenticacao rejeitada pelo Portal (401/403). "
+                         "Verifique a API Key em /portal.");
+          webConsole.log("[PORTAL] Erro de autenticacao (HTTP 401/403) - "
+                         "verifique a API Key em /portal");
+        }
       }
 
       https.end();
       client.stop();
     } // <-- Destrói WiFiClientSecure e liberta todos os buffers SSL aqui!
+
+    lastResponseMs = millis();
+    if (httpResponseCode > 0) {
+      lastResponseJson = capJsonPayload(responsePayload, 4096);
+    } else {
+      lastResponseJson =
+          String("{\"error\":\"HTTP transport error\",\"code\":") +
+          String(httpResponseCode) + "}";
+    }
 
     // 3. Processar resposta já com os ~42KB de SSL livres na heap
     if (httpResponseCode == HTTP_CODE_OK || httpResponseCode == 201) {
@@ -196,6 +225,13 @@ private:
       failCount++;
       consecutiveFails++;
     }
+  }
+
+  static String capJsonPayload(const String &src, size_t maxBytes) {
+    if (src.length() <= maxBytes) {
+      return src;
+    }
+    return src.substring(0, maxBytes) + "\n... [truncado]";
   }
 
   static void printFullJsonToSerial(const char *prefix, const String &payload) {
@@ -430,4 +466,7 @@ private:
   uint32_t consecutiveFails;
   int lastHttpStatus;
   bool syncSuccess;
+  String lastResponseJson;
+  String lastRequestJson;
+  uint32_t lastResponseMs;
 };

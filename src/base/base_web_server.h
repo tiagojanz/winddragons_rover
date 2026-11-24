@@ -386,21 +386,11 @@ private:
     });
 
     _server.on("/portal", [this]() {
-      if (_wifi.isAPMode()) {
-        _server.sendHeader("Location", "/wifi");
-        _server.send(302, "text/plain", "");
-        return;
-      }
       if (tryServeSdFile("/www/portal.html"))
         return;
       handlePortalPage();
     });
     _server.on("/cloud", [this]() {
-      if (_wifi.isAPMode()) {
-        _server.sendHeader("Location", "/wifi");
-        _server.send(302, "text/plain", "");
-        return;
-      }
       if (tryServeSdFile("/www/portal.html"))
         return;
       handlePortalPage();
@@ -537,6 +527,12 @@ private:
     _server.on("/api/control/c6_led", [this]() { handleApiC6LedControl(); });
     _server.on("/api/control/rover_leds",
                [this]() { handleApiRoverLedAnims(); });
+    _server.on("/api/portal/config", HTTP_GET,
+               [this]() { handleApiPortalConfigGet(); });
+    _server.on("/api/portal/config", HTTP_POST,
+               [this]() { handleApiPortalConfigPost(); });
+    _server.on("/api/portal/last_json", HTTP_GET,
+               [this]() { handleApiPortalLastJson(); });
 
     // Controle de atuadores e comandos
     _server.on("/api/control/actuator", [this]() { handleApiActuator(); });
@@ -780,6 +776,8 @@ private:
       html += "<a href='/wifi' class='nav-item " +
               String(activeTab == "wifi" ? "active" : "") +
               "'>Configuração WiFi (Modo AP)</a>";
+      html += "<a href='/portal' class='nav-item " +
+              String(activeTab == "portal" ? "active" : "") + "'>☁️ Portal</a>";
       html += "<a href='/config' class='nav-item " +
               String(activeTab == "config" ? "active" : "") +
               "'>⚙️ Configuração</a>";
@@ -1523,6 +1521,52 @@ private:
     html += "</div></div>";
     html += "</div>";
 
+    // Card: Autenticação do Portal (API Key)
+    bool hasApiKey = _fleet.hasPortalApiKey();
+    String maskedKey = _fleet.getPortalApiKeyMasked();
+    size_t keyLen = _fleet.getPortalApiKey().length();
+    html += "<div class='card'>";
+    html += "<div class='card-title'><span>🔑 Autenticação do Portal (API Key)</span>";
+    if (hasApiKey) {
+      html += "<span id='apiKeyStatusBadge' class='badge' "
+              "style='background:#065f46;color:#6ee7b7;'>CHAVE CONFIGURADA</span>";
+    } else {
+      html += "<span id='apiKeyStatusBadge' class='badge' "
+              "style='background:#7f1d1d;color:#fca5a5;'>NÃO CONFIGURADA</span>";
+    }
+    html += "</div>";
+    html += "<p style='color:var(--muted);font-size:0.875rem;margin-bottom:12px;'>"
+            "Chave enviada automaticamente no cabeçalho HTTP <code>X-API-Key</code> "
+            "em todas as comunicações com o Portal WindDragons.</p>";
+    html += "<div class='stat-box' style='margin-bottom:14px;'>"
+            "<div class='stat-label'>Estado Atual da Chave</div>"
+            "<div class='stat-value' id='apiKeyMaskedVal' "
+            "style='font-family:monospace;font-size:1rem;color:" +
+            String(hasApiKey ? "var(--green)" : "var(--yellow)") + ";'>" +
+            (hasApiKey ? (maskedKey + " (" + String((unsigned)keyLen) + " caracteres)")
+                       : String("Sem API Key definida")) +
+            "</div></div>";
+    html += "<form onsubmit='savePortalApiKey(event)'>";
+    html += "<div class='form-group'><label class='stat-label'>Nova API Key do Portal:</label>"
+            "<div style='display:flex;gap:8px;align-items:center;margin-top:6px;'>"
+            "<input type='password' id='portalApiKeyInput' autocomplete='off' spellcheck='false' "
+            "placeholder='" +
+            String(hasApiKey ? "Introduza nova API Key para substituir..."
+                             : "Cole aqui a API Key do Portal WindDragons...") +
+            "' style='margin-top:0;flex:1;font-family:monospace;'>"
+            "<button type='button' id='btnToggleApiKey' onclick='toggleApiKeyVisibility()' "
+            "class='btn btn-secondary' style='padding:10px 14px;'>Mostrar</button>"
+            "</div></div>";
+    html += "<div class='btn-group'>"
+            "<button type='submit' class='btn btn-primary'>Guardar API Key</button>";
+    if (hasApiKey) {
+      html += "<button type='button' id='btnClearApiKey' onclick='clearPortalApiKey()' "
+              "class='btn btn-danger'>Remover Chave</button>";
+    }
+    html += "</div>"
+            "<div id='apiKeyFeedback' style='margin-top:10px;font-size:0.85rem;'></div>"
+            "</form></div>";
+
     // Tabela de Rovers do Portal
     html += "<div class='card'>";
     html += "<div class='card-title'><span>Rovers da Missão (Enviados pelo "
@@ -1577,6 +1621,61 @@ private:
       html += "</tbody></table></div>";
     }
     html += "</div>";
+
+    // Card: Última Comunicação JSON do Portal
+    html += "<div class='card'>";
+    html += "<div class='card-title'><span>📄 Última Comunicação JSON do Portal</span>"
+            "<span id='lastJsonHttpBadge' class='badge' style='background:#334155;color:#cbd5e1;'>--</span>"
+            "</div>";
+    html += "<div class='btn-group' style='margin-bottom:10px;'>"
+            "<button type='button' id='btnJsonTabRx' onclick=\"setPortalJsonTab('rx')\" class='btn btn-primary' style='padding:6px 12px;font-size:0.8rem;'>Resposta Portal (RX)</button>"
+            "<button type='button' id='btnJsonTabTx' onclick=\"setPortalJsonTab('tx')\" class='btn btn-secondary' style='padding:6px 12px;font-size:0.8rem;'>Pedido Base (TX)</button>"
+            "<button type='button' id='btnToggleJsonPause' onclick='togglePortalJsonPause()' class='btn btn-secondary' style='padding:6px 12px;font-size:0.8rem;'>Pausar</button>"
+            "<button type='button' onclick='copyLastPortalJson()' class='btn btn-secondary' style='padding:6px 12px;font-size:0.8rem;'>Copiar JSON</button>"
+            "<button type='button' onclick='fetchLastPortalJson(true)' class='btn btn-secondary' style='padding:6px 12px;font-size:0.8rem;'>Atualizar</button>"
+            "</div>";
+    html += "<pre id='portalLastJsonPre' style='background:#090e1a;border:1px solid var(--card-border);border-radius:10px;padding:12px;margin:0;max-height:420px;overflow:auto;font-family:monospace;font-size:0.8rem;line-height:1.45;color:#e2e8f0;white-space:pre-wrap;word-break:break-word;'>A carregar...</pre>";
+    html += "</div>";
+
+    html += "<script>"
+            "function toggleApiKeyVisibility(){"
+            "const inp=document.getElementById('portalApiKeyInput');"
+            "const btn=document.getElementById('btnToggleApiKey');"
+            "if(!inp)return;"
+            "const show=inp.type==='password';"
+            "inp.type=show?'text':'password';"
+            "if(btn)btn.innerText=show?'Ocultar':'Mostrar';"
+            "}"
+            "function savePortalApiKey(e){"
+            "e.preventDefault();"
+            "const inp=document.getElementById('portalApiKeyInput');"
+            "const fb=document.getElementById('apiKeyFeedback');"
+            "const key=(inp?inp.value:'').replace(/[\\r\\n]+/g,'').trim();"
+            "if(!key){if(fb){fb.style.color='var(--yellow)';fb.innerText='Introduza uma API Key válida antes de guardar.';}return;}"
+            "fetch('/api/portal/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({api_key:key})})"
+            ".then(r=>r.json()).then(d=>{"
+            "if(d.success){if(fb){fb.style.color='var(--green)';fb.innerText=d.message||'API Key guardada com sucesso!';}setTimeout(()=>location.reload(),800);}"
+            "else{if(fb){fb.style.color='var(--red)';fb.innerText=d.message||'Erro ao guardar API Key.';}}"
+            "}).catch(()=>{if(fb){fb.style.color='var(--red)';fb.innerText='Erro de comunicação com a Estação Base.';}});"
+            "}"
+            "function clearPortalApiKey(){"
+            "if(!confirm('Tem a certeza que deseja remover a API Key do Portal?'))return;"
+            "const fb=document.getElementById('apiKeyFeedback');"
+            "fetch('/api/portal/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({api_key:'',clear:true})})"
+            ".then(r=>r.json()).then(d=>{"
+            "if(d.success){if(fb){fb.style.color='var(--green)';fb.innerText=d.message||'API Key removida.';}setTimeout(()=>location.reload(),800);}"
+            "}).catch(()=>{if(fb){fb.style.color='var(--red)';fb.innerText='Erro de comunicação com a Estação Base.';}});"
+            "}"
+            "let lastPortalJsonData=null,portalJsonTab='rx',portalJsonPaused=false,lastRenderedJson='';"
+            "function formatPortalJson(raw){if(!raw)return 'Sem comunicação registada ainda.';try{return JSON.stringify(JSON.parse(raw),null,2);}catch(e){return raw;}}"
+            "function setPortalJsonTab(t){portalJsonTab=t;const rx=document.getElementById('btnJsonTabRx');const tx=document.getElementById('btnJsonTabTx');if(rx&&tx){rx.className=t==='rx'?'btn btn-primary':'btn btn-secondary';tx.className=t==='tx'?'btn btn-primary':'btn btn-secondary';}renderPortalJson(true);}"
+            "function togglePortalJsonPause(){portalJsonPaused=!portalJsonPaused;const b=document.getElementById('btnToggleJsonPause');if(b)b.innerText=portalJsonPaused?'Retomar':'Pausar';}"
+            "function renderPortalJson(force){const pre=document.getElementById('portalLastJsonPre');if(!pre||!lastPortalJsonData)return;const raw=portalJsonTab==='tx'?(lastPortalJsonData.request_json||''):(lastPortalJsonData.response_json||'');const txt=formatPortalJson(raw);if(force||txt!==lastRenderedJson){pre.textContent=txt;lastRenderedJson=txt;}}"
+            "function fetchLastPortalJson(force){if(portalJsonPaused&&!force)return;fetch('/api/portal/last_json').then(r=>r.json()).then(d=>{lastPortalJsonData=d;const b=document.getElementById('lastJsonHttpBadge');if(b)b.innerText=d.http_status?('HTTP '+d.http_status):'--';renderPortalJson(force);}).catch(()=>{});}"
+            "function copyLastPortalJson(){const pre=document.getElementById('portalLastJsonPre');if(!pre)return;const txt=pre.textContent||'';if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).catch(()=>{});}else{const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();document.execCommand('copy');document.body.removeChild(ta);}}"
+            "setInterval(()=>fetchLastPortalJson(false),3000);"
+            "document.addEventListener('DOMContentLoaded',()=>fetchLastPortalJson(true));"
+            "</script>";
 
     html += getHtmlFooter();
     _server.send(200, "text/html", html);
@@ -1914,6 +2013,7 @@ private:
     doc["wifi"]["rssi"] = _wifi.getRSSI();
     doc["selected_rover_id"] = _fleet.getSelectedRoverId();
     doc["portal_rovers_received"] = _fleet.hasReceivedRoversFromPortal();
+    doc["portal_api_key_configured"] = _fleet.hasPortalApiKey();
     doc["screen_brightness"] = _display ? _display->getBrightness() : 85;
     doc["display"]["brightness"] = _display ? _display->getBrightness() : 85;
     doc["display"]["screen_brightness"] =
@@ -1966,6 +2066,9 @@ private:
       cObj["endpoint"] = WINDDRAGONS_API_URL;
       cObj["circuit_id"] = _fleet.getCircuitId();
       cObj["circuit_name"] = _fleet.getMissionName();
+      cObj["api_key_configured"] = _fleet.hasPortalApiKey();
+      cObj["api_key_masked"] = _fleet.getPortalApiKeyMasked();
+      cObj["api_key_length"] = _fleet.getPortalApiKey().length();
     }
 
     FleetRover *sel = _fleet.getSelectedRover();
@@ -2094,6 +2197,7 @@ private:
     doc["mission_name"] = _fleet.getMissionName();
     doc["selected_rover_id"] = _fleet.getSelectedRoverId();
     doc["portal_rovers_received"] = _fleet.hasReceivedRoversFromPortal();
+    doc["portal_api_key_configured"] = _fleet.hasPortalApiKey();
     JsonArray mRLedAnims = doc["rover_led_mode_anims"].to<JsonArray>();
     for (uint8_t i = 0; i < 7; i++) {
       mRLedAnims.add(_fleet.getRoverLedModeAnim(i));
@@ -2602,6 +2706,86 @@ private:
     for (uint8_t i = 0; i < 7; i++) {
       outArr.add(masks[i]);
     }
+    String out;
+    serializeJson(res, out);
+    _server.send(200, "application/json", out);
+  }
+
+  void handleApiPortalConfigGet() {
+    JsonDocument res;
+    res["status"] = "ok";
+    res["api_key_configured"] = _fleet.hasPortalApiKey();
+    res["api_key_masked"] = _fleet.getPortalApiKeyMasked();
+    res["api_key_length"] = _fleet.getPortalApiKey().length();
+    res["endpoint"] = WINDDRAGONS_API_URL;
+    String out;
+    serializeJson(res, out);
+    _server.send(200, "application/json", out);
+  }
+
+  void handleApiPortalConfigPost() {
+    bool hasKeyField = false;
+    bool clearFlag = false;
+    String newKey;
+
+    if (_server.hasArg("plain")) {
+      JsonDocument doc;
+      DeserializationError err = deserializeJson(doc, _server.arg("plain"));
+      if (err) {
+        _server.send(400, "application/json",
+                     "{\"status\":\"error\",\"success\":false,\"message\":\"JSON inválido\"}");
+        return;
+      }
+      clearFlag = doc["clear"] | false;
+      if (doc["api_key"].is<const char *>()) {
+        newKey = doc["api_key"].as<const char *>();
+        hasKeyField = true;
+      }
+    } else if (_server.hasArg("api_key")) {
+      newKey = _server.arg("api_key");
+      hasKeyField = true;
+    }
+
+    if (clearFlag) {
+      _fleet.setPortalApiKey("", true);
+    } else if (hasKeyField) {
+      _fleet.setPortalApiKey(newKey, true);
+    } else {
+      _server.send(400, "application/json",
+                   "{\"status\":\"error\",\"success\":false,\"message\":\"Campo 'api_key' em falta\"}");
+      return;
+    }
+
+    if (_network) {
+      _network->triggerImmediateSync();
+    }
+
+    JsonDocument res;
+    res["status"] = "ok";
+    res["success"] = true;
+    res["api_key_configured"] = _fleet.hasPortalApiKey();
+    res["api_key_masked"] = _fleet.getPortalApiKeyMasked();
+    res["api_key_length"] = _fleet.getPortalApiKey().length();
+    res["message"] = _fleet.hasPortalApiKey()
+                         ? "API Key guardada com sucesso!"
+                         : "API Key removida.";
+    String out;
+    serializeJson(res, out);
+    _server.send(200, "application/json", out);
+  }
+
+  void handleApiPortalLastJson() {
+    JsonDocument res;
+    res["status"] = "ok";
+    res["http_status"] = _network ? _network->getLastHttpStatus() : 0;
+    res["sync_success"] = _network ? _network->isSyncSuccess() : false;
+    res["success_count"] = _network ? _network->getSuccessCount() : 0;
+    res["fail_count"] = _network ? _network->getFailCount() : 0;
+    res["last_response_ms"] = _network ? _network->getLastResponseMs() : 0;
+    res["uptime_ms"] = millis();
+    res["endpoint"] = WINDDRAGONS_API_URL;
+    res["response_json"] = _network ? _network->getLastResponseJson() : "";
+    res["request_json"] = _network ? _network->getLastRequestJson() : "";
     String out;
     serializeJson(res, out);
     _server.send(200, "application/json", out);

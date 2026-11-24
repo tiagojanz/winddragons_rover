@@ -6,6 +6,12 @@
 #include <SPI.h>
 #include <vector>
 #include "config_common.h"
+#include <sd_diskio.h>
+extern "C" {
+#include <ff.h>
+#include <diskio.h>
+#include <esp_task_wdt.h>
+}
 
 /**
  * SDCardManager - Driver e Utilitário de Sistema de Ficheiros para MicroSD
@@ -130,8 +136,8 @@ public:
     /**
      * Retorna a descrição amigável do tipo de cartão
      */
-    const char* getCardTypeStr() const {
-        switch (_cardType) {
+    static const char* cardTypeToStr(uint8_t cardType) {
+        switch (cardType) {
             case CARD_MMC:     return "MMC";
             case CARD_SD:      return "SDSC";
             case CARD_SDHC:    return "SDHC / SDXC";
@@ -139,6 +145,204 @@ public:
             case CARD_NONE:
             default:           return "NENHUM";
         }
+    }
+
+    const char* getCardTypeStr() const {
+        return cardTypeToStr(_cardType);
+    }
+
+    struct SDProbeInfo {
+        bool cardPresent = false;
+        bool mounted = false;
+        uint8_t cardType = CARD_NONE;
+        uint64_t cardSizeMB = 0;
+        uint64_t totalBytes = 0;
+        uint64_t freeBytes = 0;
+    };
+
+    /**
+     * Deteta fisicamente o cartão SD e verifica se tem sistema de ficheiros válido.
+     * Distingue cartão ausente, cartão presente não formatado, e cartão montado em FAT32.
+     */
+    bool probeCard(SDProbeInfo &info, bool forceReprobe = false,
+                   SPIClass &spiBus = SPI, uint32_t frequency = 20000000) {
+        info = SDProbeInfo();
+
+        if (forceReprobe) {
+            end();
+            SD.end();
+        }
+
+        if (_initialized) {
+            refreshStorageInfo();
+            info.cardPresent = true;
+            info.mounted = true;
+            info.cardType = _cardType;
+            info.cardSizeMB = _cardSizeMB;
+            info.totalBytes = _totalBytes;
+            info.freeBytes = _freeBytes;
+            return true;
+        }
+
+        if (begin(_csPin, spiBus, frequency)) {
+            info.cardPresent = true;
+            info.mounted = true;
+            info.cardType = _cardType;
+            info.cardSizeMB = _cardSizeMB;
+            info.totalBytes = _totalBytes;
+            info.freeBytes = _freeBytes;
+            return true;
+        }
+
+        // Cartão pode estar inserido sem tabela FAT válida (ex: exFAT ou bruto)
+        SD.end();
+        pinMode(PIN_LCD_CS, OUTPUT);
+        digitalWrite(PIN_LCD_CS, HIGH);
+        pinMode(_csPin, OUTPUT);
+        digitalWrite(_csPin, HIGH);
+        spiBus.begin(PIN_SD_SCLK, PIN_SD_MISO, PIN_SD_MOSI, -1);
+
+        uint8_t pdrv = sdcard_init(_csPin, &spiBus, 4000000);
+        if (pdrv != 0xFF) {
+            DSTATUS st = disk_initialize(pdrv);
+            sdcard_type_t ctype = sdcard_type(pdrv);
+            uint32_t sectors = sdcard_num_sectors(pdrv);
+            uint32_t secSize = sdcard_sector_size(pdrv);
+            sdcard_uninit(pdrv);
+            digitalWrite(_csPin, HIGH);
+
+            if (!(st & STA_NOINIT) && ctype != CARD_NONE && sectors > 0) {
+                info.cardPresent = true;
+                info.mounted = false;
+                info.cardType = ctype;
+                info.cardSizeMB = ((uint64_t)sectors * (uint64_t)(secSize > 0 ? secSize : 512)) / (1024ULL * 1024ULL);
+                return true;
+            }
+        }
+
+        digitalWrite(_csPin, HIGH);
+        return false;
+    }
+
+    /**
+     * Formata o cartão MicroSD em FAT32 (MBR + FAT32 via FatFs f_mkfs) e remonta-o.
+     * Funciona em cartões não formatados, exFAT ou já formatados em FAT.
+     */
+    bool formatCard(String *outErr = nullptr, SPIClass &spiBus = SPI, uint32_t frequency = 20000000) {
+        auto setErr = [&](const String &msg) {
+            if (outErr) *outErr = msg;
+        };
+
+        end();
+        SD.end();
+
+        pinMode(PIN_LCD_CS, OUTPUT);
+        digitalWrite(PIN_LCD_CS, HIGH);
+        pinMode(_csPin, OUTPUT);
+        digitalWrite(_csPin, HIGH);
+        spiBus.begin(PIN_SD_SCLK, PIN_SD_MISO, PIN_SD_MOSI, -1);
+
+        uint32_t freqs[2] = {frequency, 4000000};
+        uint8_t attempts = (frequency > 4000000) ? 2 : 1;
+        bool mkfsOk = false;
+
+        for (uint8_t attempt = 0; attempt < attempts; ++attempt) {
+            uint32_t tryFreq = freqs[attempt];
+            uint8_t pdrv = sdcard_init(_csPin, &spiBus, tryFreq);
+            if (pdrv == 0xFF) {
+                digitalWrite(_csPin, HIGH);
+                setErr("Erro interno pdrv");
+                return false;
+            }
+
+            DSTATUS st = disk_initialize(pdrv);
+            sdcard_type_t ctype = sdcard_type(pdrv);
+            uint32_t sectors = sdcard_num_sectors(pdrv);
+            if ((st & STA_NOINIT) || ctype == CARD_NONE || sectors == 0) {
+                sdcard_uninit(pdrv);
+                digitalWrite(_csPin, HIGH);
+                if (attempt + 1 < attempts) {
+                    continue;
+                }
+                setErr("Cartao SD nao detetado");
+                return false;
+            }
+
+            const size_t workLen = (FF_MAX_SS > 4096) ? FF_MAX_SS : 4096;
+            BYTE *work = (BYTE *)malloc(workLen);
+            if (!work) {
+                sdcard_uninit(pdrv);
+                digitalWrite(_csPin, HIGH);
+                setErr("Sem memoria RAM");
+                return false;
+            }
+
+            uint64_t cardMB = ((uint64_t)sectors * 512ULL) / (1024ULL * 1024ULL);
+            MKFS_PARM opt = {};
+            opt.fmt = (BYTE)FM_ANY; // MBR + FAT32 (>=512MB) ou FAT16 (<512MB)
+            opt.n_fat = 2;
+            opt.align = 0;
+            opt.n_root = 0;
+            opt.au_size = (cardMB > 32768ULL) ? 65536 : ((cardMB >= 4096ULL) ? 32768 : 0);
+
+            // Relaxar TWDT durante f_mkfs (pode demorar vários segundos em cartões grandes)
+            esp_task_wdt_config_t wdtRelax = {
+                .timeout_ms = 60000,
+                .idle_core_mask = 0,
+                .trigger_panic = false
+            };
+            bool wdtRelaxed = (esp_task_wdt_reconfigure(&wdtRelax) == ESP_OK);
+
+            char drv[3] = {(char)('0' + pdrv), ':', 0};
+            FRESULT res = f_mkfs(drv, &opt, work, workLen);
+            if ((res == FR_MKFS_ABORTED || res == FR_INVALID_PARAMETER) && opt.au_size != 0) {
+                opt.au_size = 0;
+                res = f_mkfs(drv, &opt, work, workLen);
+            }
+
+            if (wdtRelaxed) {
+#ifdef CONFIG_ESP_TASK_WDT_TIMEOUT_S
+                uint32_t origWdtMs = (uint32_t)CONFIG_ESP_TASK_WDT_TIMEOUT_S * 1000UL;
+#else
+                uint32_t origWdtMs = 5000UL;
+#endif
+                esp_task_wdt_config_t wdtRestore = {
+                    .timeout_ms = origWdtMs,
+                    .idle_core_mask = (1UL << 0),
+                    .trigger_panic = true
+                };
+                esp_task_wdt_reconfigure(&wdtRestore);
+            }
+
+            free(work);
+            sdcard_uninit(pdrv);
+            digitalWrite(_csPin, HIGH);
+
+            if (res == FR_OK) {
+                mkfsOk = true;
+                break;
+            }
+            if (res == FR_DISK_ERR && (attempt + 1 < attempts)) {
+                continue;
+            }
+            if (res == FR_WRITE_PROTECTED) {
+                setErr("Cartao protegido escrita");
+            } else {
+                setErr("Erro formatacao FAT32 (" + String((int)res) + ")");
+            }
+            return false;
+        }
+
+        if (!mkfsOk) {
+            setErr("Falha ao formatar SD");
+            return false;
+        }
+
+        if (!begin(_csPin, spiBus, frequency)) {
+            setErr("Formatado mas falhou montar");
+            return false;
+        }
+        return true;
     }
 
     /**

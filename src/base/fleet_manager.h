@@ -224,6 +224,7 @@ public:
     commandQueue.reserve(8);
     rovers.clear();
     circuitBuoys.clear();
+    _portalApiKey = sanitizeApiKey(WINDDRAGONS_DEFAULT_API_KEY);
   }
 
   // Verifica se um endereço MAC corresponde a um Rover físico atribuído
@@ -488,6 +489,46 @@ public:
 
   bool hasReceivedRoversFromPortal() const { return _roversFromPortal; }
   void setRoversFromPortal(bool v) { _roversFromPortal = v; }
+
+  // --- API Key do Portal Cloud ---
+  static String sanitizeApiKey(String key) {
+    key.replace("\r", "");
+    key.replace("\n", "");
+    key.trim();
+    if (key.length() > 256) {
+      key = key.substring(0, 256);
+    }
+    return key;
+  }
+
+  const String &getPortalApiKey() const { return _portalApiKey; }
+  bool hasPortalApiKey() const { return _portalApiKey.length() > 0; }
+
+  String getPortalApiKeyMasked() const {
+    size_t len = _portalApiKey.length();
+    if (len == 0) {
+      return "";
+    }
+    if (len <= 8) {
+      return "****";
+    }
+    return _portalApiKey.substring(0, 4) + "****" +
+           _portalApiKey.substring(len - 4);
+  }
+
+  void setPortalApiKey(const String &key, bool save = true) {
+    _portalApiKey = sanitizeApiKey(key);
+    if (_portalApiKey.length() > 0) {
+      Serial.printf("[PORTAL] API Key atualizada (%u caracteres, %s)\n",
+                    (unsigned)_portalApiKey.length(),
+                    getPortalApiKeyMasked().c_str());
+    } else {
+      Serial.println("[PORTAL] API Key removida.");
+    }
+    if (save) {
+      saveMissionConfig();
+    }
+  }
 
   // --- Gestão de Estados de Operação ---
   BaseOperationState getOperationState() const { return _opState; }
@@ -1124,6 +1165,8 @@ public:
           _roverLedModeAnims[i] =
               prefs.getUChar(key, DEFAULT_ROVER_LED_MODE_ANIMS[i]) & 0x7F;
         }
+        _portalApiKey = sanitizeApiKey(
+            prefs.getString("portal_key", WINDDRAGONS_DEFAULT_API_KEY));
         prefs.end();
       }
     }
@@ -1176,6 +1219,10 @@ public:
             if (doc["source"].is<const char *>() &&
                 strcmp(doc["source"].as<const char *>(), "portal") == 0) {
               _roversFromPortal = true;
+            }
+            if (doc["portal_api_key"].is<const char *>()) {
+              _portalApiKey =
+                  sanitizeApiKey(doc["portal_api_key"].as<const char *>());
             }
             if (!doc["c6_led_brightness"].isNull()) {
               int c6b = doc["c6_led_brightness"].as<int>();
@@ -1410,6 +1457,7 @@ public:
       prefs.putString("st_name", _stationName);
       prefs.putString("race_id", _raceId);
       prefs.putString("m_name", _missionName);
+      prefs.putString("portal_key", _portalApiKey);
       prefs.putBool("from_portal", _roversFromPortal);
       prefs.putUChar("c6l_brt", _c6LedBrightness);
       for (uint8_t i = 0; i < C6_LED_MODE_COUNT; i++) {
@@ -1444,6 +1492,7 @@ public:
 
       JsonDocument doc;
       doc["station_name"] = _stationName;
+      doc["portal_api_key"] = _portalApiKey;
       doc["operation_state"] = get_base_op_state_str(_opState);
       doc["circuit_id"] = _circuitId;
       doc["circuit_name"] = _missionName;
@@ -1533,4 +1582,5 @@ private:
   uint8_t _c6LedBrightness;
   String _c6ModeColors[C6_LED_MODE_COUNT];
   uint8_t _roverLedModeAnims[7];
+  String _portalApiKey;
 };

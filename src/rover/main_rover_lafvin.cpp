@@ -596,7 +596,7 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
   case ROVER_PAGE_CONFIG_MENU:
     if (navY != 0) {
       roverDisplay.setConfigMenuIdx(
-          (roverDisplay.getConfigMenuIdx() + 9 + navY) % 9);
+          (roverDisplay.getConfigMenuIdx() + 10 + navY) % 10);
       forceDisplay = true;
     }
     if (navX == -1 || clickBack) {
@@ -637,9 +637,20 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
       } else if (idx == 7) {
         roverDisplay.setPage(ROVER_PAGE_CONFIG_FW);
         printLog("[UI] Configuracoes -> Firmware\n");
-      } else {
+      } else if (idx == 8) {
         roverDisplay.setPage(ROVER_PAGE_CONFIG_LORA);
         printLog("[UI] Configuracoes -> LoRa\n");
+      } else {
+        SDCardManager::SDProbeInfo info;
+        sdCard.probeCard(info, false);
+        roverDisplay.setSdProbeInfo(info);
+        roverDisplay.setSdMenuIdx(0);
+        roverDisplay.setSdConfirmActive(false);
+        roverDisplay.setPage(ROVER_PAGE_CONFIG_SD);
+        printLog("[UI] Configuracoes -> Cartao SD (present=%d, mounted=%d, "
+                 "size=%lluMB)\n",
+                 info.cardPresent ? 1 : 0, info.mounted ? 1 : 0,
+                 (unsigned long long)info.cardSizeMB);
       }
       forceDisplay = true;
     }
@@ -1039,6 +1050,102 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
     }
     break;
 
+  case ROVER_PAGE_CONFIG_SD:
+    if (roverDisplay.isSdConfirmActive()) {
+      if (navX != 0 || navY != 0) {
+        roverDisplay.setSdConfirmCursorIdx(
+            (roverDisplay.getSdConfirmCursorIdx() + 1) % 2);
+        forceDisplay = true;
+      }
+      if (clickBack) {
+        disarmRoverNav();
+        roverDisplay.setSdConfirmActive(false);
+        forceDisplay = true;
+        printLog("[UI] Cartao SD: Formatacao cancelada\n");
+      } else if (clickEnter) {
+        disarmRoverNav();
+        if (roverDisplay.getSdConfirmCursorIdx() == 0) {
+          roverDisplay.setSdConfirmActive(false);
+          forceDisplay = true;
+          printLog("[UI] Cartao SD: Cancelou formatacao\n");
+        } else {
+          roverDisplay.setSdConfirmActive(false);
+          uint64_t approxMB = roverDisplay.getSdProbeInfo().cardSizeMB;
+          roverDisplay.showSdFormattingScreen(approxMB);
+          printLog("[SD  ] A iniciar formatacao FAT32 do cartao MicroSD...\n");
+
+          String fmtErr;
+          bool ok = sdCard.formatCard(&fmtErr);
+          if (ok) {
+            roverConfig.saveConfig();
+            wifiConfig.saveNetworks();
+            SDCardManager::SDProbeInfo info;
+            sdCard.probeCard(info, false);
+            roverDisplay.setSdProbeInfo(info);
+            roverDisplay.showFeedback("SD FORMATADO FAT32 OK!", 3000);
+            printLog("[SD  ] ★ Cartao MicroSD formatado em FAT32 com sucesso "
+                     "(%llu MB)!\n",
+                     (unsigned long long)sdCard.getCardSizeMB());
+          } else {
+            SDCardManager::SDProbeInfo info;
+            sdCard.probeCard(info, false);
+            roverDisplay.setSdProbeInfo(info);
+            roverDisplay.showFeedback(
+                fmtErr.length() > 0 ? fmtErr.c_str() : "ERRO AO FORMATAR SD!",
+                3000);
+            printLog("[SD  ] ✖ Falha ao formatar MicroSD: %s\n",
+                     fmtErr.c_str());
+          }
+          disarmRoverNav();
+          forceDisplay = true;
+        }
+      }
+    } else {
+      if (navY != 0) {
+        roverDisplay.setSdMenuIdx((roverDisplay.getSdMenuIdx() + 2 + navY) % 2);
+        forceDisplay = true;
+      }
+      if (navX == -1 || clickBack) {
+        disarmRoverNav();
+        roverDisplay.setPage(ROVER_PAGE_CONFIG_MENU);
+        forceDisplay = true;
+        printLog("[UI] Cartao SD -> Configuracoes\n");
+      } else if (navX == 1 || clickEnter) {
+        disarmRoverNav();
+        if (roverDisplay.getSdMenuIdx() == 0) {
+          SDCardManager::SDProbeInfo info;
+          sdCard.probeCard(info, true);
+          roverDisplay.setSdProbeInfo(info);
+          if (info.mounted) {
+            roverDisplay.showFeedback("SD MONTADO FAT32 OK!", 2000);
+            printLog("[SD  ] Cartao SD detetado e montado (%llu MB)\n",
+                     (unsigned long long)info.cardSizeMB);
+          } else if (info.cardPresent) {
+            roverDisplay.showFeedback("SD DETETADO (SEM FAT32)", 2200);
+            printLog("[SD  ] Cartao SD detetado sem FAT32 (%llu MB)\n",
+                     (unsigned long long)info.cardSizeMB);
+          } else {
+            roverDisplay.showFeedback("SEM CARTAO SD DETETADO", 2000);
+            printLog("[SD  ] Nenhum cartao SD detetado\n");
+          }
+          forceDisplay = true;
+        } else {
+          SDCardManager::SDProbeInfo info = roverDisplay.getSdProbeInfo();
+          if (!info.cardPresent && !sdCard.isReady()) {
+            sdCard.probeCard(info, true);
+            roverDisplay.setSdProbeInfo(info);
+          }
+          if (!info.cardPresent && !sdCard.isReady()) {
+            roverDisplay.showFeedback("INSIRA UM CARTAO SD!", 2000);
+          } else {
+            roverDisplay.setSdConfirmActive(true);
+          }
+          forceDisplay = true;
+        }
+      }
+    }
+    break;
+
   default:
     roverDisplay.setPage(ROVER_PAGE_HOME);
     forceDisplay = true;
@@ -1082,6 +1189,7 @@ void setup() {
 
   // 1. Inicializar LCD ST7789
   roverDisplay.begin();
+  roverDisplay.setSDCardManager(&sdCard);
   roverDisplay.bootLogf(UI_CYAN, 10, "[SYS ] Master Lafvin %s",
                         ROVER_LAFVIN_VERSION);
 
@@ -1096,7 +1204,16 @@ void setup() {
     printLog("[SD  ] Cartao TF detetado e pronto (%llu MB)!\n",
              sdCard.getCardSizeMB());
   } else {
-    roverDisplay.bootLogf(UI_YELLOW, 35, "[SD  ] Nenhum cartao detetado");
+    SDCardManager::SDProbeInfo sdProbe;
+    sdCard.probeCard(sdProbe, false);
+    roverDisplay.setSdProbeInfo(sdProbe);
+    if (sdProbe.cardPresent && !sdProbe.mounted) {
+      roverDisplay.bootLogf(UI_ORANGE, 35, "[SD  ] Cartao nao formatado!");
+      printLog("[SD  ] Cartao detetado (%llu MB) mas nao formatado em FAT32!\n",
+               (unsigned long long)sdProbe.cardSizeMB);
+    } else {
+      roverDisplay.bootLogf(UI_YELLOW, 35, "[SD  ] Nenhum cartao detetado");
+    }
   }
 
   // 4. Carregar configurações da memória NVS (Flash) e MicroSD

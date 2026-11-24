@@ -1,0 +1,876 @@
+#!/usr/bin/env python3
+"""
+Generate a formatted multi-sheet Excel (.xlsx) RFQ BOM for WindDragons Dual ESP32-C6 Carrier V2.
+
+Zero external dependencies (pure Python 3 stdlib OOXML generator). Combines:
+  1. Fichas_e_Modulos  - All 22 THT connector footprints (18 physical parts), external modules
+                         (Waveshare ESP32-C6-LCD-1.47, Quectel LC29H, GY-BNO055), RF pigtail/antenna,
+                         and mating cable harnesses.
+  2. PCBA_Top_BOM      - All 36 grouped lines / 92 Top-Side PCBA components parsed directly from
+                         jlcpcb_pcba/Dual_ESP_Carrier_V2_BOM.csv (with LCSC Part #s).
+  3. BOM_Completa_RFQ  - Master consolidated RFQ table with editable Unit Price column and live formulas.
+  4. Notas_Tecnicas_RFQ- PCB fabrication, assembly side, and mechanical/inspection notes for suppliers.
+"""
+
+from __future__ import annotations
+
+import csv
+import datetime
+import os
+import sys
+import zipfile
+from dataclasses import dataclass
+from typing import Any
+from xml.sax.saxutils import escape
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BOM_CSV_PATH = os.path.join(BASE_DIR, "jlcpcb_pcba", "Dual_ESP_Carrier_V2_BOM.csv")
+XLSX_OUT_PATH = os.path.join(BASE_DIR, "jlcpcb_pcba", "Dual_ESP_Carrier_V2_RFQ_BOM.xlsx")
+
+
+@dataclass
+class CellSpec:
+    value: Any = ""
+    style: int = 0
+    formula: str | None = None
+    is_num: bool = False
+    cached_val: float | int | None = None
+
+
+class SharedStrings:
+    """Deduplicated ECMA-376 xl/sharedStrings.xml table."""
+
+    def __init__(self) -> None:
+        self.strings: list[str] = []
+        self.index: dict[str, int] = {}
+        self.total_count: int = 0
+
+    def intern(self, text: str) -> int:
+        self.total_count += 1
+        idx = self.index.get(text)
+        if idx is None:
+            idx = len(self.strings)
+            self.index[text] = idx
+            self.strings.append(text)
+        return idx
+
+    def to_xml(self) -> str:
+        items = "\n".join(f'  <si><t xml:space="preserve">{escape(s)}</t></si>' for s in self.strings)
+        return (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+            f'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            f'count="{self.total_count}" uniqueCount="{len(self.strings)}">\n'
+            f"{items}\n"
+            "</sst>"
+        )
+
+
+def _col_letter(idx_1based: int) -> str:
+    res = []
+    n = idx_1based
+    while n > 0:
+        n, rem = divmod(n - 1, 26)
+        res.append(chr(ord("A") + rem))
+    return "".join(reversed(res))
+
+
+def _styles_xml() -> str:
+    # Style IDs:
+    #  0: Default
+    #  1: Title banner (Calibri 13pt bold #0F172A)
+    #  2: Header (Calibri 10pt bold #FFFFFF, fill #1E3A5F, thin border, wrap, center)
+    #  3: Body left (thin border, wrap)
+    #  4: Body alt left (#F8FAFC fill, thin border, wrap)
+    #  5: Body int center (numFmt 164, thin border)
+    #  6: Body int alt center (#F8FAFC fill, numFmt 164, thin border)
+    #  7: Input currency editable (#FEF9C3 fill, numFmt 165, thin border, right)
+    #  8: Calc currency (numFmt 165, thin border, right)
+    #  9: Calc currency alt (#F8FAFC fill, numFmt 165, thin border, right)
+    # 10: Bold label left (#E2E8F0 fill, thin border, wrap)
+    # 11: Total label (bold, #E2E8F0 fill, total border, left)
+    # 12: Total int (bold, #E2E8F0 fill, total border, numFmt 164, center)
+    # 13: Total currency (bold, #E2E8F0 fill, total border, numFmt 165, right)
+    return """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <numFmts count="2">
+    <numFmt numFmtId="164" formatCode="#,##0"/>
+    <numFmt numFmtId="165" formatCode="#,##0.00"/>
+  </numFmts>
+  <fonts count="4">
+    <font><sz val="10"/><color rgb="FF1F2937"/><name val="Calibri"/></font>
+    <font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+    <font><b/><sz val="10"/><color rgb="FF111827"/><name val="Calibri"/></font>
+    <font><b/><sz val="13"/><color rgb="FF0F172A"/><name val="Calibri"/></font>
+  </fonts>
+  <fills count="6">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF1E3A5F"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE2E8F0"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFEF9C3"/></patternFill></fill>
+  </fills>
+  <borders count="3">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FFCBD5E1"/></left>
+      <right style="thin"><color rgb="FFCBD5E1"/></right>
+      <top style="thin"><color rgb="FFCBD5E1"/></top>
+      <bottom style="thin"><color rgb="FFCBD5E1"/></bottom>
+      <diagonal/>
+    </border>
+    <border>
+      <left style="thin"><color rgb="FF94A3B8"/></left>
+      <right style="thin"><color rgb="FF94A3B8"/></right>
+      <top style="thin"><color rgb="FF1E3A5F"/></top>
+      <bottom style="medium"><color rgb="FF1E3A5F"/></bottom>
+      <diagonal/>
+    </border>
+  </borders>
+  <cellStyleXfs count="1">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+  </cellStyleXfs>
+  <cellXfs count="14">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
+    <xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf>
+    <xf numFmtId="164" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf>
+    <xf numFmtId="165" fontId="0" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="top"/></xf>
+    <xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="top"/></xf>
+    <xf numFmtId="165" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="top"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="4" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="2" fillId="4" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="165" fontId="2" fillId="4" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+  </cellXfs>
+  <cellStyles count="1">
+    <cellStyle name="Normal" xfId="0" builtinId="0"/>
+  </cellStyles>
+  <dxfs count="0"/>
+</styleSheet>
+"""
+
+
+def _worksheet_xml(
+    rows: list[list[CellSpec]],
+    col_widths: list[float],
+    sst: SharedStrings,
+    row_heights: dict[int, float] | None = None,
+    freeze_rows: int = 1,
+    auto_filter_ref: str | None = None,
+    tab_selected: bool = False,
+) -> str:
+    row_heights = row_heights or {}
+    max_col = len(col_widths)
+    dim_ref = f"A1:{_col_letter(max_col)}{max(1, len(rows))}"
+    tab_attr = ' tabSelected="1"' if tab_selected else ""
+
+    parts: list[str] = [
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">',
+        f'  <dimension ref="{dim_ref}"/>',
+        '  <sheetViews>',
+        '    <sheetView workbookViewId="0">',
+        f'    <sheetView{tab_attr} workbookViewId="0">',
+    ]
+    if freeze_rows > 0:
+        top_left = f"A{freeze_rows + 1}"
+        parts.append(
+            f'      <pane ySplit="{freeze_rows}" topLeftCell="A{freeze_rows + 1}" '
+            f'      <pane ySplit="{freeze_rows}" topLeftCell="{top_left}" '
+            'activePane="bottomLeft" state="frozen"/>'
+        )
+        parts.append(f'      <selection pane="bottomLeft" activeCell="{top_left}" sqref="{top_left}"/>')
+    else:
+        parts.append('      <selection activeCell="A1" sqref="A1"/>')
+    parts.extend([
+        '    </sheetView>',
+        '  </sheetViews>',
+        '  <sheetFormatPr defaultRowHeight="18"/>',
+        '  <cols>',
+    ])
+    for idx, w in enumerate(col_widths, start=1):
+        parts.append(f'    <col min="{idx}" max="{idx}" width="{w:.2f}" customWidth="1"/>')
+    parts.append("  </cols>")
+    parts.append("  <sheetData>")
+
+    for r_idx, row in enumerate(rows, start=1):
+        ht_attr = f' ht="{row_heights[r_idx]:.1f}" customHeight="1"' if r_idx in row_heights else ""
+        parts.append(f'    <row r="{r_idx}"{ht_attr}>')
+        for c_idx, cell in enumerate(row, start=1):
+            ref = f"{_col_letter(c_idx)}{r_idx}"
+            if cell.formula is not None:
+                parts.append(f'      <c r="{ref}" s="{cell.style}"><f>{escape(cell.formula)}</f></c>')
+                v_val = 0 if cell.cached_val is None else cell.cached_val
+                parts.append(f'      <c r="{ref}" s="{cell.style}"><f>{escape(cell.formula)}</f><v>{v_val}</v></c>')
+            elif cell.is_num and cell.value != "" and cell.value is not None:
+                parts.append(f'      <c r="{ref}" s="{cell.style}"><v>{cell.value}</v></c>')
+            elif cell.value == "" or cell.value is None:
+                parts.append(f'      <c r="{ref}" s="{cell.style}"/>')
+            else:
+                txt = str(cell.value)
+                parts.append(
+                    f'      <c r="{ref}" s="{cell.style}" t="inlineStr"><is><t xml:space="preserve">{escape(txt)}</t></is></c>'
+                )
+                sidx = sst.intern(str(cell.value))
+                parts.append(f'      <c r="{ref}" s="{cell.style}" t="s"><v>{sidx}</v></c>')
+        parts.append("    </row>")
+
+    parts.append("  </sheetData>")
+    if auto_filter_ref:
+        parts.append(f'  <autoFilter ref="{auto_filter_ref}"/>')
+    parts.append('  <pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>')
+    parts.append("</worksheet>")
+    return "\n".join(parts)
+
+
+def write_xlsx(path: str, sheets: list[dict[str, Any]]) -> None:
+    """Write a formatted multi-sheet .xlsx OOXML workbook using Python stdlib only."""
+    """Write an ECMA-376 compliant multi-sheet .xlsx OOXML workbook using Python stdlib only."""
+    now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    sst = SharedStrings()
+    sheet_xmls = [
+        _worksheet_xml(
+            rows=sh["rows"],
+            col_widths=sh["widths"],
+            sst=sst,
+            row_heights=sh.get("row_heights"),
+            freeze_rows=sh.get("freeze_rows", 1),
+            auto_filter_ref=sh.get("auto_filter"),
+            tab_selected=(i == 1),
+        )
+        for i, sh in enumerate(sheets, start=1)
+    ]
+
+    override_sheets = "\n".join(
+        f'  <Override PartName="/xl/worksheets/sheet{i}.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        for i in range(1, len(sheets) + 1)
+    )
+    content_types = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.workbook+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+  <Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>
+  <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
+  <Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>
+{override_sheets}
+</Types>"""
+
+    root_rels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>
+  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/package/2006/relationships/extended-properties" Target="docProps/app.xml"/>
+</Relationships>"""
+
+    wb_sheets = "\n".join(
+        f'    <sheet name="{escape(sh["name"])}" sheetId="{i}" r:id="rId{i}"/>'
+        for i, sh in enumerate(sheets, start=1)
+    )
+    workbook_xml = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+          xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <workbookPr date1904="false"/>
+  <calcPr calcId="191029" fullCalcOnLoad="1"/>
+  <fileVersion appName="xl" lastEdited="7" lowestEdited="7" rupBuild="25000"/>
+  <workbookPr defaultThemeVersion="166925"/>
+  <bookViews>
+    <workbookView xWindow="0" yWindow="0" windowWidth="24000" windowHeight="15000"/>
+  </bookViews>
+  <sheets>
+{wb_sheets}
+  </sheets>
+  <calcPr calcId="191029" fullCalcOnLoad="1"/>
+</workbook>"""
+
+    wb_rels_items = "\n".join(
+        f'  <Relationship Id="rId{i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{i}.xml"/>'
+        for i in range(1, len(sheets) + 1)
+    )
+    styles_rid = f"rId{len(sheets) + 1}"
+    sst_rid = f"rId{len(sheets) + 2}"
+    wb_rels = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+{wb_rels_items}
+  <Relationship Id="{styles_rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  <Relationship Id="{sst_rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>
+</Relationships>"""
+
+    core_xml = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
+                   xmlns:dc="http://purl.org/dc/elements/1.1/"
+                   xmlns:dcterms="http://purl.org/dc/terms/"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <dc:title>WindDragons Dual ESP32-C6 Carrier V2.0 - RFQ BOM</dc:title>
+  <dc:creator>WindDragons Hardware Generator</dc:creator>
+  <dcterms:created xsi:type="dcterms:W3CDTF">{now_iso}</dcterms:created>
+  <dcterms:modified xsi:type="dcterms:W3CDTF">{now_iso}</dcterms:modified>
+</cp:coreProperties>"""
+
+    titles_xml = "\n".join(f"      <vt:lpstr>{escape(sh['name'])}</vt:lpstr>" for sh in sheets)
+    app_xml = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"
+            xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">
+  <Application>WindDragons RFQ Exporter</Application>
+  <HeadingPairs>
+    <vt:vector size="2" baseType="variant">
+      <vt:variant><vt:lpstr>Worksheets</vt:lpstr></vt:variant>
+      <vt:variant><vt:i4>{len(sheets)}</vt:i4></vt:variant>
+    </vt:vector>
+  </HeadingPairs>
+  <TitlesOfParts>
+    <vt:vector size="{len(sheets)}" baseType="lpstr">
+{titles_xml}
+    </vt:vector>
+  </TitlesOfParts>
+</Properties>"""
+
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", content_types)
+        zf.writestr("_rels/.rels", root_rels)
+        zf.writestr("docProps/core.xml", core_xml)
+        zf.writestr("docProps/app.xml", app_xml)
+        zf.writestr("xl/workbook.xml", workbook_xml)
+        zf.writestr("xl/_rels/workbook.xml.rels", wb_rels)
+        zf.writestr("xl/styles.xml", _styles_xml())
+        for i, sh in enumerate(sheets, start=1):
+            ws_xml = _worksheet_xml(
+                rows=sh["rows"],
+                col_widths=sh["widths"],
+                row_heights=sh.get("row_heights"),
+                freeze_rows=sh.get("freeze_rows", 1),
+                auto_filter_ref=sh.get("auto_filter"),
+            )
+        zf.writestr("xl/sharedStrings.xml", sst.to_xml())
+        for i, ws_xml in enumerate(sheet_xmls, start=1):
+            zf.writestr(f"xl/worksheets/sheet{i}.xml", ws_xml)
+
+
+def _classify_pcba_row(comment: str, designators: list[str], footprint: str) -> tuple[str, str]:
+    refs_set = set(designators)
+    if refs_set == {"JOY1"}:
+        mount = "THT (Top)"
+    elif refs_set == {"J_USBC"}:
+        mount = "SMD + THT Shield (Top)"
+    else:
+        mount = "SMD (Top)"
+
+    if refs_set & {"U_WDIR", "U_WCNT", "U_WSPD", "R_WPU", "C_W1", "C_W2"}:
+        subsys = "Anemometer Sub-Board (ANEMO_SUB)"
+    elif refs_set & {"U_C6", "SW_C6_BOOT", "SW_C6_RST", "C_C6_EN", "C_C6_VDD", "R_C6_EN", "R_IO8_PU"}:
+        subsys = "Onboard ESP32-C6-WROOM-1 & Controls"
+    elif refs_set & {"U_LORA", "C_LORA"}:
+        subsys = "LoRa SX1278 433 MHz Radio"
+    elif refs_set & {"U_HALL", "C_HALL", "C_SRV"}:
+        subsys = "Winch + Anchor Hall Sub-Board"
+    elif refs_set & {"U_ADS1", "U_ADS2", "F_BAL", "C_ADS1", "C_ADS2", "R_I2C_SDA", "R_I2C_SCL"} or any(
+        r.startswith(("R_C", "C_F")) and len(r) <= 5 for r in designators
+    ):
+        subsys = "3S-6S LiPo Cell Balance Monitor"
+    elif refs_set & {"U_BUCK", "L2", "C_BIN", "C_BOUT1", "C_BOUT2", "C_BST2", "R_FB1", "R_FB2", "D_5V", "R_LED2", "F1", "Q_PROT", "R_QG", "SW_PWR", "R_SW_PU", "R_SW_PD"}:
+        subsys = "5V Buck Regulator & Power Protection"
+    elif refs_set & {"U_LDO", "D_LDO_5V", "D_LDO_USB", "C_LDO_IN", "C_LDO_OUT"}:
+        subsys = "3.3V LDO & Dual-OR Supply"
+    elif refs_set & {"JOY1", "SW1", "SW2", "SW3", "SW4", "R_2S_TOP", "R_2S_BOT"}:
+        subsys = "User Controls / Telemetry"
+    else:
+        subsys = "2S LiPo USB-C / Solar Charger"
+
+    if comment == "100nF" or comment == "22uF" or comment in ("10k", "100k", "15k", "51k", "33k", "110k", "120k") or comment == "B5819W":
+        subsys = "Shared / Power & Signal Passives"
+    return mount, subsys
+
+
+def load_pcba_bom(csv_path: str) -> list[dict[str, Any]]:
+    rows = []
+    with open(csv_path, "r", encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            comment = row["Comment"].strip()
+            des_raw = row["Designator"].strip()
+            designators = [d.strip() for d in des_raw.split(",") if d.strip()]
+            fp = row["Footprint"].strip()
+            lcsc = row["LCSC Part #"].strip()
+            mount, subsys = _classify_pcba_row(comment, designators, fp)
+            rows.append({
+                "comment": comment,
+                "designator": ", ".join(designators),
+                "qty": len(designators),
+                "footprint": fp,
+                "lcsc": lcsc,
+                "mount": mount,
+                "subsys": subsys,
+            })
+    return rows
+
+
+# THT Connectors (18 physical items covering all 22 THT PCB footprints)
+THT_CONNECTORS = [
+    {
+        "category": "THT Connector (JST-XH)",
+        "designator": "J_SOLAR, J_PWR_SRV, J_LIMIT, J_WATER",
+        "qty": 4,
+        "mpn": "JST S2B-XH-A(LF)(SN)",
+        "desc": "JST-XH 2-Pin Right-Angle Header, White, P2.50mm (Side Entry)",
+        "side": "Top",
+        "pitch": "2.50",
+        "purpose": "Solar 5-6V Input (Right Edge); BEC IN / Anchor Limit / Water Sensor (Top Edge)",
+    },
+    {
+        "category": "THT Connector (JST-XH)",
+        "designator": "J_LIPO_2S",
+        "qty": 1,
+        "mpn": "JST S3B-XH-A(LF)(SN)",
+        "desc": "JST-XH 3-Pin Right-Angle Header, White, P2.50mm (Side Entry)",
+        "side": "Top",
+        "pitch": "2.50",
+        "purpose": "2S LiPo Balance/Power Port (GND / 4.2V / 8.4V) on Right Edge",
+    },
+    {
+        "category": "THT Connector (JST-XH)",
+        "designator": "J_IMU, J_WIND",
+        "qty": 2,
+        "mpn": "JST S4B-XH-A(LF)(SN)",
+        "desc": "JST-XH 4-Pin Right-Angle Header, White, P2.50mm (Side Entry)",
+        "side": "Top",
+        "pitch": "2.50",
+        "purpose": "Dedicated GY-BNO055 IMU & Anemometer I2C Ports (GND/3V3/SDA/SCL) on Left Edge",
+    },
+    {
+        "category": "THT Header (2.54mm)",
+        "designator": "ESC, RUD, WIN, RCK, STRB",
+        "qty": 1,
+        "mpn": "Pin Header 3x5 Male 2.54mm Right-Angle",
+        "desc": "3-Row 5-Column (15-Pin) 90 deg Male Pin Header Block, RC Receiver Style (- / + / S)",
+        "side": "Top",
+        "pitch": "2.54",
+        "purpose": "RC Servo/ESC/Strobe Block on Left Edge (5 PCB footprints: ESC, RUD, WIN, RCK, STRB)",
+    },
+    {
+        "category": "THT Header (2.54mm)",
+        "designator": "J_BAL_MOT",
+        "qty": 1,
+        "mpn": "Pin Header 1x7 Male 2.54mm Right-Angle (Unshrouded)",
+        "desc": "1x7-Pin 90 deg Male Pin Header, Unshrouded, P2.54mm",
+        "side": "Top",
+        "pitch": "2.54",
+        "purpose": "Motor 3S-6S LiPo Balance Connector (GND..6S) on Left Edge",
+    },
+    {
+        "category": "THT Header (2.54mm)",
+        "designator": "J_WINCH_HUB",
+        "qty": 1,
+        "mpn": "Pin Header 1x6 Male 2.54mm Right-Angle",
+        "desc": "1x6-Pin 90 deg Male Pin Header, P2.54mm",
+        "side": "Top",
+        "pitch": "2.54",
+        "purpose": "6-Wire Winch+Hall Sub-Board Hub on Left Edge (GND, 5V, 3V3, HAL, WIN, RCK)",
+    },
+    {
+        "category": "THT Header (2.54mm)",
+        "designator": "J_SW_EXT, J_PWR_ESP",
+        "qty": 2,
+        "mpn": "Pin Header 1x2 Male 2.54mm Vertical",
+        "desc": "1x2-Pin Straight Vertical Male Pin Header, P2.54mm",
+        "side": "Top",
+        "pitch": "2.54",
+        "purpose": "External Hull Power Switch Header & 5V Aux Bench Output",
+    },
+    {
+        "category": "THT Socket (2.54mm)",
+        "designator": "J1, J2",
+        "qty": 2,
+        "mpn": "Female Pin Header Socket 1x9 2.54mm Vertical",
+        "desc": "1x9-Pin Female Header Socket (H=8.5mm), P2.54mm, Top Mount",
+        "side": "Top",
+        "pitch": "2.54",
+        "purpose": "Sockets for Waveshare ESP32-C6-LCD-1.47 Module (Master MCU)",
+    },
+    {
+        "category": "THT Socket (2.54mm)",
+        "designator": "J6",
+        "qty": 1,
+        "mpn": "Female Pin Header Socket 1x7 2.54mm Vertical",
+        "desc": "1x7-Pin Female Header Socket (H=8.5mm), P2.54mm, BOTTOM Mount (Solder Front)",
+        "side": "Bottom",
+        "pitch": "2.54",
+        "purpose": "Socket on Bottom Face for Quectel LC29H GNSS Module (Rover only; omit on Base)",
+    },
+    {
+        "category": "THT Header (Sub-Board)",
+        "designator": "J_WINCH_SUB",
+        "qty": 1,
+        "mpn": "Pin Header 1x6 Male 2.54mm Vertical (or 90 deg)",
+        "desc": "1x6-Pin Male Pin Header, P2.54mm (Breakaway Winch+Hall Sub-Board)",
+        "side": "Top",
+        "pitch": "2.54",
+        "purpose": "Winch+Hall Sub-Board 6-Wire Input from J_WINCH_HUB",
+    },
+    {
+        "category": "THT Header (Sub-Board)",
+        "designator": "SRV_WIN, SRV_RCK",
+        "qty": 2,
+        "mpn": "Pin Header 1x3 Male 2.54mm Vertical (or 90 deg)",
+        "desc": "1x3-Pin Male Pin Header, P2.54mm (Breakaway Winch+Hall Sub-Board)",
+        "side": "Top",
+        "pitch": "2.54",
+        "purpose": "Winch Servo & Latch Servo Headers on Breakaway Sub-Board",
+    },
+]
+
+EXTERNAL_MODULES_AND_RF = [
+    {
+        "category": "External Module",
+        "designator": "MOD_LCD (J1, J2)",
+        "qty": 1,
+        "mpn": "Waveshare ESP32-C6-LCD-1.47",
+        "desc": "Waveshare ESP32-C6 Dev Board w/ 1.47\" 172x320 IPS LCD, MicroSD, USB-C, 2x9P 2.54mm Headers",
+        "side": "Top Socket",
+        "pitch": "2.54",
+        "purpose": "Master ESP32-C6 MCU + Display (plug-in into J1/J2)",
+    },
+    {
+        "category": "External Module",
+        "designator": "MOD_GPS (J6)",
+        "qty": 1,
+        "mpn": "Quectel LC29H GNSS Module",
+        "desc": "Quectel LC29H (AA/DA) Dual-Band L1+L5 GNSS 7-Pin 2.54mm Breakout (PPS,T2,R2,R1,T1,G,V)",
+        "side": "Bottom Socket",
+        "pitch": "2.54",
+        "purpose": "GNSS Receiver for Rover (plug-in into J6 on Bottom face; not fitted on Base)",
+    },
+    {
+        "category": "External Module",
+        "designator": "MOD_IMU (J_IMU)",
+        "qty": 1,
+        "mpn": "GY-BNO055",
+        "desc": "GY-BNO055 Bosch 9-DOF Absolute Orientation IMU Breakout Board (I2C 0x28, 3.3V)",
+        "side": "External Cable",
+        "pitch": "2.54",
+        "purpose": "Rover Compass / IMU via J_IMU 4-pin cable (PS0=0, PS1=0 open)",
+    },
+    {
+        "category": "RF Cable / Adapter",
+        "designator": "RF_PIGTAIL (U_LORA)",
+        "qty": 1,
+        "mpn": "IPEX1 (U.FL) to SMA Female Bulkhead Pigtail",
+        "desc": "50 Ohm RG1.13 Coaxial Pigtail Cable (~150mm), IPEX Gen1 Plug to SMA-K Female w/ Washer/Nut",
+        "side": "Top (U_LORA)",
+        "pitch": "-",
+        "purpose": "RF Feed from Onboard Ra-02 (U_LORA U.FL) to Hull/Enclosure SMA Port",
+    },
+    {
+        "category": "RF Antenna",
+        "designator": "RF_ANT (RF_PIGTAIL)",
+        "qty": 1,
+        "mpn": "433 MHz LoRa Antenna SMA Male (50 Ohm)",
+        "desc": "433 MHz Whip/Spring Antenna, SMA Male Connector, VSWR <= 1.5, >= 2 dBi",
+        "side": "External SMA",
+        "pitch": "-",
+        "purpose": "Mandatory 433 MHz Antenna before powering U_LORA (Ra-02)",
+    },
+]
+
+MATING_CABLES = [
+    {
+        "category": "Cable Harness",
+        "designator": "CBL_XH2P",
+        "qty": 4,
+        "mpn": "JST-XH 2P Female Housing + Crimped Silicone Leads",
+        "desc": "XHP-2 Female Plug + SXH-001T-P0.6 Contacts w/ 200-300mm 24AWG Silicone Wires",
+        "side": "External Harness",
+        "pitch": "2.50",
+        "purpose": "Mating harnesses for J_SOLAR, J_PWR_SRV, J_LIMIT, J_WATER",
+    },
+    {
+        "category": "Cable Harness",
+        "designator": "CBL_XH4P",
+        "qty": 2,
+        "mpn": "JST-XH 4P Female Housing + Crimped Silicone Leads",
+        "desc": "XHP-4 Female Plug + SXH-001T-P0.6 Contacts w/ 26-28AWG Silicone Wires (~500mm for mast)",
+        "side": "External Harness",
+        "pitch": "2.50",
+        "purpose": "Mating harnesses for J_IMU (GY-BNO055) & J_WIND (ANEMO_SUB)",
+    },
+    {
+        "category": "Cable Harness",
+        "designator": "CBL_WINCH6P",
+        "qty": 1,
+        "mpn": "6-Pin 2.54mm Female-to-Female Ribbon/Silicone Cable",
+        "desc": "DuPont / 2.54mm 1x6 Female-to-Female Harness (~250mm)",
+        "side": "External Harness",
+        "pitch": "2.54",
+        "purpose": "Connects Main Board J_WINCH_HUB <-> Breakaway Sub-Board J_WINCH_SUB",
+    },
+]
+
+
+def _build_fichas_modulos_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
+    headers = [
+        "Category", "Designator(s)", "Qty", "MPN / Model",
+        "Description / Package", "Mount Side", "Pitch (mm)",
+        "Purpose / Subsystem", "Unit Price", "Line Total",
+    ]
+    rows: list[list[CellSpec]] = [[CellSpec(h, style=2) for h in headers]]
+    items = THT_CONNECTORS + EXTERNAL_MODULES_AND_RF + MATING_CABLES
+    for idx, it in enumerate(items, start=2):
+        alt = (idx % 2 == 1)
+        st_txt = 4 if alt else 3
+        st_int = 6 if alt else 5
+        st_calc = 9 if alt else 8
+        rows.append([
+            CellSpec(it["category"], style=st_txt),
+            CellSpec(it["designator"], style=st_txt),
+            CellSpec(it["qty"], style=st_int, is_num=True),
+            CellSpec(it["mpn"], style=st_txt),
+            CellSpec(it["desc"], style=st_txt),
+            CellSpec(it["side"], style=st_txt),
+            CellSpec(it["pitch"], style=st_txt),
+            CellSpec(it["purpose"], style=st_txt),
+            CellSpec("", style=7),
+            CellSpec(None, style=st_calc, formula=f"C{idx}*I{idx}"),
+            CellSpec(None, style=st_calc, formula=f"C{idx}*I{idx}", cached_val=0),
+        ])
+    last_data = len(rows)
+    total_qty = sum(it["qty"] for it in items)
+    rows.append([
+        CellSpec("TOTAL (Fichas + Módulos + Cabos)", style=11),
+        CellSpec(f"{len(items)} linhas", style=11),
+        CellSpec(None, style=12, formula=f"SUM(C2:C{last_data})"),
+        CellSpec(None, style=12, formula=f"SUM(C2:C{last_data})", cached_val=total_qty),
+        CellSpec("", style=11),
+        CellSpec("Inclui 18 fichas físicas (22 footprints THT na PCB) + 5 módulos/RF + 3 cabos", style=11),
+        CellSpec("", style=11),
+        CellSpec("", style=11),
+        CellSpec("", style=11),
+        CellSpec("", style=11),
+        CellSpec(None, style=13, formula=f"SUM(J2:J{last_data})"),
+        CellSpec(None, style=13, formula=f"SUM(J2:J{last_data})", cached_val=0),
+    ])
+    row_heights = {1: 28.0, len(rows): 24.0}
+    return {
+        "name": "Fichas_e_Modulos",
+        "rows": rows,
+        "widths": [22, 26, 7, 38, 48, 15, 11, 46, 13, 14],
+        "row_heights": row_heights,
+        "freeze_rows": 1,
+        "auto_filter": f"A1:J{last_data}",
+    }
+
+
+def _build_pcba_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
+    headers = [
+        "Item #", "Comment / Value", "Designator(s)", "Qty", "Footprint",
+        "LCSC Part #", "Mount Type", "Subsystem", "Unit Price", "Line Total",
+    ]
+    rows: list[list[CellSpec]] = [[CellSpec(h, style=2) for h in headers]]
+    for i, it in enumerate(pcba_bom, start=1):
+        r = i + 1
+        alt = (r % 2 == 1)
+        st_txt = 4 if alt else 3
+        st_int = 6 if alt else 5
+        st_calc = 9 if alt else 8
+        rows.append([
+            CellSpec(i, style=st_int, is_num=True),
+            CellSpec(it["comment"], style=st_txt),
+            CellSpec(it["designator"], style=st_txt),
+            CellSpec(it["qty"], style=st_int, is_num=True),
+            CellSpec(it["footprint"], style=st_txt),
+            CellSpec(it["lcsc"], style=st_txt),
+            CellSpec(it["mount"], style=st_txt),
+            CellSpec(it["subsys"], style=st_txt),
+            CellSpec("", style=7),
+            CellSpec(None, style=st_calc, formula=f"D{r}*I{r}"),
+            CellSpec(None, style=st_calc, formula=f"D{r}*I{r}", cached_val=0),
+        ])
+    last_data = len(rows)
+    pcba_qty = sum(it["qty"] for it in pcba_bom)
+    rows.append([
+        CellSpec("", style=11),
+        CellSpec("TOTAL PCBA (Top-Side Factory Assembly)", style=11),
+        CellSpec(f"{len(pcba_bom)} linhas", style=11),
+        CellSpec(None, style=12, formula=f"SUM(D2:D{last_data})"),
+        CellSpec(None, style=12, formula=f"SUM(D2:D{last_data})", cached_val=pcba_qty),
+        CellSpec("", style=11),
+        CellSpec("", style=11),
+        CellSpec("", style=11),
+        CellSpec("", style=11),
+        CellSpec("", style=11),
+        CellSpec(None, style=13, formula=f"SUM(J2:J{last_data})"),
+        CellSpec(None, style=13, formula=f"SUM(J2:J{last_data})", cached_val=0),
+    ])
+    return {
+        "name": "PCBA_Top_BOM",
+        "rows": rows,
+        "widths": [8, 22, 42, 7, 32, 13, 22, 34, 13, 14],
+        "row_heights": {1: 28.0, len(rows): 24.0},
+        "freeze_rows": 1,
+        "auto_filter": f"A1:J{last_data}",
+    }
+
+
+def _build_master_rfq_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
+    headers = [
+        "Line #", "Category", "Designator(s)", "Qty", "MPN / Comment",
+        "Package / Description", "LCSC / Supplier Ref", "Mount / Side",
+        "Unit Price", "Line Total",
+    ]
+    rows: list[list[CellSpec]] = [[CellSpec(h, style=2) for h in headers]]
+    line_no = 0
+    grand_qty = 0
+
+    for it in pcba_bom:
+        line_no += 1
+        r = line_no + 1
+        grand_qty += it["qty"]
+        alt = (r % 2 == 1)
+        st_txt, st_int, st_calc = (4, 6, 9) if alt else (3, 5, 8)
+        rows.append([
+            CellSpec(line_no, style=st_int, is_num=True),
+            CellSpec(f"PCBA - {it['subsys']}", style=st_txt),
+            CellSpec(it["designator"], style=st_txt),
+            CellSpec(it["qty"], style=st_int, is_num=True),
+            CellSpec(it["comment"], style=st_txt),
+            CellSpec(it["footprint"], style=st_txt),
+            CellSpec(it["lcsc"], style=st_txt),
+            CellSpec(it["mount"], style=st_txt),
+            CellSpec("", style=7),
+            CellSpec(None, style=st_calc, formula=f"D{r}*I{r}"),
+            CellSpec(None, style=st_calc, formula=f"D{r}*I{r}", cached_val=0),
+        ])
+
+    for it in THT_CONNECTORS + EXTERNAL_MODULES_AND_RF + MATING_CABLES:
+        line_no += 1
+        r = line_no + 1
+        grand_qty += it["qty"]
+        alt = (r % 2 == 1)
+        st_txt, st_int, st_calc = (4, 6, 9) if alt else (3, 5, 8)
+        rows.append([
+            CellSpec(line_no, style=st_int, is_num=True),
+            CellSpec(it["category"], style=st_txt),
+            CellSpec(it["designator"], style=st_txt),
+            CellSpec(it["qty"], style=st_int, is_num=True),
+            CellSpec(it["mpn"], style=st_txt),
+            CellSpec(it["desc"], style=st_txt),
+            CellSpec("Source by MPN", style=st_txt),
+            CellSpec(it["side"], style=st_txt),
+            CellSpec("", style=7),
+            CellSpec(None, style=st_calc, formula=f"D{r}*I{r}"),
+            CellSpec(None, style=st_calc, formula=f"D{r}*I{r}", cached_val=0),
+        ])
+
+    last_data = len(rows)
+    rows.append([
+        CellSpec("", style=11),
+        CellSpec("TOTAL GERAL (1 PCB Completa + Módulos + Cabos)", style=11),
+        CellSpec(f"{line_no} linhas", style=11),
+        CellSpec(None, style=12, formula=f"SUM(D2:D{last_data})"),
+        CellSpec(None, style=12, formula=f"SUM(D2:D{last_data})", cached_val=grand_qty),
+        CellSpec("", style=11),
+        CellSpec("92 PCBA + 18 fichas físicas (22 footprints) + 5 módulos/RF + 7 cabos", style=11),
+        CellSpec("", style=11),
+        CellSpec("", style=11),
+        CellSpec("", style=11),
+        CellSpec(None, style=13, formula=f"SUM(J2:J{last_data})"),
+        CellSpec(None, style=13, formula=f"SUM(J2:J{last_data})", cached_val=0),
+    ])
+    return {
+        "name": "BOM_Completa_RFQ",
+        "rows": rows,
+        "widths": [8, 32, 38, 7, 34, 46, 15, 22, 13, 14],
+        "row_heights": {1: 28.0, len(rows): 24.0},
+        "freeze_rows": 1,
+        "auto_filter": f"A1:J{last_data}",
+    }
+
+
+def _build_notes_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
+    pcba_qty = sum(it["qty"] for it in pcba_bom)
+    tht_qty = sum(it["qty"] for it in THT_CONNECTORS)
+    mod_qty = sum(it["qty"] for it in EXTERNAL_MODULES_AND_RF)
+    cbl_qty = sum(it["qty"] for it in MATING_CABLES)
+
+    rows: list[list[CellSpec]] = [
+        [CellSpec("WindDragons Dual ESP32-C6 Carrier V2.0 — Especificações Técnicas para Cotação (RFQ)", style=1), CellSpec("", style=0)],
+        [CellSpec("Secção / Parâmetro", style=2), CellSpec("Especificação / Instrução para Fornecedor", style=2)],
+    ]
+    entries = [
+        ("Dimensões & Camadas da PCB", "100.0 x 100.0 mm, 2 camadas (FR4, 1.6 mm espessura, 1 oz Cu, acabamento HASL Lead-Free ou ENIG)."),
+        ("Painelização / Sub-placas Integradas", "A PCB inclui 2 sub-placas destacáveis já incluídas nos 100x100 mm via ranhuras + mouse-bites:\n1) Winch + Anchor Hall Sub-Board (76.0 x 7.2 mm, fundo da placa)\n2) Anemometer Sub-Board ANEMO_SUB (25.2 x 9.2 mm, canto superior direito). Montar todos os SMDs antes de destacar."),
+        ("Tipo de Montagem PCBA", f"Top-Side Only (todos os {pcba_qty} componentes da folha PCBA_Top_BOM na face Top / F.Cu): 90 SMDs + 2 THTs Top (JOY1 + patilhas J_USBC)."),
+        ("Resumo de Quantidades (por 1 unidade)", None),
+        ("Conectores THT — Face TOP vs BOTTOM", "• 17 fichas físicas na face TOP (7x JST-XH 90 deg lateral + 8x PinHeaders 2.54mm + 2x sockets fêmea 1x9 J1/J2).\n• ATENÇÃO: J6 (socket fêmea 1x7 P2.54mm para GPS Quectel LC29H) encaixa pela face BOTTOM (soldado pelo Top, corpo em Bottom). Omitir na Base Station."),
+        ("Módulos Externos Encaixáveis (Socket / Cable)", "1) Waveshare ESP32-C6-LCD-1.47 -> encaixa em J1/J2 (Top).\n2) Quectel LC29H GNSS (7 pinos, Rover) -> encaixa em J6 (Bottom).\n3) GY-BNO055 IMU -> liga por cabo 4 pinos a J_IMU (garantir jumpers PS0/PS1 abertos).\n4) Pigtail IPEX1 (U.FL) -> SMA fêmea + Antena 433 MHz SMA macho -> ligar ao U_LORA (Ra-02) ANTES de alimentar a placa."),
+        ("Inspeção Crítica de Polaridade / Orientação", "• U_C6 (ESP32-C6-WROOM-1-N8): antena PCB virada para sul (sobre zona ANTENNA KEEPOUT), Pin 1 a 180°.\n• U_LORA (Ra-02): ficha U.FL a sul (180°), pads alinhados sem tocar em C_BIN.\n• JOY1 (Alps RKJXV122400R): confirmar pinos do potenciómetro/switch conforme Dual_ESP_Carrier_V2_3d_top.png.\n• J_USBC: boca saliente 1.40 mm para fora da borda direita.\n• SW_PWR: patilha deslizante alinhada para fora na borda direita."),
+        ("Sub-placa Anemómetro (ANEMO_SUB) — Opcional Coaxial", f"Inclui {sum(it['qty'] for it in pcba_bom if 'Anemometer' in it['subsys'])} componentes Top-SMT (U_WDIR AS5600-ASOM, U_WSPD DRV5033AJQDBZR, U_WCNT PCF8583T, R_WPU 10k, 2x 100nF). Face Bottom totalmente lisa."),
+        ("Ficheiros Incluídos no Pacote", "• Gerbers + Furação Excellon (PTH/NPTH) + BOM.csv + CPL.csv em Dual_ESP_Carrier_V2_JLCPCB_One.zip\n• Excel RFQ completo em Dual_ESP_Carrier_V2_RFQ_BOM.xlsx"),
+    ]
+
+    pcba_sum_row = len(pcba_bom) + 2
+    master_sum_row = len(pcba_bom) + len(THT_CONNECTORS) + len(EXTERNAL_MODULES_AND_RF) + len(MATING_CABLES) + 2
+    for idx, (k, v) in enumerate(entries, start=3):
+        alt = (idx % 2 == 1)
+        st_k = 10
+        st_v = 4 if alt else 3
+        if k == "Resumo de Quantidades (por 1 unidade)":
+            rows.append([
+                CellSpec(k, style=st_k),
+                CellSpec(None, style=st_v, formula=f'"PCBA Top: " & PCBA_Top_BOM!D{pcba_sum_row} & " pcs ({len(pcba_bom)} linhas) | Fichas THT: {tht_qty} pcs (22 footprints) | Módulos/RF: {mod_qty} pcs | Cabos: {cbl_qty} pcs | TOTAL: " & BOM_Completa_RFQ!D{master_sum_row} & " itens"'),
+                CellSpec(
+                    f"PCBA Top: {pcba_qty} pcs ({len(pcba_bom)} linhas) | "
+                    f"Fichas THT: {tht_qty} pcs (22 footprints) | "
+                    f"Módulos/RF: {mod_qty} pcs | Cabos: {cbl_qty} pcs | "
+                    f"TOTAL: {pcba_qty + tht_qty + mod_qty + cbl_qty} itens",
+                    style=st_v,
+                ),
+            ])
+        else:
+            rows.append([CellSpec(k, style=st_k), CellSpec(v, style=st_v)])
+
+    row_heights = {1: 30.0, 2: 24.0, 4: 44.0, 7: 44.0, 8: 68.0, 9: 84.0, 10: 36.0, 11: 36.0}
+    return {
+        "name": "Notas_Tecnicas_RFQ",
+        "rows": rows,
+        "widths": [36, 98],
+        "row_heights": row_heights,
+        "freeze_rows": 2,
+        "auto_filter": None,
+    }
+
+
+def main() -> int:
+    if not os.path.exists(BOM_CSV_PATH):
+        print(f"ERROR: Missing BOM CSV at {BOM_CSV_PATH}", file=sys.stderr)
+        return 1
+    pcba_bom = load_pcba_bom(BOM_CSV_PATH)
+    sheets = [
+        _build_fichas_modulos_sheet(pcba_bom),
+        _build_pcba_sheet(pcba_bom),
+        _build_master_rfq_sheet(pcba_bom),
+        _build_notes_sheet(pcba_bom),
+    ]
+    write_xlsx(XLSX_OUT_PATH, sheets)
+    pcba_total = sum(it["qty"] for it in pcba_bom)
+    tht_total = sum(it["qty"] for it in THT_CONNECTORS)
+    mod_total = sum(it["qty"] for it in EXTERNAL_MODULES_AND_RF)
+    cbl_total = sum(it["qty"] for it in MATING_CABLES)
+    print(
+        f"Exported RFQ Excel: {XLSX_OUT_PATH}\n"
+        f"  Sheets: {[s['name'] for s in sheets]}\n"
+        f"  Counts: {pcba_total} PCBA ({len(pcba_bom)} rows) + {tht_total} THT physical connectors "
+        f"({len(THT_CONNECTORS)} rows / 22 PCB footprints) + {mod_total} external modules/RF + "
+        f"{cbl_total} cable harnesses = {pcba_total + tht_total + mod_total + cbl_total} total units"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

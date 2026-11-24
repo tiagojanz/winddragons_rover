@@ -2,6 +2,16 @@
 
 Projeto mecânico, magnético e eletrónico completo para imprimir em 3D e montar o anemómetro sem contactos na **WindDragons Buoy / Rover** usando diretamente a sub-placa destacável **`ANEMO_SUB`** da PCB [`Dual_ESP_Carrier_V2`](./Dual_ESP_Carrier_V2.kicad_pcb).
 
+> [!TIP]
+> **Modelos 3D já gerados no seu projeto Onshape (`rover - 50 mm`):**
+> - **Mastro isolado (`Ø16 mm`)**: separadores **`Anemometer_Generator`** ([`WindDragons_Anemometer.fs`](./WindDragons_Anemometer.fs)), **`Anemometer_3D`** (`01_Base_Mastro_Conves` .. `06_Gaiola_Guarda_Regata`) e **`Anemometer_SubBoard_3D`**.
+> - **Integrado na caixa GPS (`GPS housing`) — Arquitetura Vertical em Linha**: separadores **`GPS_Anemometer_Generator`** ([`WindDragons_GPS_Anemometer.fs`](./WindDragons_GPS_Anemometer.fs)) e **`GPS_Anemometer_3D`** (`base_gps`, **`01A_Tampa_GPS_Coluna`** com **rosca original 100% intacta**, furo central reto `Ø3.8 mm` até à câmara GPS e união roscada à esquerda **`ThreadCreator` (`M7.5×1.0 LH`)** à base da cápsula, cápsula cilíndrica compacta **`Ø37.2 mm`** IP68 enroscável sem tampa lateral formada por **`01B_Capsula_Base`** + **`02_Capsula_Tampa_Torre`** com união por **`ThreadCreator` (`M33.8×1.0 mm`)** e O-ring radial **`Ø31 × 1.5 mm`** + `ANEMO_SUB` `F.Cu` para cima, rotor modular **sem suportes** em baixo (`03A..03D`) sobre **`2× 6800` (`10×19×5 mm`)**, **catavento equilibrado livre 360° no topo** (`04_Catavento_Equilibrado_Base` plano em `Z = z0 + 4.20 mm` sem suportes) sobre **`1× 6001` (`12×28×8 mm`)**, e gaiola de proteção opcional).
+>
+> **Refinamentos verificados em CAD (0 colisões nos 360° de rotação):**
+> - **Orientação A da `ANEMO_SUB` (`F.Cu` virada para `-Z`)**: `AS5600` fica a `2.90 mm` do íman diametral `Ø6 × 2.5 mm` (`~53–58 mT`, centro exato da gama nominal `30–90 mT`) e `DRV5033` fica a `4.05 mm` dos `2×` ímanes axiais `Ø4 × 2.0 mm` (`~32–35 mT`, `>3.5×` acima do limiar `9 mT`).
+> - **Escotilha estanque lateral `+Y`**: vedação com **O-ring standard `Ø22 × 2.0 mm`** + `4×` parafusos/porcas **`M3 × 12 mm` Inox A4**, com língua interna na tampa que encosta e fixa a `ANEMO_SUB` exatamente no eixo `(0, 0)`.
+> - **Braço inferior em C**: suporta o catavento coaxialmente em `2×` rolamentos `685` mantendo `≥ 2.5–6.8 mm` de folga em toda a volta e equilíbrio estático afinado com `1× M5 × 12 mm` Inox A4 no nariz (`CoM_X ≈ 0.0 mm`).
+
 ---
 
 ## 1. Porquê esta Arquitetura vs. `SS4H-WG` (Células de Carga)?
