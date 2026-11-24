@@ -191,6 +191,7 @@ struct FleetRover {
   int16_t rssi;
   uint32_t last_seen_ms;
   bool is_online;
+  bool auto_registered;
 };
 
 // Pending command queued for LoRa transmission
@@ -702,6 +703,7 @@ public:
       r.rssi = rssi;
       r.last_seen_ms = millis();
       r.is_online = true;
+      r.auto_registered = true;
       rovers.push_back(r);
       if (!hasSelectedRover()) {
         selectedRoverIndex = (int16_t)(rovers.size() - 1);
@@ -867,6 +869,35 @@ public:
     return false;
   }
 
+  bool isPortalRoverListDifferent(
+      const std::vector<FleetRover> &newList) const {
+    size_t portalIdx = 0;
+    for (size_t i = 0; i < rovers.size(); ++i) {
+      if (rovers[i].auto_registered)
+        continue;
+      if (portalIdx >= newList.size())
+        return true;
+      const auto &cur = rovers[i];
+      const auto &nxt = newList[portalIdx];
+      if (nxt.id != cur.id)
+        return true;
+      if (strcmp(nxt.name, cur.name) != 0)
+        return true;
+      if (strcmp(nxt.mac, cur.mac) != 0)
+        return true;
+      if (strcmp(nxt.role, cur.role) != 0)
+        return true;
+      if (strcmp(nxt.rounding, cur.rounding) != 0)
+        return true;
+      if (fabs(nxt.target_lat - cur.target_lat) > 0.000001)
+        return true;
+      if (fabs(nxt.target_lng - cur.target_lng) > 0.000001)
+        return true;
+      portalIdx++;
+    }
+    return portalIdx != newList.size();
+  }
+
   bool isCircuitBuoysDifferent(const std::vector<CircuitBuoy> &newBuoys) const {
     if (newBuoys.size() != circuitBuoys.size())
       return true;
@@ -972,7 +1003,7 @@ public:
       uint8_t itemIdx = 0;
       for (JsonObject rJson : roversArray) {
         itemIdx++;
-        uint8_t itemId = rJson["id"] | itemIdx;
+        uint8_t itemId = rJson["rover_id"] | (rJson["id"] | itemIdx);
 
         const char *name = rJson["name"] | "";
         const char *mac = rJson["mac_address"] | (rJson["mac"] | "");
@@ -1069,6 +1100,7 @@ public:
           r.speed_knots = prev->speed_knots;
           r.heading_deg = prev->heading_deg;
           r.compass_active = prev->compass_active;
+          r.home_set = prev->home_set;
           r.roll_deg = prev->roll_deg;
           r.pitch_deg = prev->pitch_deg;
           r.compass_cal_sys = prev->compass_cal_sys;
@@ -1102,7 +1134,25 @@ public:
       }
 
       _roversFromPortal = true;
-      if (isRoverListDifferent(newList)) {
+      if (isPortalRoverListDifferent(newList)) {
+        uint8_t prevSelId = getSelectedRoverId();
+        std::vector<FleetRover> preservedAuto;
+        preservedAuto.reserve(MAX_FLEET_ROVERS);
+        for (const auto &cur : rovers) {
+          if (!cur.auto_registered || !cur.is_online)
+            continue;
+          bool inPortal = false;
+          for (const auto &item : newList) {
+            if (item.id == cur.id) {
+              inPortal = true;
+              break;
+            }
+          }
+          if (!inPortal) {
+            preservedAuto.push_back(cur);
+          }
+        }
+
         // Copiar mantendo a capacidade pré-alocada no arranque para evitar fragmentação da heap
         rovers.clear();
         for (const auto &item : newList) {
@@ -1111,15 +1161,20 @@ public:
           queueCommand(item.id, 900 + item.id, ACTION_SET_BUOY_ROLE,
                        item.buoy_light_role, item.buoy_light_role);
         }
+        for (const auto &autoItem : preservedAuto) {
+          if (rovers.size() >= MAX_FLEET_ROVERS)
+            break;
+          rovers.push_back(autoItem);
+        }
         if (rovers.empty()) {
           selectedRoverIndex = -1;
-        } else if (!hasSelectedRover()) {
+        } else if (prevSelId == 0 || !selectRoverById(prevSelId)) {
           selectedRoverIndex = 0;
         }
         listChanged = true;
         Serial.printf(
             "[MISSION] Lista atualizada pelo Portal: %u rover(s) atribuido(s) | %u boia(s) no percurso\n",
-            (unsigned)rovers.size(), (unsigned)circuitBuoys.size());
+            (unsigned)newList.size(), (unsigned)circuitBuoys.size());
 
         // Transição automática para IDLE se estava à espera de lista
         if (_opState == BASE_OP_WAITING_ROVERS && !rovers.empty()) {
@@ -1470,16 +1525,20 @@ public:
         snprintf(key, sizeof(key), "rled_m%u", i);
         prefs.putUChar(key, _roverLedModeAnims[i] & 0x7F);
       }
-      prefs.putUChar("r_count", static_cast<uint8_t>(rovers.size()));
+      uint8_t savedCount = 0;
       for (size_t i = 0; i < rovers.size(); ++i) {
+        if (rovers[i].auto_registered)
+          continue;
         char prefix[16];
-        snprintf(prefix, sizeof(prefix), "r%d_", (int)i);
+        snprintf(prefix, sizeof(prefix), "r%d_", (int)savedCount);
         prefs.putUChar((String(prefix) + "id").c_str(), rovers[i].id);
         prefs.putString((String(prefix) + "name").c_str(), rovers[i].name);
         prefs.putString((String(prefix) + "mac").c_str(), rovers[i].mac);
         prefs.putString((String(prefix) + "role").c_str(), rovers[i].role);
         prefs.putString((String(prefix) + "rnd").c_str(), rovers[i].rounding);
+        savedCount++;
       }
+      prefs.putUChar("r_count", savedCount);
       prefs.end();
     }
 
@@ -1512,6 +1571,8 @@ public:
 
       JsonArray arr = doc["rovers"].to<JsonArray>();
       for (const auto &r : rovers) {
+        if (r.auto_registered)
+          continue;
         JsonObject rObj = arr.add<JsonObject>();
         rObj["id"] = r.id;
         rObj["name"] = r.name;

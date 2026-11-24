@@ -44,6 +44,16 @@ uint32_t lastAutoPollMs = 0;
 uint8_t selectedRoverTarget = BROADCAST_ROVER_ID; // 0xFF por defeito
 bool autoPollingEnabled = true;
 
+static constexpr uint8_t MAX_POLL_ROVERS = 8;
+static constexpr uint32_t POLL_ROVER_EXPIRE_MS = 30000;
+struct HeardRover {
+  uint8_t id;
+  uint32_t lastSeenMs;
+};
+HeardRover heardRovers[MAX_POLL_ROVERS] = {};
+uint8_t heardRoverCount = 0;
+uint8_t pollRingCursor = 0;
+
 // LED RGB NeoPixel onboard
 Adafruit_NeoPixel rgbLed(1, PIN_RGB_LED, NEO_GRB + NEO_KHZ800);
 
@@ -166,6 +176,47 @@ void sendLoraStatToMaster() {
   interSerial.print(statLine);
 }
 
+void registerHeardRover(uint8_t id, uint32_t now) {
+  if (id == 0 || id == BROADCAST_ROVER_ID)
+    return;
+  for (uint8_t i = 0; i < heardRoverCount; i++) {
+    if (heardRovers[i].id == id) {
+      heardRovers[i].lastSeenMs = now;
+      return;
+    }
+  }
+  if (heardRoverCount < MAX_POLL_ROVERS) {
+    heardRovers[heardRoverCount].id = id;
+    heardRovers[heardRoverCount].lastSeenMs = now;
+    heardRoverCount++;
+    return;
+  }
+  uint8_t oldestIdx = 0;
+  for (uint8_t i = 1; i < MAX_POLL_ROVERS; i++) {
+    if ((int32_t)(heardRovers[i].lastSeenMs - heardRovers[oldestIdx].lastSeenMs) < 0) {
+      oldestIdx = i;
+    }
+  }
+  heardRovers[oldestIdx].id = id;
+  heardRovers[oldestIdx].lastSeenMs = now;
+}
+
+void pruneHeardRovers(uint32_t now) {
+  uint8_t writeIdx = 0;
+  for (uint8_t i = 0; i < heardRoverCount; i++) {
+    if ((now - heardRovers[i].lastSeenMs) <= POLL_ROVER_EXPIRE_MS) {
+      if (writeIdx != i) {
+        heardRovers[writeIdx] = heardRovers[i];
+      }
+      writeIdx++;
+    }
+  }
+  heardRoverCount = writeIdx;
+  if (pollRingCursor > heardRoverCount) {
+    pollRingCursor = 0;
+  }
+}
+
 void sendLoRaPoll(uint8_t targetId = BROADCAST_ROVER_ID) {
   if (!loraReady)
     return;
@@ -180,13 +231,19 @@ void sendLoRaPoll(uint8_t targetId = BROADCAST_ROVER_ID) {
                          sizeof(pollPkt) - sizeof(pollPkt.checksum));
 
   radio.standby();
-  radio.transmit(reinterpret_cast<uint8_t *>(&pollPkt), sizeof(pollPkt));
+  int txState =
+      radio.transmit(reinterpret_cast<uint8_t *>(&pollPkt), sizeof(pollPkt));
   packetReceived = false;
   radio.startReceive();
 
   txPollCount++;
-  printLog("[BASE C6] >>> LoRa Poll #%u enviado (Alvo: %u, 433MHz)\n",
-           pollPkt.poll_seq, targetId);
+  if (txState != RADIOLIB_ERR_NONE) {
+    printLog("[BASE C6] AVISO: Falha TX LoRa Poll #%u (Alvo: %u, cod=%d)\n",
+             pollPkt.poll_seq, targetId, txState);
+  } else {
+    printLog("[BASE C6] >>> LoRa Poll #%u enviado (Alvo: %u, 433MHz)\n",
+             pollPkt.poll_seq, targetId);
+  }
   sendLoraStatToMaster();
 }
 
@@ -649,6 +706,7 @@ void loop() {
             lastRxTelemMs = now;
             lastRxRssi = rssi;
             lastRxSnr = snr;
+            registerHeardRover(pkt->rover_id, now);
             if (pkt->rover_id > 0 && pkt->rover_id != BROADCAST_ROVER_ID) {
               selectedRoverTarget = pkt->rover_id;
             }
@@ -693,7 +751,14 @@ void loop() {
   // 2. Polling periódico de telemetria aos Rovers pelo ar (1 Hz)
   if (loraReady && autoPollingEnabled && (now - lastAutoPollMs >= 1000)) {
     lastAutoPollMs = now;
-    sendLoRaPoll(selectedRoverTarget);
+    pruneHeardRovers(now);
+    uint8_t targetPollId = BROADCAST_ROVER_ID;
+    if (heardRoverCount > 0 && pollRingCursor > 0 &&
+        pollRingCursor <= heardRoverCount) {
+      targetPollId = heardRovers[pollRingCursor - 1].id;
+    }
+    sendLoRaPoll(targetPollId);
+    pollRingCursor = (uint8_t)((pollRingCursor + 1) % (heardRoverCount + 1));
   }
 
   // 3. Comunicação Inter-ESP UART com o Master Lafvin
