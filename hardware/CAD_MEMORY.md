@@ -1,0 +1,115 @@
+# WindDragons Rover — Mechanical CAD & Onshape Memory
+
+> **READ THIS FIRST** before inspecting, editing, or generating any 3D CAD / FeatureScript / Onshape assembly for the WindDragons Rover buoy. This file records the single source of truth for Onshape IDs, coordinate frames, mating dimensions, printability rules, and engineering decisions.
+
+---
+
+## 1. Onshape Document & Element Registry (`rover - 50 mm`)
+
+- **Document Name**: `rover - 50 mm` (Folder: `windDragons`)
+- **Document ID**: `5f0497c7cad0d674680e78df`
+- **Workspace ID (`Main`)**: `0faacbcebf03fa4baf0145a0`
+- **Base URL**: `https://cad.onshape.com/documents/5f0497c7cad0d674680e78df/w/0faacbcebf03fa4baf0145a0/e/<elementId>`
+
+### A. Active V2 Parametric Generators, Part Studios & Master Assemblies (Editable — Always Sync Local `.fs`!)
+
+| Subsystem | Local `.fs` File | Feature Studio (`elementId`) | Part Studio / Assembly (`elementId`) | Key Parts / Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| **Master Assembly V2** | *(assembles all V2 below)* | — | **`Assembly_Completa_V2`** (`e9bcc652eca24be2d95fd840`) | **64 instances** (incl. `Compact_Winch_V2_3D` & `07_Oring_Poco_134x2p5`), overall bbox `Ø 470.7 × 577.1 mm` (`Z = [-1.35, +575.75] mm`), zero broken `partId`s |
+| **Buoy Quadrants V2 + Quick-Release Rudder/Motor** | `hardware/buoy_quadrants/WindDragons_Buoy_Quadrants_V2.fs` | **`Buoy_Quadrants_V2_Generator`** (`fc47db4a1731f14c97d879d8`) | **`quadrantes boia V2`** (`16a8211977ddc1cb16351e4f`) | `01_Quadrante_Bateria`..`04_Quadrante_Motor` (Q2 has `useCompactWinchV2 = true` dovetail rail), `05_Engrenagem_26T_V2`, `06_Engrenagem_52T_Servo`, `07_Camisa_Berco_Motor`, `08_Trava_Engate_Rapido`, `09_Suporte_Servo_Ajustavel`, `10_Vedante_TPU90A` + `REF_*`. |
+| **Compact Quick-Release Anchor Winch V2 (20m + MG90S)** | `hardware/compact_winch/WindDragons_Compact_Winch_V2.fs` | **`Compact_Winch_V2_Generator`** (`f3edc86d1812208c11f868b4`) | **`Compact_Winch_V2_3D`** (`64cea06cf9701ff891ce966b`) | 7 printable parts (0% supports: `01_Chassi_Guincho_V2`, `02A_Tambor_Corpo_40T`, `02B_Flange_Tambor_Dir`, `03_Berco_Pivot_Injora`, `03B_Espacador_Pivo`, `04_Braco_Cam_MG90S`, `05_Engrenagem_26T_Injora`) + `REF_INJORA_35kg`, `REF_MG90S` (uncheck before STL export!) |
+| **Anchor Well Lid V2 + Elevated IMU + O-Ring** | `hardware/well_lid/WindDragons_Well_Lid_V2.fs` | **`Well_Lid_V2_Generator`** (`c2720da860119f423d02f9bc`) | **`Well_Lid_V2_3D`** (`c746b0374f7fbcd94b715a2f`) | `01_Well_Lid_Base` (+35 mm riser & axial O-ring gland), `02_Torre_Poleia_IMU`, `03_Suporte_Fim_Curso`, `04_Tampa_IMU`, `05_Batente_Ancora`, `06_Fim_Curso_Ref`, `07_Oring_Poco_134x2p5` (uncheck ref parts before STL export!) |
+| **Upper Clamp Collar (Cinta) + Pin-Lock Lid + Carbon Mast** | `hardware/top_clamp_lid/WindDragons_Top_Clamp_Lid.fs` | **`Top_Clamp_Lid_Generator`** (`057af60048c6eaa1c98d9cb0`) | **`Top_Clamp_Lid_3D`** (`c0b6cf55b53af8a7e61d4573`) | 5 real parts: `01_Cinta_Superior_Quadrantes`, `02A_Tampa_Lock_Pinos`, `02B_Torre_Mastro_Carbono`, `03_Varao_Carbono_12mm`, `04_Vedante_Tampa_TPU` |
+| **Threaded Beach-Sand Anchor Container** | `hardware/sand_anchor/WindDragons_Sand_Anchor.fs` | **`Sand_Anchor_Generator`** (`4d65a87345b99ea44de50293`) | **`Sand_Anchor_3D`** (`cdb06279bcfcee43851306b1`) | `01_Ancora_Corpo_Base`, `02_Ancora_Tampa_Cone`, `REF_Anilha_Inox_Base` (uncheck before STL export!) |
+| **Carrier V1 Electronics Case + Boxed Assembly** | `hardware/dual_esp_carrier/WindDragons_Carrier_V1_Case.fs` | **`Carrier_V1_Case_Generator`** (`a7402790f7fe89b84231c991`) | **`Carrier_V1_Case_3D`** (`439ebf9c7a664794144cdffa`) & **`Dual_ESP_Carrier_V1_Box`** (`d82a990bfaefa79551ec2ef2`) | `01_Base_Traseira` (`32 mm` deep for 2S battery under PCB), `02_Tampa_Frente`, `03_Tampa_Servos` (tight `0.05 mm` + ribs), `04_Placa_Joystick` + `Dual_ESP_Carrier 1` PCB |
+| **Integrated GPS + Coaxial Magnetic Anemometer** | `hardware/dual_esp_carrier_v2/WindDragons_GPS_Anemometer.fs` | **`GPS_Anemometer_Generator`** | **`GPS_Anemometer_3D`** (`5cb386da68270512586369f0`) | 20 parts (`rotorPrintLayout = false`); derives `base_gps` (`Ø 12.0 × 10.0 mm` rod socket) & `tampa_gps` live from `GPS housing` |
+| **Standalone Mast Anemometer (legacy alt)** | `hardware/dual_esp_carrier_v2/WindDragons_Anemometer.fs` | **`Anemometer_Generator`** | **`Anemometer_3D`** | Isolated `Ø 16 mm` mast variant (superseded on buoy by `GPS_Anemometer_3D`) |
+
+### B. Original Read-Only Reference Tabs (NEVER MODIFY!)
+- **`Assembly Completa`** (`5e1614f834df3757c3ff3b1d`) — user's original reference assembly
+- **`quadrantes boia`** (`a88c1a3b6d354bf07a7f8513`) — live-derived by `Buoy_Quadrants_V2_Generator`
+- **`rudder gear`** (`95345844bc45dd6f1a0c4c29`) — live-derived 26T & 52T herringbone gears
+- **`GPS housing`** (`45d1df85d4263d74afc6e15c`) — live-derived `base_gps` & `tampa_gps`
+- **`Anchor Well Lid Large`** (`ba6c3accea2e9c341526e6c8`) — source of original `poleia guincho` (`RCBD`), axle (`J/D`), and `rope` (`RGBD`)
+- **`Anchor haul cut off pivot arm`** (`b35ccee2ce1053dc6f7da932`) — original pivot arm reference
+- **`well winch`** (`2cbd42cb6f33794f7433d55b`) — sub-assembly containing `injora <1>`, `MG996R <1>`, `spool <1>`, `spool gear 40T <1>`, `Part 2 <1>` yellow base, `winch release servo holder <1>`
+
+---
+
+## 2. Master Coordinate System & Mating Interfaces (`Assembly_Completa_V2` World Frame)
+
+Origin `(0, 0, 0)` = center of buoy well at the flat outer bottom face of the buoy hull (`Z = 0.00 mm`).
+
+### A. Buoy Hull Envelope (`quadrantes boia V2`, Enlarged Well + `+20 mm` Extended Slope)
+- **Outer Hull**: `R_hull_out = 234.00 mm` (`Ø 468.0 mm`, overall with seam eyelets `Ø 470.7 mm`), wall `3.0 mm`, `R_hull_in = 231.00 mm` (`Z = 24.0..110.13 mm`).
+- **Inner Flat Floor**: `Z = 3.00 mm` (`R = 70.0..210.0 mm`); bottom inner fillet torus `Z = 3.0..24.0 mm` (`R = 210 → 231 mm`).
+- **Extended Upper Hull Slope (`32.7°`, exact `halfAngle = 57.2948°`, `tan = 1.557349`)**:
+  - Inner cone exact equation: `R_in(Z) = 224.1426 - 1.557349 × (Z - 122.7643)` (`163.039 mm` at `Z = 162`, `131.892 mm` at `Z = 182`).
+  - Outer cone exact equation: `R_out(Z) = 227.1048 - 1.557349 × (Z - 124.4276)` (`163.919 mm` at `Z = 165`, `132.772 mm` at `Z = 185`).
+  - **Asymmetric Quadrant Bulkhead Thicknesses & Continuous Sloped Cutout** (CRITICAL for zero-step coplanar extensions!): `tY = (xSign*ySign > 0) ? 3.0 : 2.0 mm`, `tX = (xSign*ySign > 0) ? 2.0 : 3.0 mm` (`Q1: Y=3/X=2`, `Q2: X=3/Y=2`, `Q3: X=3/Y=2`, `Q4: Y=3/X=2`), extending from `R = 110.000 mm` to mid-wall of cone (`R_mid(Z)`). The lower cutout edge continues the exact `32.705°` (`20.000 mm` parallel band) straight from `(212.0, 106.79)` to the collar at **`(R = 110.000, Z = 172.289 mm)`** (`9.71 mm` web under `Z = 182 mm` roof, zero horizontal overhang, `+29 mm` clear above `REF_Ficha_MR60_M`). The inner `Ø 4.0 mm` M4 seam bolt hole is cleanly plugged at old `(156.977, 146.113)` and relocated dead-center in the upper `20 mm` band at **`(R = 136.000, Z = 167.479 mm)`** (`8.0 mm` wall to both cutout & inner hull, `12.5 mm` to roof, concentric across all 4 quadrants).
+- **Compact Outer Deck Shelf**: Flat at **`Z = 185.00 mm`** (`R = 113.0..132.84 mm`, only **`19.8 mm`** wide — seats `01_Cinta_Superior_Quadrantes` flush with `+7.2 mm` radial & `+2.5 mm` vertical clearance for the closed lid skirt).
+- **Raised Top Buoy Collar (`+20 mm`)**: `ID = Ø 220.0 mm` (`R = 110.0`), `OD = Ø 226.0 mm` (`R = 113.0`), **`Z = 182.0..207.0 mm`** (`wellLift = 20 mm`; total quadrant height `Z = [-1.35, +207.00] mm` = `208.35 mm`, fits `<= 210 mm` build height!).
+
+### B. Enlarged Central Anchor Well (`wellID = 134 mm`, Fixed Wall `Z = 85 mm` + `+35 mm` Lid Riser)
+- **Fixed Quadrant Well Tube**: **`ID = Ø 134.0 mm` (`R_in = 67.0 mm`)**, **`OD = Ø 140.0 mm` (`R_out = 70.0 mm`)**, **`Z = 0.0..85.0 mm`** (`wellWallTop = 85.0 mm` — still `+47..53 mm` above static waterline at 5–6 kg; frees **`+7.4 mm`** continuous 3D extraction path for `well winch <1>` when `01_Well_Lid_Base` is removed!).
+- **4× M3 Well-Rim Mounting Bosses** (`R = 74.00 mm`, `r_boss = 5.5 mm`, `Ø 3.0 × 25 mm` bore at `Z = 60..85 mm`, angles `θ_k = 6.399° + k × 90°`):
+  - `Q1 (+X,+Y)`: `(+73.539, +8.247)`
+  - `Q2 (+X,-Y)`: `(+8.247, -73.539)`
+  - `Q3 (-X,+Y)`: `(-8.247, +73.539)`
+  - `Q4 (-X,-Y)`: `(-73.539, -8.247)`
+
+### C. Quadrant-by-Quadrant Layout & Transforms in `Assembly_Completa_V2`
+1. **`Q1` (`01_Quadrante_Bateria`, `+X/+Y`)**: Open battery bay (`R = 70..210 mm` flat floor, `140 mm` radial span for 6S LiPo).
+2. **`Q2` (`02_Quadrante_Ancora`, `+X/-Y`) — Compact Quick-Release Anchor Winch V2 (`20 m` Rope + `INJORA INJS035-360` 35 kg + `MG90S` Free-Fall)**:
+   - Cloned from clean `Q1` rotated `-90°` + integrated captive **22.6° dovetail base rail** (`useCompactWinchV2 = true`, aligned along exact **`-35.0°`** pulley azimuth; toggle `false` for legacy `(+10, -10)` pads).
+   - **Rail interface**: plinth `u = 79..181.5, v = ±41.5, Z = 2..14 mm`, rear `45.5 mm` captive dovetail curbs (`u = 132..178, Z = 14..21.5`) + rear stop (`u = 177.2..181.5`), **2× front top-accessible M3 self-tapping bores at `(u = 85.0, v = ±20.0)` (`R = 87.3 mm`, `+17.7 mm` inside `Ø 210 mm` top hatch — ZERO hidden outer screws!)**.
+   - **`Compact_Winch_V2_3D`** (`e/64cea06cf9701ff891ce966b`, inserted at **Identity `I`** in `Assembly_Completa_V2`):
+     - Envelope **`102.6 × 75.2 × 92.0 mm`** (`Z = 14..106 mm`, `-51%` volume vs legacy winch, **`+11.0 mm`** continuous 3D extraction clearance with `Well_Lid_V2` removed!).
+     - **20 m Spool (`02A_Tambor_Corpo_40T` + `02B_Flange_Tambor_Dir`)**: `Ø 64 mm` flange, `Ø 18 mm` core, `43.0 mm` inner width (`106.6 cm³` → `20.0 m` of `Ø 2.0 mm` wet messy line / `35 m` of `Ø 1.5 mm` Dyneema); live-derived `40T m = 1.50` gear at `v = -30..-18 mm`, center `(u = 114, Z = 74)`, `+6.3 mm` rope clearance over lid rim; **1× axial magnet pocket (`magDia = 4.2 mm` parametric for `Ø 4.0 × 2.0 mm` disc)** at `r = 24.0 mm` (`v = 27.85..30.0 mm`) on `02B_Flange_Tambor_Dir` + **V1 `DRV5032` Hall stick (`40.0 × 7.2 × 1.6 mm`) mount** on `01_Chassi_Guincho_V2` outer `+v` cheek (`v = +35.0 mm`, `Z = 50.0 mm`, M3 self-tap at `u = 146.5`, 45°-roofed `U_HALL + C_HALL` sensor window at `u = 110.5..128.5` for `~3.9 mm` magnet-to-IC gap + `J_HALL` pin recess).
+     - **Self-Locking Pivoting `INJORA` Cradle (`03_Berco_Pivot_Injora` + `03B_Espacador_Pivo` + live-derived `05_Engrenagem_26T_Injora`)**: pivots around `(u = 158, Z = 88)` on M4×80 stainless bolt; `INJORA` mounted low (`Z = 24..82 mm`, `-58 mm` lower CG, `65°`); exact `49.50 mm` mesh C-to-C; hauling reaction torque (`Mz = -9.6·Ft`) self-locks against vertical `+v` hard-stop buttress (`Z = 81.5 mm`) → **0.00 kg load on `MG90S` during hauling!**
+     - **`MG90S` Positive-Drive Free-Fall Release (`04_Braco_Cam_MG90S`)**: `MG90S` tucked under spool at `(u = 125.5, Z = 27.0)` driving `Ø 5.0 mm` pin inside cradle radial slot (`+60°` Engaged → `0°` Free-Fall = `+13.5°` swing → **`+8.5 mm` gear gap** for instant 2 kg anchor drop!).
+     - Clearances verified: **`+9.0 mm`** to well (`R = 70`), **`+14.6 mm`** to `Y = -2` bulkhead, **`+41.6 mm`** to `X = +3` bulkhead, **`+52.9 mm` normal (`+62.9 mm` vertical)** to inner sloped hull cone!
+3. **`Q3` (`03_Quadrante_Placa`, `-X/+Y`) — Boxed Electronics (`Dual_ESP_Carrier_V1_Box`)**:
+   - Cradle center at `rCenter = 131.2 mm`, `135°` → **`(-92.772, +92.772)` mm**, `Z_floor = 7.00 mm`, walls `Z = 7.0..25.0 mm`.
+   - Inner pocket `108.40 × 108.40 mm` (`+0.40 mm`/side clearance to `107.60 × 107.60 mm` case); `R_min = 74.0 mm` (`+4.0 mm` clear of `R_out = 70 mm`); extracts through top hatch with `+39.7 mm` clearance.
+   - `Dual_ESP_Carrier_V1_Box` world pose: `Rz(135°) * Rx(180°)` at `(-92.772, +92.772)`, `Z = [7.00, 57.76] mm` (front LCD/joystick/antennas facing `+Z` UP; servo cables exit inward toward buoy center).
+4. **`Q4` (`04_Quadrante_Motor`, `-X/-Y`) — Quick-Release Rudder/Thruster (1:2 Overdrive 52T→26T)**:
+   - Rudder shaft axis: `(xs, ys) = (-114.0, -74.0)` mm (`R = 135.9 mm`), standpipe bore `Ø 23.6 mm` (passes Amass MR60-M).
+   - Servo gear angle rotated from `-25°` to **`gearAng = -45.0°`**: servo center at `(-72.63, -115.37)` (`R = 136.33 mm`); `06_Engrenagem_52T_Servo` `R_min = 81.44 mm` (`+11.44 mm` clear of `R_out = 70 mm`!).
+5. **Anchor Well Lid V2 + Integrated `+35 mm` Riser + Elevated GY-BNO055 IMU (`Well_Lid_V2_3D`)**:
+   - World transform in `Assembly_Completa_V2`: **`Rz(+145.25°) + [0, 0, +40.00 mm]`** (`Z_world = Z_local + 40.00 mm`; same `+20 mm` lift applied to `poleia guincho`, pulley axle, and `rope`).
+   - Local constants (`riserHeight = 35.0 mm`): `zSpigotBot = 32.0 mm` (`Z_world = 72.0 mm`), `zRimSeat = 45.0 mm` (`Z_world = 85.0 mm`), `zFrustumBot = 85.0 mm` (`Z_world = 125.0 mm`), `zTopDeck = 100.0 mm` (`Z_world = 140.0 mm`), `rTubeID = 67.0 mm` (`Ø 134 mm`), `rSpigotIn = 64.25 mm` (`Ø 128.5 mm`), `rRimOut = 70.0 mm`, `lugPts` at `R = 74.00 mm` with 45° self-supporting upside-down ramps fused into `rimCyl` (0% supports!), `hingeX = 69.0 mm`, `hingeZ = 91.0 mm`.
+   - `pivSlot` & `brkKeyway` bottom at `Z_local = 80.0 mm` (`Z_world = 120.0 mm`), keeping the `Z_world = 85..120 mm` cylindrical riser 100% solid & watertight.
+   - **Axial Face-Seal O-Ring (`07_Oring_Poco_134x2p5`)**: recessed upward into `Z_local = 45.00..46.90 mm` (`R = [66.75, 70.15] mm`, `W = 3.40 mm`, `depth = 1.90 mm`, `0.35 mm` entry chamfer, `rFlangeOut = 71.75 mm` retaining lip + 45° flare — **0% supports** when printed upside-down!). Fits standard **Metric `Ø 134 × 2.5 mm`** (`24%` / `+0.60 mm` squeeze, `76%` gland fill; also accepts `135×2.5`, `133×2.5`, `AS568-159 133.02×2.62`, or printed TPU 90A). In `Assembly_Completa_V2`: `Z_world = [84.40, 86.90] mm` compressing cleanly onto `Z = 85.00 mm` fixed well rim.
+   - Limit switch (`V-15 / KW3 / G5W11` `32.5 × 16.0 × 10.3 mm`): mounts on `+Y` face (`Y = -5.25 mm`) of `03_Suporte_Fim_Curso`, holes at local `(83.0, 70.0)` and `(109.0, 80.0)`; `05_Batente_Ancora` prints upside-down on flat `Z_local = 94.5 mm` with integrated downward nose (`Z_local = 84.0 mm` at `0°` → `2.0 mm` plunger depression past `84.5 mm` click point; `+3.4 mm` clear at `-18°` rest).
+   - Anchor stop underside in world at `0°`: **`Z_world = 129.50 mm`**.
+   - **GY-BNO055 IMU (`04_Tampa_IMU`)**: elevated at `Z_local = 152..161.5 mm` → **`Z_world = 192.0..201.50 mm`** (`+10.00 mm` clear below closed top lid `Z = 211.50 mm`; `Z+` up, `-Y_local` cable notch pointing toward `Dual_ESP_Carrier`).
+6. **Top Clamp Collar + Pin-Lock Waterproof Lid + Carbon Mast (`Top_Clamp_Lid_3D`)**:
+   - Placed at **Identity `I`** (`collarLift = 20.0 mm`):
+     - `01_Cinta_Superior_Quadrantes`: `Z = [185.0, 211.5] mm` (flush on extended-slope shelf `Z = 185.0 mm`), `Ø 240.4 mm` over 4 helical bayonet hooks + detent + end-stop; inverted U-channel with 2× 45° internal V glue-lock grooves for **permanent epoxy bonding** to the 4 quadrants (zero radial holes!).
+     - `04_Vedante_Tampa_TPU`: flat-base trapezoidal TPU 90A/95A seal (`Ø 227.2 mm`, `Z = [209.40, 212.15] mm`, `2.90 mm` flat base → `0.90 mm` crown, `+0.65 mm` preload, 95% gland fill).
+     - `02A_Tampa_Lock_Pinos`: `Z = [187.5, 216.5] mm`, `Ø 251.2 mm` (fits Bambu X1C!), 100% hole-free exterior skirt with **4× integrated inward radial bayonet pins + lower `-Z` gussets** (28° twist-to-lock), interior ceiling at `Z = 211.50 mm` (`+10.00 mm` above `04_Tampa_IMU`).
+     - `02B_Torre_Mastro_Carbono`: `Z = [216.5, 248.5] mm` (`35 mm` total epoxy bonding depth for `Ø 12 mm` carbon tube).
+     - `03_Varao_Carbono_12mm`: `Ø 12 × 10 mm` hollow tube (`L = 250 mm`, `Z = [213.5, 463.5] mm`).
+7. **GPS + Coaxial Anemometer (`GPS_Anemometer_3D`)**:
+   - Placed at **`(0, 0, +453.50) mm`** (`base_gps` `Ø 12.0 × 10.0 mm` socket seats over `03_Varao_Carbono_12mm` top `Z = 453.5..463.5 mm`; wind vane apex at **`Z = 575.75 mm`**).
+8. **Threaded Beach-Sand Anchor Container (`Sand_Anchor_3D`)**:
+   - Placed at **`(0, 0, +1.50) mm`** → **`Z_world = [+1.50, +129.50] mm`** (**100% flush inside buoy well, ZERO protrusion below `Z = 0`**, top `Ø 62 mm` flush against `05_Batente_Ancora` at `129.50 mm`!).
+   - **`Ø 126.0 × 128.0 mm`** (`+4.0 mm`/side clearance to `Ø 134 mm` well; 45° top cone clears `Ø 128.5 mm` well-lid spigot).
+   - Coarse sand-tolerant thread **`M119 × 4.0 mm` / `M119.7 × 4.0 mm`** (`+0.35 mm` radial clearance, `Ø 109.4 mm` filling mouth).
+   - **Load path**: Rope runs down sealed central tube (`Ø 8 mm` bore / `Ø 14 mm` OD) to base and ties beneath **`DIN 9021 M12` A4 stainless fender washer (`Ø 37 × 13 × 3.0 mm`)** in recessed pocket (`Z = 0..12 mm`) — **zero tensile load on printed thread**, fill/empty sand without untying rope!
+   - **Exact CAD volumes & mass**: `01_Ancora_Corpo_Base` = `330.33 cm³`, `02_Ancora_Tampa_Cone` = `82.35 cm³` (total plastic `412.7 cm³` → `~0.37 kg` @ 30% infill / `~0.55 kg` @ 100% PETG incl. `22 g` stainless washer). Useful sand volume **`~0.99 L`** (`0.78 L` below threads) → **`1.58–2.08 kg` dry beach sand** / **`1.95–2.56 kg` wet beach sand** (`~0.92–1.12 kg` submerged; well within `INJORA 35 kg` winch `~10 kg` pull capacity).
+
+---
+
+## 3. Manufacturing & FeatureScript Engineering Rules
+
+1. **Printer Envelope**: **Bambu Lab X1 Carbon (`256 × 256 × 256 mm`)** — every single printable part must fit inside `Ø 252 mm` / `256 × 256 mm`.
+2. **Support-Free by Default**: Design all parts for **0% supports** (flat build-plate faces, 45° cones/chamfers, sequential bridging for counterbores). Only approved exception: `02A_Tampa_Lock_Pinos` prints upside-down on `Z = 226.5 mm` with tiny local tree supports under its 4 integrated inward locking pins.
+3. **Onshape FeatureScript Rules**:
+   - **ASCII-only annotations**: `annotation { "Name" : "..." }` MUST contain strictly printable ASCII (NEVER `Ø`, `±`, `°`, `—`, or accented characters inside `Name` strings, or Onshape rejects compilation!).
+   - **Sketch plane right-hand rule**: `plane(origin, normal, x)` defines `y = normal × x`. For vertical radial planes where `(u, v) = (R, +Z)` and `x = rad = (cos θ, sin θ, 0)`, ALWAYS set **`normal = (sin θ, -cos θ, 0)`** so `normal × x = (0, 0, +1)`!
+   - **`ThreadCreator` import**: `TC::import(path : "6b640a407d78066bd5e41c7a/845d049782179b9faee8b6e6/c953720c264ce001f1a82dc1", version : "b3ae84cf8f7b4c6a59cdc7d5");` — use `TC::ThreadProfile.ANSI_STD`, `TC::DiameterType.MAJOR`, and `findCylFace()` helper to locate exact cylinder face before applying threads.
+   - **Assembly `partId` Hygiene**: Whenever a FeatureScript update adds/removes `opBoolean` / `opPattern` operations in a Part Studio, ALWAYS verify every instance's `partId` in `Assembly_Completa_V2` against live Part Studio `parts` and delete/re-insert any changed or removed `partId` so `Assembly_Completa_V2` stays at **0 broken links**.
+   - **STL Export Checklist**: Uncheck reference-only checkboxes before exporting STLs (`Show Limit Switch Mockup (06_Fim_Curso_Ref)` in `Well_Lid_V2_3D`, `Include Reference Hardware` in `quadrantes boia V2` and `GPS_Anemometer_3D`, `Include Reference Stainless Washer` in `Sand_Anchor_3D`).
+   - **Local Repo Sync**: Every Onshape Feature Studio edit MUST be mirrored verbatim into its matching `.fs` file in `hardware/`.

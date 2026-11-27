@@ -727,13 +727,36 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
       actuators.jogWinch(ctrl->anchor_jog);
       lastLoRaJog = ctrl->anchor_jog;
     }
-    if (ctrl->throttle != 0 || ctrl->rudder != 0 || ctrl->mode_request == 0) {
+    if (ctrl->throttle != 0 || ctrl->rudder != 0 ||
+        ctrl->mode_request == MOTOR_MANUAL) {
       currentMotorStatus = MOTOR_MANUAL;
-    } else if (ctrl->mode_request == 1) {
+    } else if (ctrl->mode_request == MOTOR_IDLE) {
+      if (currentMotorStatus != MOTOR_IDLE) {
+        actuators.stopMotor();
+        actuators.centerRudder();
+        currentMotorStatus = MOTOR_IDLE;
+      }
+    } else if (ctrl->mode_request == MOTOR_HOLDING_STATION) {
       if (currentMotorStatus != MOTOR_HOLDING_STATION) {
         stationTargetLat = gps.getLatitude();
         stationTargetLng = gps.getLongitude();
         currentMotorStatus = MOTOR_HOLDING_STATION;
+      }
+    } else if (ctrl->mode_request == MOTOR_ANCHORED) {
+      if (currentMotorStatus != MOTOR_ANCHORED) {
+        actuators.commandDropAnchor(0);
+        currentMotorStatus = MOTOR_ANCHORED;
+      }
+    } else if (ctrl->mode_request == MOTOR_MOVING_TO_TARGET) {
+      if (currentMotorStatus != MOTOR_MOVING_TO_TARGET &&
+          (navTargetLat != 0.0 || navTargetLng != 0.0)) {
+        currentMotorStatus = MOTOR_MOVING_TO_TARGET;
+      }
+    } else if (ctrl->mode_request == MOTOR_RTL) {
+      if (currentMotorStatus != MOTOR_RTL && hasHomeSet) {
+        navTargetLat = homeLat;
+        navTargetLng = homeLng;
+        currentMotorStatus = MOTOR_RTL;
       }
     }
     static uint32_t lastCtrlRgbMs = 0;

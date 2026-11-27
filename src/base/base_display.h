@@ -67,7 +67,12 @@ enum BaseScreenPage : uint8_t {
       20, // Rover Selecionado -> Modo -> Return Home (Ecrã de Confirmação)
   BASE_PAGE_ROVER_ANCHOR = 21, // Rover Selecionado -> Âncora (Lançar c/ sensor,
                                // Libertar, Trancar, Recolher, Parar)
-  BASE_PAGE_COUNT = 22,
+  BASE_PAGE_CONFIG_WIFI_NET_OPTS =
+      22, // Configurações -> WiFi -> Opções da Rede (Ligar, Ordenar, Editar,
+          // Esquecer)
+  BASE_PAGE_CONFIG_WIFI_ORDER =
+      23, // Configurações -> WiFi -> Ordenar Prioridade da Rede
+  BASE_PAGE_COUNT = 24,
 
   // Aliases de compatibilidade
   BASE_PAGE_STATION = BASE_PAGE_CONFIG_ID,
@@ -93,10 +98,13 @@ public:
         _missionMenuIdx(0), _stateCursorIdx(0), _roverListIdx(0),
         _roverMenuIdx(0), _roverModeIdx(0), _roverAnchorIdx(0),
         _roverRemoveIdx(0), _rtlConfirmIdx(0), _configMenuIdx(0),
-        _wifiListIdx(0), _wifiScanIdx(0), _wifiKbRow(0), _wifiKbCol(0),
-        _wifiKbMode(0), _wifiTextCursorPos(0), _wifiConfig(nullptr),
-        _controlExitPromptActive(false), _controlExitCursorIdx(0),
-        _bootHoldPct(0), _feedbackUntilMs(0) {
+        _wifiListIdx(0), _wifiScanIdx(0), _wifiNetOptsIdx(0),
+        _wifiNetOptsFromScan(false), _wifiOrderOrigIdx(0), _wifiOrderCurIdx(0),
+        _wifiOrderSavedActive(false), _wifiOrderSavedSdOk(false),
+        _wifiOrderSavedStartMs(0), _wifiOrderSavedDurationMs(1200),
+        _wifiKbRow(0), _wifiKbCol(0), _wifiKbMode(0), _wifiTextCursorPos(0),
+        _wifiConfig(nullptr), _controlExitPromptActive(false),
+        _controlExitCursorIdx(0), _bootHoldPct(0), _feedbackUntilMs(0) {
     strncpy(_c6Version, "Desconhecido", sizeof(_c6Version));
     _feedbackMsg[0] = '\0';
     _wifiTargetSsid[0] = '\0';
@@ -335,7 +343,7 @@ public:
 
   uint8_t getRoverModeIdx() const { return _roverModeIdx; }
   void setRoverModeIdx(uint8_t idx) {
-    _roverModeIdx = idx % 3;
+    _roverModeIdx = idx % 6;
     lastRender = 0;
   }
 
@@ -358,15 +366,98 @@ public:
     lastRender = 0;
   }
 
-  void beginWifiPasswordEntry(const char *ssid) {
+  void beginWifiNetOptions(const char *ssid, bool fromScan = false) {
     if (ssid) {
       strncpy(_wifiTargetSsid, ssid, sizeof(_wifiTargetSsid) - 1);
       _wifiTargetSsid[sizeof(_wifiTargetSsid) - 1] = '\0';
     } else {
       _wifiTargetSsid[0] = '\0';
     }
-    _wifiPassBuf[0] = '\0';
-    _wifiTextCursorPos = 0;
+    _wifiNetOptsIdx = 0;
+    _wifiNetOptsFromScan = fromScan;
+    lastRender = 0;
+  }
+
+  uint8_t getWifiNetOptsIdx() const { return _wifiNetOptsIdx; }
+  void setWifiNetOptsIdx(uint8_t idx) {
+    _wifiNetOptsIdx = idx % 4;
+    lastRender = 0;
+  }
+  bool isWifiNetOptsFromScan() const { return _wifiNetOptsFromScan; }
+
+  bool beginWifiOrder(const char *ssid) {
+    if (!_wifiConfig || !ssid)
+      return false;
+    int idx = _wifiConfig->getNetworkIndex(ssid);
+    if (idx < 0 || _wifiConfig->getNetworks().size() <= 1)
+      return false;
+    strncpy(_wifiTargetSsid, ssid, sizeof(_wifiTargetSsid) - 1);
+    _wifiTargetSsid[sizeof(_wifiTargetSsid) - 1] = '\0';
+    _wifiOrderOrigIdx = (uint8_t)idx;
+    _wifiOrderCurIdx = (uint8_t)idx;
+    _wifiOrderSavedActive = false;
+    _wifiOrderSavedStartMs = 0;
+    lastRender = 0;
+    return true;
+  }
+
+  void setWifiOrderSavedFeedback(bool sdOk, uint32_t durationMs = 1200) {
+    _wifiOrderOrigIdx = _wifiOrderCurIdx;
+    _wifiOrderSavedActive = true;
+    _wifiOrderSavedSdOk = sdOk;
+    _wifiOrderSavedStartMs = millis();
+    _wifiOrderSavedDurationMs = durationMs;
+    lastRender = 0;
+  }
+
+  bool isWifiOrderSavedActive() const { return _wifiOrderSavedActive; }
+
+  bool isWifiOrderSavedExpired() const {
+    return _wifiOrderSavedActive &&
+           (millis() - _wifiOrderSavedStartMs >= _wifiOrderSavedDurationMs);
+  }
+
+  void clearWifiOrderSavedFeedback() {
+    _wifiOrderSavedActive = false;
+    _wifiOrderSavedStartMs = 0;
+    lastRender = 0;
+  }
+
+  uint8_t getWifiOrderCurIdx() const { return _wifiOrderCurIdx; }
+  uint8_t getWifiOrderOrigIdx() const { return _wifiOrderOrigIdx; }
+
+  bool moveWifiOrder(int8_t dy) {
+    size_t total = _wifiConfig ? _wifiConfig->getNetworks().size() : 0;
+    if (total <= 1)
+      return false;
+    int next = (int)_wifiOrderCurIdx + (int)dy;
+    if (next < 0)
+      next = 0;
+    if (next >= (int)total)
+      next = (int)total - 1;
+    if (next == (int)_wifiOrderCurIdx)
+      return false;
+    _wifiOrderCurIdx = (uint8_t)next;
+    lastRender = 0;
+    return true;
+  }
+
+  void beginWifiPasswordEntry(const char *ssid,
+                              const char *initialPass = nullptr) {
+    if (ssid) {
+      strncpy(_wifiTargetSsid, ssid, sizeof(_wifiTargetSsid) - 1);
+      _wifiTargetSsid[sizeof(_wifiTargetSsid) - 1] = '\0';
+    } else {
+      _wifiTargetSsid[0] = '\0';
+    }
+    if (initialPass && initialPass[0] != '\0') {
+      strncpy(_wifiPassBuf, initialPass, sizeof(_wifiPassBuf) - 1);
+      _wifiPassBuf[sizeof(_wifiPassBuf) - 1] = '\0';
+      _wifiTextCursorPos = (uint8_t)strlen(_wifiPassBuf);
+    } else {
+      _wifiPassBuf[0] = '\0';
+      _wifiTextCursorPos = 0;
+    }
     _wifiKbRow = 0;
     _wifiKbCol = 0;
     _wifiKbMode = 0; // 0 = abc, 1 = ABC, 2 = 123/#
@@ -581,10 +672,12 @@ public:
       force = true;
     }
 
-    uint32_t minInterval = (currentPage == BASE_PAGE_CONFIG_JOY ||
-                            currentPage == BASE_PAGE_ROVER_CONTROL)
-                               ? 60
-                               : 180;
+    uint32_t minInterval =
+        (currentPage == BASE_PAGE_CONFIG_JOY ||
+         currentPage == BASE_PAGE_ROVER_CONTROL ||
+         (currentPage == BASE_PAGE_CONFIG_WIFI_ORDER && _wifiOrderSavedActive))
+            ? 60
+            : 180;
     if (!force && (now - lastRender < minInterval))
       return;
     lastRender = now;
@@ -664,6 +757,12 @@ public:
         break;
       case BASE_PAGE_CONFIG_WIFI_PASS:
         renderWifiPassPage("LIGAR");
+        break;
+      case BASE_PAGE_CONFIG_WIFI_NET_OPTS:
+        renderWifiNetOptsPage();
+        break;
+      case BASE_PAGE_CONFIG_WIFI_ORDER:
+        renderWifiOrderPage();
         break;
       default:
         renderHomePage(fleet, wifiOk, cloudOk, sdOk, isApMode);
@@ -982,6 +1081,16 @@ private:
       canvas->print("WIFI > ");
       canvas->setTextColor(UI_YELLOW);
       canvas->printf("PASS: %.16s", _wifiTargetSsid);
+      break;
+    case BASE_PAGE_CONFIG_WIFI_NET_OPTS:
+      canvas->print("WIFI > ");
+      canvas->setTextColor(UI_YELLOW);
+      canvas->printf("REDE: %.16s", _wifiTargetSsid);
+      break;
+    case BASE_PAGE_CONFIG_WIFI_ORDER:
+      canvas->print("WIFI > ");
+      canvas->setTextColor(UI_YELLOW);
+      canvas->print("ORDENAR REDE");
       break;
     default:
       canvas->print("WINDDRAGONS BASE");
@@ -1730,8 +1839,50 @@ private:
     renderRtlConfirmOverlay(titleBuf, "ATIVAR");
   }
 
+  uint16_t getMotorStatusColor(uint8_t motorStatus) const {
+    switch (motorStatus) {
+    case MOTOR_IDLE:
+      return UI_CYAN;
+    case MOTOR_MANUAL:
+      return UI_GREEN;
+    case MOTOR_HOLDING_STATION:
+      return UI_MAGENTA;
+    case MOTOR_ANCHORED:
+      return UI_ORANGE;
+    case MOTOR_MOVING_TO_TARGET:
+      return UI_BLUE;
+    case MOTOR_RTL:
+      return UI_YELLOW;
+    case MOTOR_FAILSAFE:
+      return UI_RED;
+    default:
+      return UI_LIGHTGREY;
+    }
+  }
+
+  const char *getNavModeLabel(uint8_t motorStatus) const {
+    switch (motorStatus) {
+    case MOTOR_IDLE:
+      return "IDLE";
+    case MOTOR_MANUAL:
+      return "MANUAL";
+    case MOTOR_HOLDING_STATION:
+      return "HOLD";
+    case MOTOR_ANCHORED:
+      return "ANCHORED";
+    case MOTOR_MOVING_TO_TARGET:
+      return "GOTO";
+    case MOTOR_RTL:
+      return "RTL";
+    case MOTOR_FAILSAFE:
+      return "FAILSAFE";
+    default:
+      return "IDLE";
+    }
+  }
+
   // =========================================================================
-  // ROVER SELECIONADO -> MODO (Manual, Hold, Return Home)
+  // ROVER SELECIONADO -> MODO (0=IDLE, 1=MANUAL, 2=HOLD, 3=ANCHORED, 4=GOTO, 5=RTL)
   // =========================================================================
   void renderRoverModePage(FleetManager &fleet, uint8_t currentNavMode) {
     (void)currentNavMode;
@@ -1763,7 +1914,7 @@ private:
     canvas->setTextColor(UI_LIGHTGREY);
     canvas->setCursor(10, cardY + 46);
     canvas->print("MODO ATUAL:");
-    canvas->setTextColor(UI_CYAN);
+    canvas->setTextColor(getMotorStatusColor(r->motor_status));
     canvas->setCursor(10, cardY + 58);
     canvas->printf("%.16s", get_motor_status_str(r->motor_status));
 
@@ -1774,37 +1925,74 @@ private:
     canvas->setCursor(10, cardY + 90);
     canvas->printf("ANC: %.1fm", r->anchor_depth_m);
 
-    // Painel Direito: 3 Opções de Modo (Manual, Hold, Return Home)
-    const char *modeTitles[3] = {"1. MANUAL", "2. HOLD", "3. RETURN HOME"};
-    const char *modeDescs[3] = {"Conducao manual por joystick",
-                                "Manter posicao GPS (Hold)",
+    canvas->setCursor(10, cardY + 104);
+    canvas->setTextColor(r->home_set ? UI_GREEN : UI_DARKGREY);
+    canvas->print(r->home_set ? "RTL HOME: OK" : "RTL HOME: --");
+
+    // Painel Direito: 6 Modos Operacionais do Rover com scroll (4 visíveis)
+    const uint8_t total = 6;
+    const uint8_t visibleRows = 4;
+    const char *modeTitles[6] = {"0. IDLE",     "1. MANUAL",  "2. HOLD",
+                                 "3. ANCHORED", "4. GOTO",    "5. RETURN HOME"};
+    const char *modeDescs[6] = {"Standby / parar motores",
+                                "Conducao manual joystick",
+                                "Manter posicao GPS",
+                                "Lancar ancora (auto-lock)",
+                                "Navegar para alvo GPS",
                                 "Regressar a base (RTL)"};
 
-    for (uint8_t i = 0; i < 3; ++i) {
+    if (_roverModeIdx >= total)
+      _roverModeIdx = 0;
+    uint8_t startIdx = 0;
+    if (_roverModeIdx >= visibleRows) {
+      startIdx = _roverModeIdx - (visibleRows - 1);
+    }
+
+    int w = 182;
+    for (uint8_t row = 0; row < visibleRows && (startIdx + row) < total;
+         ++row) {
+      uint8_t i = startIdx + row;
       bool sel = (_roverModeIdx == i);
+      bool isActive = (r->motor_status == i);
       int x = 124;
-      int y = 26 + i * 42;
-      int w = 192;
-      int h = 38;
+      int y = 26 + row * 31;
+      int h = 29;
+      uint16_t modeCol = getMotorStatusColor(i);
 
       canvas->fillRect(x, y, w, h, sel ? UI_NAVY : UI_PANEL_BG);
       canvas->drawRect(x, y, w, h, sel ? UI_CYAN : UI_CARD_BG);
-      if (sel)
-        canvas->fillRect(x, y, 4, h, UI_CYAN);
+      if (sel) {
+        canvas->fillRect(x, y, 4, h, modeCol);
+      } else if (isActive) {
+        canvas->fillRect(x, y, 2, h, modeCol);
+      }
 
       canvas->setTextSize(1);
       canvas->setTextColor(sel ? UI_YELLOW : UI_WHITE);
-      canvas->setCursor(x + 10, y + 7);
+      canvas->setCursor(x + 8, y + 4);
       canvas->print(modeTitles[i]);
 
-      canvas->setTextColor(sel ? UI_CYAN : UI_LIGHTGREY);
-      canvas->setCursor(x + w - 48, y + 7);
-      canvas->print(sel ? "X-> OK" : "");
+      if (sel) {
+        canvas->setTextColor(UI_CYAN);
+        canvas->setCursor(x + w - 42, y + 4);
+        canvas->print("X-> OK");
+      } else if (isActive) {
+        canvas->setTextColor(modeCol);
+        canvas->setCursor(x + w - 36, y + 4);
+        canvas->print("ATIVO");
+      }
 
       canvas->setTextColor(UI_LIGHTGREY);
-      canvas->setCursor(x + 10, y + 21);
+      canvas->setCursor(x + 8, y + 16);
       canvas->print(modeDescs[i]);
     }
+
+    // Barra de scroll vertical (6 itens, 4 visíveis)
+    int sbX = 310, sbY = 26, sbW = 6, sbH = 122;
+    canvas->drawRect(sbX, sbY, sbW, sbH, UI_CARD_BG);
+    int thumbH = max(18, sbH * visibleRows / total);
+    int thumbY = sbY + (sbH - thumbH) * _roverModeIdx / max(1, (int)total - 1);
+    canvas->fillRect(sbX + 1, thumbY, sbW - 2, thumbH, UI_CYAN);
 
     renderFooter("<-X: Voltar | Y: Modo | X->: Enviar");
   }
@@ -2047,11 +2235,11 @@ private:
           canvas->fillRect(x, y, 4, h, UI_CYAN);
         }
 
-        // Nome da rede (SSID) em tamanho grande
+        // Nome da rede (SSID) com ordem de prioridade em tamanho grande
         canvas->setTextSize(2);
         canvas->setTextColor(sel ? UI_YELLOW : (isConn ? UI_GREEN : UI_WHITE));
         canvas->setCursor(x + 10, y + 6);
-        canvas->printf("%.17s", net.ssid.c_str());
+        canvas->printf("%u. %.14s", (unsigned)idx, net.ssid.c_str());
 
         canvas->setTextSize(1);
         if (isConn) {
@@ -2064,8 +2252,8 @@ private:
           canvas->print("[DEF]");
         } else if (sel) {
           canvas->setTextColor(UI_CYAN);
-          canvas->setCursor(x + rowW - 58, y + 10);
-          canvas->print("X-> LIGAR");
+          canvas->setCursor(x + rowW - 64, y + 10);
+          canvas->print("X-> OPCOES");
         }
       }
     }
@@ -2078,7 +2266,7 @@ private:
       canvas->fillRect(sbX + 1, thumbY, sbW - 2, thumbH, UI_CYAN);
     }
 
-    renderFooter("<-X: WiFi | Y: Item | X->: Selecionar");
+    renderFooter("<-X: WiFi | Y/BOOT: Item | X->/Hold: Opcoes");
   }
 
   // =========================================================================
@@ -2157,6 +2345,239 @@ private:
     }
 
     renderFooter("<-X: Lista | Y: Rede | X->: Selecionar");
+  }
+
+  // =========================================================================
+  // CONFIGURAÇÕES -> WIFI -> OPÇÕES DA REDE GUARDADA
+  // (Password Guardada + Ligar / Ordenar / Mudar Pass / Esquecer Rede)
+  // =========================================================================
+  void renderWifiNetOptsPage() {
+    String savedPass =
+        _wifiConfig ? _wifiConfig->getPasswordFor(_wifiTargetSsid) : "";
+    bool isConn =
+        _wifiConfig ? _wifiConfig->isConnectedTo(_wifiTargetSsid) : false;
+    int netIdx =
+        _wifiConfig ? _wifiConfig->getNetworkIndex(_wifiTargetSsid) : -1;
+    size_t netCount = _wifiConfig ? _wifiConfig->getNetworks().size() : 0;
+
+    // 1. Caixa Superior: SSID, Ordem e Password Guardada visível em letra
+    // grande
+    canvas->fillRect(6, 26, 308, 34, UI_PANEL_BG);
+    canvas->drawRect(6, 26, 308, 34, isConn ? UI_GREEN : UI_CYAN);
+
+    canvas->setTextSize(1);
+    canvas->setTextColor(UI_LIGHTGREY);
+    canvas->setCursor(12, 29);
+    canvas->printf("REDE: %.16s", _wifiTargetSsid);
+
+    if (isConn) {
+      canvas->setTextColor(UI_GREEN);
+      canvas->setCursor(190, 29);
+      canvas->print("[ATIVA]");
+    }
+    if (netIdx >= 0) {
+      canvas->setTextColor((netIdx == 0) ? UI_YELLOW : UI_CYAN);
+      canvas->setCursor(242, 29);
+      canvas->printf("ORD:#%d/%u", netIdx + 1, (unsigned)netCount);
+    }
+
+    canvas->setTextSize(2);
+    canvas->setTextColor(UI_YELLOW);
+    canvas->setCursor(12, 41);
+    if (savedPass.length() > 0) {
+      canvas->printf("PASS: %.18s", savedPass.c_str());
+    } else {
+      canvas->setTextColor(UI_LIGHTGREY);
+      canvas->print("PASS: (ABERTA / VAZIA)");
+    }
+
+    // 2. Quatro Botões de Ação (Ligar / Ordenar / Mudar Password / Esquecer
+    // Rede)
+    static const char *const optLabels[4] = {"1. LIGAR A REDE", "2. ORDENAR",
+                                             "3. MUDAR PASSWORD",
+                                             "4. ESQUECER REDE"};
+    const uint16_t optColors[4] = {UI_GREEN, UI_YELLOW, UI_CYAN, UI_ORANGE};
+
+    for (uint8_t i = 0; i < 4; ++i) {
+      bool sel = (_wifiNetOptsIdx == i);
+      int x = 6;
+      int y = 62 + i * 22;
+      int w = 308;
+      int h = 20;
+
+      canvas->fillRect(x, y, w, h, sel ? UI_NAVY : UI_PANEL_BG);
+      canvas->drawRect(x, y, w, h, sel ? optColors[i] : UI_CARD_BG);
+      if (sel) {
+        canvas->fillRect(x, y, 4, h, optColors[i]);
+      }
+
+      canvas->setTextSize(2);
+      canvas->setTextColor(sel ? UI_YELLOW : optColors[i]);
+      canvas->setCursor(x + 12, y + 3);
+      canvas->print(optLabels[i]);
+
+      if (i == 1) {
+        canvas->setTextSize(1);
+        canvas->setCursor(x + w - 74, y + 6);
+        if (netCount > 1 && netIdx >= 0) {
+          canvas->setTextColor(sel ? UI_CYAN : UI_LIGHTGREY);
+          canvas->printf("[#%d/%u] >", netIdx + 1, (unsigned)netCount);
+        } else {
+          canvas->setTextColor(UI_DARKGREY);
+          canvas->print("[UNICA]");
+        }
+      }
+    }
+
+    renderFooter("<-X: Voltar | Y: Mover | BOOT/X->: Confirmar");
+  }
+
+  // =========================================================================
+  // CONFIGURAÇÕES -> WIFI -> ORDENAR PRIORIDADE DA REDE
+  // =========================================================================
+  void renderWifiOrderPage() {
+    if (!_wifiConfig || _wifiConfig->getNetworks().empty()) {
+      renderFooter("<-X: Voltar");
+      return;
+    }
+
+    const auto &nets = _wifiConfig->getNetworks();
+    uint8_t total = (uint8_t)nets.size();
+    if (_wifiOrderOrigIdx >= total)
+      _wifiOrderOrigIdx = 0;
+    if (_wifiOrderCurIdx >= total)
+      _wifiOrderCurIdx = total - 1;
+
+    const uint8_t visibleRows = 4;
+    uint8_t startIdx = 0;
+    if (_wifiOrderCurIdx >= visibleRows) {
+      startIdx = _wifiOrderCurIdx - (visibleRows - 1);
+    }
+
+    int rowW = (total > visibleRows) ? 298 : 308;
+
+    for (uint8_t row = 0; row < visibleRows && (startIdx + row) < total;
+         ++row) {
+      uint8_t v = startIdx + row;
+      uint8_t realIdx = v;
+      if (v == _wifiOrderCurIdx) {
+        realIdx = _wifiOrderOrigIdx;
+      } else if (_wifiOrderCurIdx < _wifiOrderOrigIdx && v > _wifiOrderCurIdx &&
+                 v <= _wifiOrderOrigIdx) {
+        realIdx = v - 1;
+      } else if (_wifiOrderCurIdx > _wifiOrderOrigIdx &&
+                 v >= _wifiOrderOrigIdx && v < _wifiOrderCurIdx) {
+        realIdx = v + 1;
+      }
+
+      const auto &net = nets[realIdx];
+      bool moving = (v == _wifiOrderCurIdx);
+      bool isConn = _wifiConfig->isConnectedTo(net.ssid);
+
+      int x = 6;
+      int y = 27 + row * 30;
+      int h = 28;
+
+      canvas->fillRect(x, y, rowW, h, moving ? UI_NAVY : UI_PANEL_BG);
+      uint16_t rowBorder =
+          moving ? (_wifiOrderSavedActive ? UI_GREEN : UI_YELLOW) : UI_CARD_BG;
+      canvas->drawRect(x, y, rowW, h, rowBorder);
+      if (moving) {
+        canvas->fillRect(x, y, 4, h,
+                         _wifiOrderSavedActive ? UI_GREEN : UI_YELLOW);
+      }
+
+      canvas->setTextSize(2);
+      canvas->setTextColor(moving ? UI_YELLOW
+                                  : ((v == 0) ? UI_CYAN : UI_LIGHTGREY));
+      canvas->setCursor(x + 8, y + 6);
+      canvas->printf("#%u", (unsigned)(v + 1));
+
+      canvas->setTextColor(moving ? UI_YELLOW : (isConn ? UI_GREEN : UI_WHITE));
+      canvas->setCursor(x + 46, y + 6);
+      canvas->printf("%.13s", net.ssid.c_str());
+
+      canvas->setTextSize(1);
+      if (moving) {
+        canvas->setCursor(x + rowW - 64, y + 10);
+        if (v == 0) {
+          canvas->setTextColor(UI_GREEN);
+          canvas->print("v  [1o]");
+        } else if (v == total - 1) {
+          canvas->setTextColor(UI_ORANGE);
+          canvas->print("^  [ULT]");
+        } else {
+          canvas->setTextColor(UI_YELLOW);
+          canvas->print("^/v MOVER");
+        }
+      } else if (isConn) {
+        canvas->setTextColor(UI_GREEN);
+        canvas->setCursor(x + rowW - 54, y + 10);
+        canvas->print("[ATIVA]");
+      } else if (v == 0) {
+        canvas->setTextColor(UI_CYAN);
+        canvas->setCursor(x + rowW - 36, y + 10);
+        canvas->print("[1o]");
+      }
+    }
+
+    if (total > visibleRows) {
+      int sbX = 308, sbY = 27, sbW = 6, sbH = 118;
+      canvas->drawRect(sbX, sbY, sbW, sbH, UI_CARD_BG);
+      int thumbH = max(16, sbH * visibleRows / total);
+      int thumbY =
+          sbY + (sbH - thumbH) * _wifiOrderCurIdx / max(1, (int)total - 1);
+      canvas->fillRect(sbX + 1, thumbY, sbW - 2, thumbH, UI_YELLOW);
+    }
+
+    if (_wifiOrderSavedActive) {
+      int mx = 22, my = 34, mw = 276, mh = 104;
+      canvas->fillRect(mx, my, mw, mh, UI_BLACK);
+      canvas->drawRect(mx, my, mw, mh, UI_GREEN);
+      canvas->drawRect(mx + 1, my + 1, mw - 2, mh - 2, UI_GREEN);
+
+      canvas->fillRect(mx + 2, my + 2, mw - 4, 24, UI_GREEN);
+      canvas->setTextSize(2);
+      canvas->setTextColor(UI_BLACK);
+      canvas->setCursor(mx + 48, my + 6);
+      canvas->print("ORDEM GUARDADA!");
+
+      canvas->setTextSize(2);
+      canvas->setTextColor(UI_YELLOW);
+      canvas->setCursor(mx + 14, my + 34);
+      canvas->printf("#%u %.15s", (unsigned)(_wifiOrderCurIdx + 1),
+                     _wifiTargetSsid);
+
+      canvas->setTextSize(1);
+      canvas->setTextColor(UI_WHITE);
+      canvas->setCursor(mx + 14, my + 58);
+      if (_wifiOrderCurIdx == 0) {
+        canvas->printf("Prioridade: 1 de %u (1a a ligar)", (unsigned)total);
+      } else {
+        canvas->printf("Prioridade: %u de %u",
+                       (unsigned)(_wifiOrderCurIdx + 1), (unsigned)total);
+      }
+
+      canvas->setTextColor(UI_CYAN);
+      canvas->setCursor(mx + 14, my + 74);
+      canvas->print(_wifiOrderSavedSdOk ? "Gravado: Memoria NVS + Cartao SD"
+                                        : "Gravado: Memoria NVS");
+
+      int bx = mx + 14, by = my + 90, bw = mw - 28, bh = 6;
+      canvas->drawRect(bx, by, bw, bh, UI_CARD_BG);
+      uint32_t elapsed = millis() - _wifiOrderSavedStartMs;
+      uint32_t dur = (_wifiOrderSavedDurationMs > 0) ? _wifiOrderSavedDurationMs
+                                                     : 1200;
+      uint32_t rem = (elapsed < dur) ? (dur - elapsed) : 0;
+      int fillW = (int)((rem * (uint32_t)(bw - 2)) / dur);
+      if (fillW > 0) {
+        canvas->fillRect(bx + 1, by + 1, fillW, bh - 2, UI_GREEN);
+      }
+
+      renderFooter("A regressar as Opcoes da Rede...");
+    } else {
+      renderFooter("Y: Subir/Descer | BOOT/X->: Guardar | <-X: Sair");
+    }
   }
 
   // =========================================================================
@@ -2883,10 +3304,9 @@ private:
     canvas->setTextColor(UI_LIGHTGREY);
     canvas->setCursor(8, cardY + 95);
     canvas->print("MOD:");
-    canvas->setTextColor(navMode == 0 ? UI_GREEN : UI_CYAN);
+    canvas->setTextColor(getMotorStatusColor(navMode));
     canvas->setCursor(34, cardY + 95);
-    canvas->printf("[%s]",
-                   navMode == 0 ? "MANUAL" : (navMode == 1 ? "HOLD" : "RTL"));
+    canvas->printf("[%s]", getNavModeLabel(navMode));
 
     canvas->setTextColor(UI_LIGHTGREY);
     canvas->setCursor(8, cardY + 108);
@@ -3179,6 +3599,14 @@ private:
   uint8_t _configMenuIdx;
   uint8_t _wifiListIdx;
   uint8_t _wifiScanIdx;
+  uint8_t _wifiNetOptsIdx;
+  bool _wifiNetOptsFromScan;
+  uint8_t _wifiOrderOrigIdx;
+  uint8_t _wifiOrderCurIdx;
+  bool _wifiOrderSavedActive;
+  bool _wifiOrderSavedSdOk;
+  uint32_t _wifiOrderSavedStartMs;
+  uint32_t _wifiOrderSavedDurationMs;
   uint8_t _wifiKbRow;
   uint8_t _wifiKbCol;
   uint8_t _wifiKbMode;

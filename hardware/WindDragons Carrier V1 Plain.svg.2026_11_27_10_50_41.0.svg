@@ -1,0 +1,1996 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   version="1.1"
+   width="111.6mm"
+   height="111.6mm"
+   viewBox="-2 -2 111.6 111.6"
+   xml:space="preserve"
+   id="svg293"
+   sodipodi:docname="WindDragons Carrier V1 Plain.svg"
+   inkscape:dataloss="true"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg"><defs
+   id="defs293" /><sodipodi:namedview
+   id="namedview293"
+   pagecolor="#ffffff"
+   bordercolor="#000000"
+   borderopacity="0.25"
+   inkscape:showpageshadow="2"
+   inkscape:pageopacity="0.0"
+   inkscape:pagecheckerboard="0"
+   inkscape:deskcolor="#d1d1d1"
+   inkscape:document-units="mm"
+   inkscape:zoom="2.95"
+   inkscape:cx="193.72881"
+   inkscape:cy="234.57627"
+   inkscape:window-width="2560"
+   inkscape:window-height="1381"
+   inkscape:window-x="0"
+   inkscape:window-y="31"
+   inkscape:window-maximized="1"
+   inkscape:current-layer="svg293" />
+
+  <title
+   id="title1">WindDragons Dual ESP32-C6 Carrier V1 - Front Sticker (Light Theme, 100% Vector Paths, 1:1 mm)</title>
+  <desc
+   id="desc1">
+    1:1 millimeter Print &amp; Cut SVG for Silhouette Studio.
+    ZERO text elements: all typography is converted to filled vector paths for 100% accurate rendering.
+    Cut ONLY pure red (#FF0000) strokes inside layer-silhouette-cut.
+  </desc>
+
+  <!-- ===================================================================== -->
+  <!-- LAYER 1: WHITE BACKGROUND / BLEED (0% TONER)                          -->
+  <!-- ===================================================================== -->
+  
+
+  <!-- ===================================================================== -->
+  <!-- LAYER 2: MODERN TECHNICAL BRANDING & GRAPHICS (PRINT ONLY)            -->
+  <!-- ===================================================================== -->
+  
+
+  <!-- ===================================================================== -->
+  <!-- LAYER 3: 100% VECTOR PATH TYPOGRAPHY & ARROWS (NO <text> ELEMENTS!)   -->
+  <!-- ===================================================================== -->
+  
+
+  <!-- ===================================================================== -->
+  <!-- LAYER 4: SILHOUETTE STUDIO CUT LINES (PURE RED #FF0000 ONLY)          -->
+  <!-- ===================================================================== -->
+  <g
+   id="layer-silhouette-cut"
+   fill="none"
+   stroke="#ff0000"
+   stroke-width="0.2"
+   sodipodi:insensitive="true">
+
+    <!-- 1. Outer stepped perimeter (0.3 mm inset from 02_Tampa_Frente outer edge) -->
+    <path
+   id="cut-outer-perimeter"
+   d="m 4.5,0.3 h 98.6 a 4.2,4.2 0 0 1 4.2,4.2 V 38.3 H 71.8 a 5.3,5.3 0 0 0 -5.3,5.3 V 62 a 5.3,5.3 0 0 0 5.3,5.3 h 15.4 a 2.2,2.2 0 0 1 2.2,2.2 v 19.7 a 4.3,4.3 0 0 0 4.3,4.3 h 13.6 v 9.6 a 4.2,4.2 0 0 1 -4.2,4.2 H 4.5 A 4.2,4.2 0 0 1 0.3,103.1 V 41.6 h 29.5 a 5.3,5.3 0 0 0 5.3,-5.3 v -17 A 5.3,5.3 0 0 0 29.8,14 H 0.3 V 4.5 A 4.2,4.2 0 0 1 4.5,0.3 Z" />
+
+    <!-- 2. Micro Slide Switch cutout -->
+    <rect
+   id="cut-switch"
+   x="21.25"
+   y="5.4000001"
+   width="7.0999999"
+   height="3.9000001"
+   rx="0.69999999" />
+
+    <!-- 3. SMA Antenna 1 - GPS GNSS -->
+    <circle
+   id="cut-sma-gps"
+   cx="70.300003"
+   cy="10.8"
+   r="3.4000001" />
+
+    <!-- 4. SMA Antenna 2 - LORA 433 -->
+    <circle
+   id="cut-sma-lora"
+   cx="87.300003"
+   cy="10.8"
+   r="3.4000001" />
+
+    <!-- 5. Waveshare 1.47" IPS LCD window -->
+    <rect
+   id="cut-lcd"
+   x="47.349998"
+   y="71.349998"
+   width="35.900002"
+   height="20.1"
+   rx="2" />
+
+    <!-- 6. ESP32-C6-DevKitC-1 RGB LED window (center 58.20, 18.60; dia 4.00 mm) -->
+    <circle
+   id="cut-c6-led"
+   cx="58.200001"
+   cy="18.6"
+   r="2" />
+
+  </g>
+<g
+   id="layer-background">
+    <rect
+   x="-2"
+   y="-2"
+   width="111.6"
+   height="111.6"
+   fill="#ffffff"
+   stroke="none"
+   id="rect1" />
+  </g><g
+   id="layer-branding-lines"
+   fill="none"
+   stroke-linecap="round"
+   stroke-linejoin="round">
+
+    <!-- Subtle inner contour hairline following the stepped faceplate (inset ~1.5 mm) -->
+    <path
+   d="m 5,1.8 h 97.6 a 3.2,3.2 0 0 1 3.2,3.2 v 31.8 h -34 A 6.8,6.8 0 0 0 65,43.6 V 62 a 6.8,6.8 0 0 0 6.8,6.8 h 14.6 a 1.5,1.5 0 0 1 1.5,1.5 v 18.9 a 5.8,5.8 0 0 0 5.8,5.8 h 12.1 v 7.6 a 3.2,3.2 0 0 1 -3.2,3.2 H 5 A 3.2,3.2 0 0 1 1.8,102.6 V 43.1 h 28 a 6.8,6.8 0 0 0 6.8,-6.8 v -17 A 6.8,6.8 0 0 0 29.8,12.5 H 1.8 V 5 A 3.2,3.2 0 0 1 5,1.8 Z"
+   stroke="#cbd5e1"
+   stroke-width="0.3"
+   id="path1" />
+
+    <!-- Crisp corner accent brackets -->
+    <path
+   d="M 1.8,7.5 V 5 A 3.2,3.2 0 0 1 5,1.8 h 6.5"
+   stroke="#0284c7"
+   stroke-width="0.65"
+   id="path2" />
+    <path
+   d="m 96.1,1.8 h 6.5 a 3.2,3.2 0 0 1 3.2,3.2 v 6.5"
+   stroke="#0284c7"
+   stroke-width="0.65"
+   id="path3" />
+    <path
+   d="m 1.8,96.1 v 6.5 a 3.2,3.2 0 0 0 3.2,3.2 h 6.5"
+   stroke="#0284c7"
+   stroke-width="0.65"
+   id="path4" />
+    <path
+   d="m 96.1,105.8 h 6.5 a 3.2,3.2 0 0 0 3.2,-3.2 v -5.1"
+   stroke="#ea580c"
+   stroke-width="0.65"
+   id="path5" />
+
+    <!-- Central modern telemetry routing lines -->
+    <path
+   d="m 38,37.8 h 21.5 l 3,3 v 23.7"
+   stroke="#e2e8f0"
+   stroke-width="0.55"
+   id="path6" />
+    <path
+   d="m 38,39.2 h 20.9 l 2.2,2.2 V 55"
+   stroke="#0284c7"
+   stroke-width="0.35"
+   id="path7" />
+
+    <!-- Minimal diagonal telemetry ticks -->
+    <g
+   stroke="#cbd5e1"
+   stroke-width="0.45"
+   id="g9">
+      <line
+   x1="45"
+   y1="45.5"
+   x2="48.5"
+   y2="42"
+   id="line7" />
+      <line
+   x1="47.5"
+   y1="45.5"
+   x2="51"
+   y2="42"
+   id="line8" />
+      <line
+   x1="50"
+   y1="45.5"
+   x2="53.5"
+   y2="42"
+   id="line9" />
+    </g>
+    <line
+   x1="52.5"
+   y1="45.5"
+   x2="56"
+   y2="42"
+   stroke="#0284c7"
+   stroke-width="0.55"
+   id="line10" />
+    <line
+   x1="55"
+   y1="45.5"
+   x2="58.5"
+   y2="42"
+   stroke="#ea580c"
+   stroke-width="0.55"
+   id="line11" />
+
+    <!-- Subtle vertical separator between Logo Zone (left) and Display (right) -->
+    <line
+   x1="44.799999"
+   y1="59.5"
+   x2="44.799999"
+   y2="103.5"
+   stroke="#e2e8f0"
+   stroke-width="0.35"
+   stroke-dasharray="1.8, 1.4"
+   id="line12" />
+
+    <!-- OPEN BRANDING / LOGO PLACEMENT ZONE (39.0 x 44.5 mm, ratio ~0.87) -->
+    <g
+   id="logo-zone-frame"
+   stroke="#94a3b8"
+   stroke-width="0.35">
+      <path
+   d="m 4.5,62.5 v -3 h 3"
+   id="path12" />
+      <path
+   d="m 40.5,59.5 h 3 v 3"
+   id="path13" />
+      <path
+   d="m 4.5,101 v 3 h 3"
+   id="path14" />
+      <path
+   d="m 40.5,104 h 3 v -3"
+   id="path15" />
+    </g>
+
+    <!-- Switch bezel & PWR badge outline -->
+    <rect
+   x="20.25"
+   y="4.4000001"
+   width="9.1000004"
+   height="5.9000001"
+   rx="1.2"
+   stroke="#0f172a"
+   stroke-width="0.35"
+   id="rect15" />
+    <rect
+   x="4.8000002"
+   y="4.5"
+   width="11.2"
+   height="5.6999998"
+   rx="1.15"
+   fill="#ffffff"
+   stroke="#ea580c"
+   stroke-width="0.45"
+   id="rect16" />
+
+    <!-- C6 LED concentric ring & crosshair ticks -->
+    <circle
+   cx="58.200001"
+   cy="18.6"
+   r="2.8499999"
+   stroke="#0284c7"
+   stroke-width="0.35"
+   id="circle16" />
+    <g
+   stroke="#94a3b8"
+   stroke-width="0.25"
+   id="g19">
+      <line
+   x1="58.200001"
+   y1="14.95"
+   x2="58.200001"
+   y2="15.55"
+   id="line16" />
+      <line
+   x1="58.200001"
+   y1="21.65"
+   x2="58.200001"
+   y2="22.25"
+   id="line17" />
+      <line
+   x1="54.549999"
+   y1="18.6"
+   x2="55.150002"
+   y2="18.6"
+   id="line18" />
+      <line
+   x1="61.25"
+   y1="18.6"
+   x2="61.849998"
+   y2="18.6"
+   id="line19" />
+    </g>
+
+    <!-- Dual SMA antenna rings & header rules -->
+    <line
+   x1="63.5"
+   y1="3.8299999"
+   x2="70.5"
+   y2="3.8299999"
+   stroke="#cbd5e1"
+   stroke-width="0.3"
+   id="line20" />
+    <line
+   x1="87.099998"
+   y1="3.8299999"
+   x2="94.099998"
+   y2="3.8299999"
+   stroke="#cbd5e1"
+   stroke-width="0.3"
+   id="line21" />
+    <circle
+   cx="70.300003"
+   cy="10.8"
+   r="4.4499998"
+   stroke="#0284c7"
+   stroke-width="0.4"
+   id="circle21" />
+    <circle
+   cx="70.300003"
+   cy="10.8"
+   r="5.4499998"
+   stroke="#cbd5e1"
+   stroke-width="0.25"
+   stroke-dasharray="1.4, 1.1"
+   id="circle22" />
+    <circle
+   cx="87.300003"
+   cy="10.8"
+   r="4.4499998"
+   stroke="#0284c7"
+   stroke-width="0.4"
+   id="circle23" />
+    <circle
+   cx="87.300003"
+   cy="10.8"
+   r="5.4499998"
+   stroke="#cbd5e1"
+   stroke-width="0.25"
+   stroke-dasharray="1.4, 1.1"
+   id="circle24" />
+
+    <!-- Right of Recess A vertical bar -->
+    <line
+   x1="37.200001"
+   y1="27.200001"
+   x2="37.200001"
+   y2="34.799999"
+   stroke="#0284c7"
+   stroke-width="0.55"
+   id="line24" />
+
+    <!-- Below Recess A: 8 exact 2.54 mm alignment ticks & group brackets -->
+    <line
+   x1="9.8000002"
+   y1="42.099998"
+   x2="9.8000002"
+   y2="44.299999"
+   stroke="#ea580c"
+   stroke-width="0.5"
+   id="line25" />
+    <line
+   x1="12.34"
+   y1="42.099998"
+   x2="12.34"
+   y2="44.299999"
+   stroke="#0284c7"
+   stroke-width="0.45"
+   id="line26" />
+    <line
+   x1="14.88"
+   y1="42.099998"
+   x2="14.88"
+   y2="44.299999"
+   stroke="#0284c7"
+   stroke-width="0.45"
+   id="line27" />
+    <line
+   x1="17.42"
+   y1="42.099998"
+   x2="17.42"
+   y2="44.299999"
+   stroke="#0284c7"
+   stroke-width="0.45"
+   id="line28" />
+    <line
+   x1="19.959999"
+   y1="42.099998"
+   x2="19.959999"
+   y2="44.299999"
+   stroke="#0284c7"
+   stroke-width="0.45"
+   id="line29" />
+    <line
+   x1="22.5"
+   y1="42.099998"
+   x2="22.5"
+   y2="44.299999"
+   stroke="#64748b"
+   stroke-width="0.45"
+   id="line30" />
+    <line
+   x1="25.040001"
+   y1="42.099998"
+   x2="25.040001"
+   y2="44.299999"
+   stroke="#64748b"
+   stroke-width="0.45"
+   id="line31" />
+    <line
+   x1="27.58"
+   y1="42.099998"
+   x2="27.58"
+   y2="44.299999"
+   stroke="#64748b"
+   stroke-width="0.45"
+   id="line32" />
+    <path
+   d="m 8.9,52 v 1.1 H 20.8 V 52"
+   stroke="#0284c7"
+   stroke-width="0.35"
+   id="path32" />
+    <path
+   d="m 21.8,52 v 1.1 h 6.6 V 52"
+   stroke="#64748b"
+   stroke-width="0.35"
+   id="path33" />
+
+    <!-- Above Recess B: COMMAND underline & 5V ESP badge -->
+    <line
+   x1="71"
+   y1="34.799999"
+   x2="87"
+   y2="34.799999"
+   stroke="#0284c7"
+   stroke-width="0.35"
+   id="line33" />
+    <rect
+   x="92.400002"
+   y="30.6"
+   width="13"
+   height="4.4000001"
+   rx="1"
+   fill="#ffffff"
+   stroke="#ea580c"
+   stroke-width="0.4"
+   id="rect33" />
+
+    <!-- LCD bezel & footer accents -->
+    <rect
+   x="46.450001"
+   y="70.449997"
+   width="37.700001"
+   height="21.9"
+   rx="2.55"
+   stroke="#0284c7"
+   stroke-width="0.45"
+   id="rect34" />
+    <line
+   x1="47.349998"
+   y1="98.050003"
+   x2="91.5"
+   y2="98.050003"
+   stroke="#cbd5e1"
+   stroke-width="0.35"
+   id="line34" />
+    <line
+   x1="94.5"
+   y1="102.8"
+   x2="97.199997"
+   y2="99.599998"
+   stroke="#cbd5e1"
+   stroke-width="0.75"
+   id="line35" />
+    <line
+   x1="97.300003"
+   y1="102.8"
+   x2="100"
+   y2="99.599998"
+   stroke="#0284c7"
+   stroke-width="0.75"
+   id="line36" />
+    <line
+   x1="100.1"
+   y1="102.8"
+   x2="102.8"
+   y2="99.599998"
+   stroke="#ea580c"
+   stroke-width="0.75"
+   id="line37" />
+
+    <!-- Vector double-arrow line between OFF and ON -->
+    <line
+   x1="23.4"
+   y1="11.35"
+   x2="26.200001"
+   y2="11.35"
+   stroke="#475569"
+   stroke-width="0.32"
+   id="line38" />
+
+  </g><g
+   id="layer-legends-vector"
+   stroke="none"
+   fill-rule="evenodd">
+
+    <!-- Directional indicator triangles -->
+    <polygon
+   points="22.3,11.35 23.5,10.75 23.5,11.95 "
+   fill="#475569"
+   id="polygon38" />
+    <polygon
+   points="27.3,11.35 26.1,10.75 26.1,11.95 "
+   fill="#ea580c"
+   id="polygon39" />
+    <polygon
+   points="36.2,19.3 38,18.2 38,20.4 "
+   fill="#ea580c"
+   id="polygon40" />
+    <polygon
+   points="79,37 77.7,35.4 80.3,35.4 "
+   fill="#0284c7"
+   id="polygon41" />
+    <polygon
+   points="98.9,37.1 97.6,35.5 100.2,35.5 "
+   fill="#ea580c"
+   id="polygon42" />
+    <polygon
+   points="88.6,81.4 87.3,80.35 87.3,82.45 "
+   fill="#0284c7"
+   id="polygon43" />
+
+    <!-- ================================================================= -->
+    <!-- 1. POWER SWITCH LABELS: PWR, 0, I, ON, OFF / ON                   -->
+    <!-- ================================================================= -->
+
+    <!-- PWR (centered in orange badge 4.8..16.0, 4.5..10.2) -->
+    <g
+   id="txt-pwr"
+   fill="#ea580c"
+   transform="matrix(0.17,0,0,0.17,7.2,6.16)">
+      <!-- P -->
+      <path
+   d="M 0,0 H 7.8 L 10,2.2 V 6.6 L 7.8,8.8 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.6 H 7 L 7.6,6 V 2.8 L 7,2.2 Z"
+   id="path43" />
+      <!-- W -->
+      <path
+   transform="translate(12.6)"
+   d="M 0,0 H 2.3 L 3.6,9.8 5.3,2.2 H 7.1 L 8.8,9.8 10.1,0 h 2.3 L 10.2,14 H 7.8 L 6.2,6.4 4.6,14 H 2.2 Z"
+   id="path44" />
+      <!-- R -->
+      <path
+   transform="translate(27.6)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7 L 7.6,5.8 v -3 L 7,2.2 Z"
+   id="path45" />
+    </g>
+
+    <!-- 0 (left of switch) -->
+    <g
+   id="txt-off-0"
+   fill="#64748b"
+   transform="matrix(0.16,0,0,0.16,17.4,6.23)">
+      <path
+   d="M 2.2,0 H 7.8 L 10,2.2 v 9.6 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z"
+   id="path46" />
+    </g>
+
+    <!-- I (right of switch) -->
+    <g
+   id="txt-on-1"
+   fill="#ea580c"
+   transform="matrix(0.16,0,0,0.16,30.99,6.23)">
+      <path
+   d="M 0,0 H 2.6 V 14 H 0 Z"
+   id="path47" />
+    </g>
+
+    <!-- ON (right of I) -->
+    <g
+   id="txt-on-top"
+   fill="#0f172a"
+   transform="matrix(0.14,0,0,0.14,33.2,6.37)">
+      <!-- O -->
+      <path
+   d="M 2.2,0 H 7.8 L 10,2.2 v 9.6 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z"
+   id="path48" />
+      <!-- N -->
+      <path
+   transform="translate(12.6)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path49" />
+    </g>
+
+    <!-- OFF (left of double arrow below switch) -->
+    <g
+   id="txt-off-sub"
+   fill="#475569"
+   transform="matrix(0.105,0,0,0.105,17.97,10.61)">
+      <!-- O -->
+      <path
+   d="M 2.2,0 H 7.8 L 10,2.2 v 9.6 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z"
+   id="path50" />
+      <!-- F -->
+      <path
+   transform="translate(12.6)"
+   d="M 0,0 H 9.2 V 2.2 H 2.4 V 5.9 H 8.2 V 8.1 H 2.4 V 14 H 0 Z"
+   id="path51" />
+      <!-- F -->
+      <path
+   transform="translate(24.4)"
+   d="M 0,0 H 9.2 V 2.2 H 2.4 V 5.9 H 8.2 V 8.1 H 2.4 V 14 H 0 Z"
+   id="path52" />
+    </g>
+
+    <!-- ON (right of double arrow below switch) -->
+    <g
+   id="txt-on-sub"
+   fill="#ea580c"
+   transform="matrix(0.105,0,0,0.105,28.1,10.61)">
+      <!-- O -->
+      <path
+   d="M 2.2,0 H 7.8 L 10,2.2 v 9.6 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z"
+   id="path53" />
+      <!-- N -->
+      <path
+   transform="translate(12.6)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path54" />
+    </g>
+
+    <!-- ================================================================= -->
+    <!-- 2. MODE STATUS LED LABELS (centered at X = 58.20)                 -->
+    <!-- ================================================================= -->
+
+    <!-- MODE -->
+    <g
+   id="txt-mode-led"
+   fill="#0f172a"
+   transform="matrix(0.135,0,0,0.135,54.91,23)">
+      <!-- M -->
+      <path
+   d="M 0,0 H 2.6 L 5.8,7.4 9,0 h 2.6 V 14 H 9.2 V 4.6 l -2.4,5.6 h -2 L 2.4,4.6 V 14 H 0 Z"
+   id="path55" />
+      <!-- O -->
+      <path
+   transform="translate(14.2)"
+   d="M 2.2,0 H 7.8 L 10,2.2 v 9.6 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z"
+   id="path56" />
+      <!-- D -->
+      <path
+   transform="translate(26.8)"
+   d="M 0,0 H 7.4 L 10,2.6 v 8.8 L 7.4,14 H 0 Z m 2.4,2.2 v 9.6 h 4.2 l 1,-1 V 3.2 l -1,-1 z"
+   id="path57" />
+      <!-- E -->
+      <path
+   transform="translate(39.4)"
+   d="m 0,0 h 9.4 v 2.2 h -7 v 3.6 h 6 V 8 h -6 v 3.8 h 7 V 14 H 0 Z"
+   id="path58" />
+    </g>
+
+    <!-- STATUS -->
+    <g
+   id="txt-mode-sub"
+   fill="#64748b"
+   transform="matrix(0.1,0,0,0.1,54.59,25.55)">
+      <!-- S -->
+      <path
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path59" />
+      <!-- T -->
+      <path
+   transform="translate(12.6)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path60" />
+      <!-- A -->
+      <path
+   transform="translate(24.8)"
+   d="M 0,14 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5,3.2 Z"
+   id="path61" />
+      <!-- T -->
+      <path
+   transform="translate(37.4)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path62" />
+      <!-- U -->
+      <path
+   transform="translate(49.6)"
+   d="m 0,0 h 2.4 v 11.3 l 0.5,0.5 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z"
+   id="path63" />
+      <!-- S -->
+      <path
+   transform="translate(62.2)"
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path64" />
+    </g>
+
+    <!-- ================================================================= -->
+    <!-- 3. RF ANTENNAS LABELS (centered at X = 78.80, 70.30, 87.30)       -->
+    <!-- ================================================================= -->
+
+    <!-- RF ANTENNAS -->
+    <g
+   id="txt-rf-header"
+   fill="#64748b"
+   transform="matrix(0.105,0,0,0.105,72.12,3.1)">
+      <!-- R -->
+      <path
+   d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7 L 7.6,5.8 v -3 L 7,2.2 Z"
+   id="path65" />
+      <!-- F -->
+      <path
+   transform="translate(12.6)"
+   d="M 0,0 H 9.2 V 2.2 H 2.4 V 5.9 H 8.2 V 8.1 H 2.4 V 14 H 0 Z"
+   id="path66" />
+      <!-- A -->
+      <path
+   transform="translate(30)"
+   d="M 0,14 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5,3.2 Z"
+   id="path67" />
+      <!-- N -->
+      <path
+   transform="translate(42.6)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path68" />
+      <!-- T -->
+      <path
+   transform="translate(55.2)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path69" />
+      <!-- E -->
+      <path
+   transform="translate(67.4)"
+   d="m 0,0 h 9.4 v 2.2 h -7 v 3.6 h 6 V 8 h -6 v 3.8 h 7 V 14 H 0 Z"
+   id="path70" />
+      <!-- N -->
+      <path
+   transform="translate(79.4)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path71" />
+      <!-- N -->
+      <path
+   transform="translate(92)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path72" />
+      <!-- A -->
+      <path
+   transform="translate(104.6)"
+   d="M 0,14 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5,3.2 Z"
+   id="path73" />
+      <!-- S -->
+      <path
+   transform="translate(117.2)"
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path74" />
+    </g>
+
+    <!-- GPS GNSS (centered under SMA 1 at X = 70.30) -->
+    <g
+   id="txt-gps"
+   fill="#0f172a"
+   transform="matrix(0.13,0,0,0.13,64.37,17.5)">
+      <!-- G -->
+      <path
+   d="m 2.2,0 h 6 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 v 8.8 l 0.4,0.4 h 4.4 l 0.4,-0.4 v -3 H 5.2 V 6.2 H 10 v 6 L 8.2,14 h -6 L 0,11.8 V 2.2 Z"
+   id="path75" />
+      <!-- P -->
+      <path
+   transform="translate(12.6)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.6 L 7.8,8.8 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.6 H 7 L 7.6,6 V 2.8 L 7,2.2 Z"
+   id="path76" />
+      <!-- S -->
+      <path
+   transform="translate(25.2)"
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path77" />
+      <!-- G -->
+      <path
+   transform="translate(43.4)"
+   d="m 2.2,0 h 6 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 v 8.8 l 0.4,0.4 h 4.4 l 0.4,-0.4 v -3 H 5.2 V 6.2 H 10 v 6 L 8.2,14 h -6 L 0,11.8 V 2.2 Z"
+   id="path78" />
+      <!-- N -->
+      <path
+   transform="translate(56)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path79" />
+      <!-- S -->
+      <path
+   transform="translate(68.6)"
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path80" />
+      <!-- S -->
+      <path
+   transform="translate(81.2)"
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path81" />
+    </g>
+
+    <!-- ACTIVE (sub-label under GPS GNSS) -->
+    <g
+   id="txt-gps-sub"
+   fill="#0284c7"
+   transform="matrix(0.095,0,0,0.095,67.25,20.1)">
+      <!-- A -->
+      <path
+   d="M 0,14 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5,3.2 Z"
+   id="path82" />
+      <!-- C -->
+      <path
+   transform="translate(12.6)"
+   d="m 2.2,0 h 6 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 9.8 H 10 v 2.4 L 8.2,14 h -6 L 0,11.8 V 2.2 Z"
+   id="path83" />
+      <!-- T -->
+      <path
+   transform="translate(25.2)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path84" />
+      <!-- I -->
+      <path
+   transform="translate(37.4)"
+   d="M 0,0 H 2.6 V 14 H 0 Z"
+   id="path85" />
+      <!-- V -->
+      <path
+   transform="translate(42.6)"
+   d="M 0,0 H 2.5 L 5,10.6 7.5,0 H 10 L 6.3,14 H 3.7 Z"
+   id="path86" />
+      <!-- E -->
+      <path
+   transform="translate(54.8)"
+   d="m 0,0 h 9.4 v 2.2 h -7 v 3.6 h 6 V 8 h -6 v 3.8 h 7 V 14 H 0 Z"
+   id="path87" />
+    </g>
+
+    <!-- LORA 433 (centered under SMA 2 at X = 87.30) -->
+    <g
+   id="txt-lora"
+   fill="#0f172a"
+   transform="matrix(0.13,0,0,0.13,81.44,17.5)">
+      <!-- L -->
+      <path
+   d="M 0,0 H 2.4 V 11.8 H 9 V 14 H 0 Z"
+   id="path88" />
+      <!-- O -->
+      <path
+   transform="translate(11.6)"
+   d="M 2.2,0 H 7.8 L 10,2.2 v 9.6 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z"
+   id="path89" />
+      <!-- R -->
+      <path
+   transform="translate(24.2)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7 L 7.6,5.8 v -3 L 7,2.2 Z"
+   id="path90" />
+      <!-- A -->
+      <path
+   transform="translate(36.8)"
+   d="M 0,14 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5,3.2 Z"
+   id="path91" />
+      <!-- 4 -->
+      <path
+   transform="translate(55)"
+   d="M 5.8,0 H 8.4 V 8.6 H 10 v 2.2 H 8.4 V 14 H 6 V 10.8 H 0 V 8.6 Z M 6,3 2.6,8.6 H 6 Z"
+   id="path92" />
+      <!-- 3 -->
+      <path
+   transform="translate(67.6)"
+   d="m 2,0 h 6 l 2,2 V 5.6 L 8.6,6.9 10,8.2 V 12 L 8,14 H 2 L 0,12 v -2 h 2.4 v 1.4 l 0.4,0.4 h 4.4 l 0.4,-0.4 v -3 L 7.2,8 H 3.6 V 5.8 H 7.2 L 7.6,5.4 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 3.8 H 0 V 2 Z"
+   id="path93" />
+      <!-- 3 -->
+      <path
+   transform="translate(80.2)"
+   d="m 2,0 h 6 l 2,2 V 5.6 L 8.6,6.9 10,8.2 V 12 L 8,14 H 2 L 0,12 v -2 h 2.4 v 1.4 l 0.4,0.4 h 4.4 l 0.4,-0.4 v -3 L 7.2,8 H 3.6 V 5.8 H 7.2 L 7.6,5.4 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 3.8 H 0 V 2 Z"
+   id="path94" />
+    </g>
+
+    <!-- TELEMETRY (sub-label under LORA 433) -->
+    <g
+   id="txt-lora-sub"
+   fill="#0284c7"
+   transform="matrix(0.095,0,0,0.095,82.13,20.1)">
+      <!-- T -->
+      <path
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path95" />
+      <!-- E -->
+      <path
+   transform="translate(12.2)"
+   d="m 0,0 h 9.4 v 2.2 h -7 v 3.6 h 6 V 8 h -6 v 3.8 h 7 V 14 H 0 Z"
+   id="path96" />
+      <!-- L -->
+      <path
+   transform="translate(24.2)"
+   d="M 0,0 H 2.4 V 11.8 H 9 V 14 H 0 Z"
+   id="path97" />
+      <!-- E -->
+      <path
+   transform="translate(35.8)"
+   d="m 0,0 h 9.4 v 2.2 h -7 v 3.6 h 6 V 8 h -6 v 3.8 h 7 V 14 H 0 Z"
+   id="path98" />
+      <!-- M -->
+      <path
+   transform="translate(47.8)"
+   d="M 0,0 H 2.6 L 5.8,7.4 9,0 h 2.6 V 14 H 9.2 V 4.6 l -2.4,5.6 h -2 L 2.4,4.6 V 14 H 0 Z"
+   id="path99" />
+      <!-- E -->
+      <path
+   transform="translate(62)"
+   d="m 0,0 h 9.4 v 2.2 h -7 v 3.6 h 6 V 8 h -6 v 3.8 h 7 V 14 H 0 Z"
+   id="path100" />
+      <!-- T -->
+      <path
+   transform="translate(74)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path101" />
+      <!-- R -->
+      <path
+   transform="translate(86.2)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7 L 7.6,5.8 v -3 L 7,2.2 Z"
+   id="path102" />
+      <!-- Y -->
+      <path
+   transform="translate(98.8)"
+   d="M 0,0 H 2.6 L 5,5.6 7.4,0 H 10 L 6.2,8 v 6 H 3.8 V 8 Z"
+   id="path103" />
+    </g>
+
+    <!-- ================================================================= -->
+    <!-- 4. RIGHT OF RECESS A: 5V SERVO & PINOUT LEGEND                    -->
+    <!-- ================================================================= -->
+
+    <!-- 5V SERVO -->
+    <g
+   id="txt-5v-servo"
+   fill="#ea580c"
+   transform="matrix(0.135,0,0,0.135,38.8,18.35)">
+      <!-- 5 -->
+      <path
+   d="M 0,0 H 9.6 V 2.2 H 2.4 V 5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 0 Z"
+   id="path104" />
+      <!-- V -->
+      <path
+   transform="translate(12.6)"
+   d="M 0,0 H 2.5 L 5,10.6 7.5,0 H 10 L 6.3,14 H 3.7 Z"
+   id="path105" />
+      <!-- S -->
+      <path
+   transform="translate(30.4)"
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path106" />
+      <!-- E -->
+      <path
+   transform="translate(43)"
+   d="m 0,0 h 9.4 v 2.2 h -7 v 3.6 h 6 V 8 h -6 v 3.8 h 7 V 14 H 0 Z"
+   id="path107" />
+      <!-- R -->
+      <path
+   transform="translate(55)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7 L 7.6,5.8 v -3 L 7,2.2 Z"
+   id="path108" />
+      <!-- V -->
+      <path
+   transform="translate(67.6)"
+   d="M 0,0 H 2.5 L 5,10.6 7.5,0 H 10 L 6.3,14 H 3.7 Z"
+   id="path109" />
+      <!-- O -->
+      <path
+   transform="translate(79.8)"
+   d="M 2.2,0 H 7.8 L 10,2.2 v 9.6 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z"
+   id="path110" />
+    </g>
+
+    <!-- BEC RAIL IN -->
+    <g
+   id="txt-bec-rail"
+   fill="#64748b"
+   transform="matrix(0.095,0,0,0.095,38.8,21.1)">
+      <!-- B -->
+      <path
+   d="M 0,0 H 7.6 L 9.4,1.8 V 5.2 L 7.9,6.6 9.8,8.1 v 4 L 7.9,14 H 0 Z M 2.4,2.2 V 5.6 H 6.6 L 7.2,5 V 2.8 L 6.6,2.2 Z m 0,5.6 v 4 H 6.8 L 7.4,11.2 V 8.4 L 6.8,7.8 Z"
+   id="path111" />
+      <!-- E -->
+      <path
+   transform="translate(12.6)"
+   d="m 0,0 h 9.4 v 2.2 h -7 v 3.6 h 6 V 8 h -6 v 3.8 h 7 V 14 H 0 Z"
+   id="path112" />
+      <!-- C -->
+      <path
+   transform="translate(24.6)"
+   d="m 2.2,0 h 6 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 9.8 H 10 v 2.4 L 8.2,14 h -6 L 0,11.8 V 2.2 Z"
+   id="path113" />
+      <!-- R -->
+      <path
+   transform="translate(42.8)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7 L 7.6,5.8 v -3 L 7,2.2 Z"
+   id="path114" />
+      <!-- A -->
+      <path
+   transform="translate(55.4)"
+   d="M 0,14 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5,3.2 Z"
+   id="path115" />
+      <!-- I -->
+      <path
+   transform="translate(68)"
+   d="M 0,0 H 2.6 V 14 H 0 Z"
+   id="path116" />
+      <!-- L -->
+      <path
+   transform="translate(73.2)"
+   d="M 0,0 H 2.4 V 11.8 H 9 V 14 H 0 Z"
+   id="path117" />
+      <!-- I -->
+      <path
+   transform="translate(90.4)"
+   d="M 0,0 H 2.6 V 14 H 0 Z"
+   id="path118" />
+      <!-- N -->
+      <path
+   transform="translate(95.6)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path119" />
+    </g>
+
+    <!-- PWM / IO -->
+    <g
+   id="txt-pwm-io"
+   fill="#0f172a"
+   transform="matrix(0.12,0,0,0.12,38.8,27.6)">
+      <!-- P -->
+      <path
+   d="M 0,0 H 7.8 L 10,2.2 V 6.6 L 7.8,8.8 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.6 H 7 L 7.6,6 V 2.8 L 7,2.2 Z"
+   id="path120" />
+      <!-- W -->
+      <path
+   transform="translate(12.6)"
+   d="M 0,0 H 2.3 L 3.6,9.8 5.3,2.2 H 7.1 L 8.8,9.8 10.1,0 h 2.3 L 10.2,14 H 7.8 L 6.2,6.4 4.6,14 H 2.2 Z"
+   id="path121" />
+      <!-- M -->
+      <path
+   transform="translate(27.6)"
+   d="M 0,0 H 2.6 L 5.8,7.4 9,0 h 2.6 V 14 H 9.2 V 4.6 l -2.4,5.6 h -2 L 2.4,4.6 V 14 H 0 Z"
+   id="path122" />
+      <!-- / -->
+      <path
+   transform="translate(46.2)"
+   d="M 4.4,0 H 6.6 L 2.2,14 H 0 Z"
+   id="path123" />
+      <!-- I -->
+      <path
+   transform="translate(59.8)"
+   d="M 0,0 H 2.6 V 14 H 0 Z"
+   id="path124" />
+      <!-- O -->
+      <path
+   transform="translate(65)"
+   d="M 2.2,0 H 7.8 L 10,2.2 v 9.6 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z"
+   id="path125" />
+    </g>
+
+    <!-- 3P: S/5V/G -->
+    <g
+   id="txt-pin-3p"
+   fill="#475569"
+   transform="matrix(0.095,0,0,0.095,38.8,30.5)">
+      <!-- 3 -->
+      <path
+   d="m 2,0 h 6 l 2,2 V 5.6 L 8.6,6.9 10,8.2 V 12 L 8,14 H 2 L 0,12 v -2 h 2.4 v 1.4 l 0.4,0.4 h 4.4 l 0.4,-0.4 v -3 L 7.2,8 H 3.6 V 5.8 H 7.2 L 7.6,5.4 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 3.8 H 0 V 2 Z"
+   id="path126" />
+      <!-- P -->
+      <path
+   transform="translate(12.6)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.6 L 7.8,8.8 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.6 H 7 L 7.6,6 V 2.8 L 7,2.2 Z"
+   id="path127" />
+      <!-- : -->
+      <path
+   transform="translate(25.2)"
+   d="M 0,3.2 H 2.4 V 5.6 H 0 Z m 0,6.2 h 2.4 v 2.4 H 0 Z"
+   id="path128" />
+      <!-- S -->
+      <path
+   transform="translate(34.8)"
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path129" />
+      <!-- / -->
+      <path
+   transform="translate(47.4)"
+   d="M 4.4,0 H 6.6 L 2.2,14 H 0 Z"
+   id="path130" />
+      <!-- 5 -->
+      <path
+   transform="translate(56.6)"
+   d="M 0,0 H 9.6 V 2.2 H 2.4 V 5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 0 Z"
+   id="path131" />
+      <!-- V -->
+      <path
+   transform="translate(69.2)"
+   d="M 0,0 H 2.5 L 5,10.6 7.5,0 H 10 L 6.3,14 H 3.7 Z"
+   id="path132" />
+      <!-- / -->
+      <path
+   transform="translate(81.4)"
+   d="M 4.4,0 H 6.6 L 2.2,14 H 0 Z"
+   id="path133" />
+      <!-- G -->
+      <path
+   transform="translate(90.6)"
+   d="m 2.2,0 h 6 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 v 8.8 l 0.4,0.4 h 4.4 l 0.4,-0.4 v -3 H 5.2 V 6.2 H 10 v 6 L 8.2,14 h -6 L 0,11.8 V 2.2 Z"
+   id="path134" />
+    </g>
+
+    <!-- 2P: SIG/GND -->
+    <g
+   id="txt-pin-2p"
+   fill="#475569"
+   transform="matrix(0.095,0,0,0.095,38.8,33.1)">
+      <!-- 2 -->
+      <path
+   d="m 2,0 h 6 l 2,2 V 6.2 L 8.2,8 H 2.8 L 2.4,8.4 v 3.4 H 10 V 14 H 0 V 7.8 l 2,-2 H 7.2 L 7.6,5.4 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 4.2 H 0 V 2 Z"
+   id="path135" />
+      <!-- P -->
+      <path
+   transform="translate(12.6)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.6 L 7.8,8.8 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.6 H 7 L 7.6,6 V 2.8 L 7,2.2 Z"
+   id="path136" />
+      <!-- : -->
+      <path
+   transform="translate(25.2)"
+   d="M 0,3.2 H 2.4 V 5.6 H 0 Z m 0,6.2 h 2.4 v 2.4 H 0 Z"
+   id="path137" />
+      <!-- S -->
+      <path
+   transform="translate(34.8)"
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path138" />
+      <!-- I -->
+      <path
+   transform="translate(47.4)"
+   d="M 0,0 H 2.6 V 14 H 0 Z"
+   id="path139" />
+      <!-- G -->
+      <path
+   transform="translate(52.6)"
+   d="m 2.2,0 h 6 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 v 8.8 l 0.4,0.4 h 4.4 l 0.4,-0.4 v -3 H 5.2 V 6.2 H 10 v 6 L 8.2,14 h -6 L 0,11.8 V 2.2 Z"
+   id="path140" />
+      <!-- / -->
+      <path
+   transform="translate(65.2)"
+   d="M 4.4,0 H 6.6 L 2.2,14 H 0 Z"
+   id="path141" />
+      <!-- G -->
+      <path
+   transform="translate(74.4)"
+   d="m 2.2,0 h 6 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 v 8.8 l 0.4,0.4 h 4.4 l 0.4,-0.4 v -3 H 5.2 V 6.2 H 10 v 6 L 8.2,14 h -6 L 0,11.8 V 2.2 Z"
+   id="path142" />
+      <!-- N -->
+      <path
+   transform="translate(87)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path143" />
+      <!-- D -->
+      <path
+   transform="translate(99.6)"
+   d="M 0,0 H 7.4 L 10,2.6 v 8.8 L 7.4,14 H 0 Z m 2.4,2.2 v 9.6 h 4.2 l 1,-1 V 3.2 l -1,-1 z"
+   id="path144" />
+    </g>
+
+    <!-- ================================================================= -->
+    <!-- 5. BELOW RECESS A: 8 VERTICAL 2.54 mm CHANNEL LABELS (TOP=45.2)   -->
+    <!-- ================================================================= -->
+
+    <!-- 1. ESC (pinX = 9.80) -->
+    <g
+   id="txt-ch-esc"
+   fill="#ea580c"
+   transform="matrix(0,-0.115,0.115,0,9,49.18)">
+      <path
+   d="m 0,0 h 9.4 v 2.2 h -7 v 3.6 h 6 V 8 h -6 v 3.8 h 7 V 14 H 0 Z"
+   id="path145" />
+      <path
+   transform="translate(12)"
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path146" />
+      <path
+   transform="translate(24.6)"
+   d="m 2.2,0 h 6 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 9.8 H 10 v 2.4 L 8.2,14 h -6 L 0,11.8 V 2.2 Z"
+   id="path147" />
+    </g>
+
+    <!-- 2. RUD (pinX = 12.34) -->
+    <g
+   id="txt-ch-rud"
+   fill="#0f172a"
+   transform="matrix(0,-0.115,0.115,0,11.54,49.25)">
+      <path
+   d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7 L 7.6,5.8 v -3 L 7,2.2 Z"
+   id="path148" />
+      <path
+   transform="translate(12.6)"
+   d="m 0,0 h 2.4 v 11.3 l 0.5,0.5 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z"
+   id="path149" />
+      <path
+   transform="translate(25.2)"
+   d="M 0,0 H 7.4 L 10,2.6 v 8.8 L 7.4,14 H 0 Z m 2.4,2.2 v 9.6 h 4.2 l 1,-1 V 3.2 l -1,-1 z"
+   id="path150" />
+    </g>
+
+    <!-- 3. WIN (pinX = 14.88) -->
+    <g
+   id="txt-ch-win"
+   fill="#0f172a"
+   transform="matrix(0,-0.115,0.115,0,14.08,48.67)">
+      <path
+   d="M 0,0 H 2.3 L 3.6,9.8 5.3,2.2 H 7.1 L 8.8,9.8 10.1,0 h 2.3 L 10.2,14 H 7.8 L 6.2,6.4 4.6,14 H 2.2 Z"
+   id="path151" />
+      <path
+   transform="translate(15)"
+   d="M 0,0 H 2.6 V 14 H 0 Z"
+   id="path152" />
+      <path
+   transform="translate(20.2)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path153" />
+    </g>
+
+    <!-- 4. RCK (pinX = 17.42) -->
+    <g
+   id="txt-ch-rck"
+   fill="#0f172a"
+   transform="matrix(0,-0.115,0.115,0,16.62,49.25)">
+      <path
+   d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7 L 7.6,5.8 v -3 L 7,2.2 Z"
+   id="path154" />
+      <path
+   transform="translate(12.6)"
+   d="m 2.2,0 h 6 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 9.8 H 10 v 2.4 L 8.2,14 h -6 L 0,11.8 V 2.2 Z"
+   id="path155" />
+      <path
+   transform="translate(25.2)"
+   d="M 0,0 H 2.4 V 5.7 L 7.2,0 H 10 L 5.3,5.8 10,14 H 7.2 L 3.7,7.7 2.4,9.2 V 14 H 0 Z"
+   id="path156" />
+    </g>
+
+    <!-- 5. STRB (pinX = 19.96) -->
+    <g
+   id="txt-ch-strb"
+   fill="#0f172a"
+   transform="matrix(0,-0.115,0.115,0,19.16,50.65)">
+      <path
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path157" />
+      <path
+   transform="translate(12.6)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path158" />
+      <path
+   transform="translate(24.8)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7 L 7.6,5.8 v -3 L 7,2.2 Z"
+   id="path159" />
+      <path
+   transform="translate(37.4)"
+   d="M 0,0 H 7.6 L 9.4,1.8 V 5.2 L 7.9,6.6 9.8,8.1 v 4 L 7.9,14 H 0 Z M 2.4,2.2 V 5.6 H 6.6 L 7.2,5 V 2.8 L 6.6,2.2 Z m 0,5.6 v 4 H 6.8 L 7.4,11.2 V 8.4 L 6.8,7.8 Z"
+   id="path160" />
+    </g>
+
+    <!-- 6. BATT (pinX = 22.50) -->
+    <g
+   id="txt-ch-batt"
+   fill="#475569"
+   transform="matrix(0,-0.115,0.115,0,21.7,50.65)">
+      <path
+   d="M 0,0 H 7.6 L 9.4,1.8 V 5.2 L 7.9,6.6 9.8,8.1 v 4 L 7.9,14 H 0 Z M 2.4,2.2 V 5.6 H 6.6 L 7.2,5 V 2.8 L 6.6,2.2 Z m 0,5.6 v 4 H 6.8 L 7.4,11.2 V 8.4 L 6.8,7.8 Z"
+   id="path161" />
+      <path
+   transform="translate(12.6)"
+   d="M 0,14 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5,3.2 Z"
+   id="path162" />
+      <path
+   transform="translate(25.2)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path163" />
+      <path
+   transform="translate(37.4)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path164" />
+    </g>
+
+    <!-- 7. LIM (pinX = 25.04) -->
+    <g
+   id="txt-ch-lim"
+   fill="#475569"
+   transform="matrix(0,-0.115,0.115,0,24.24,48.47)">
+      <path
+   d="M 0,0 H 2.4 V 11.8 H 9 V 14 H 0 Z"
+   id="path165" />
+      <path
+   transform="translate(11.6)"
+   d="M 0,0 H 2.6 V 14 H 0 Z"
+   id="path166" />
+      <path
+   transform="translate(16.8)"
+   d="M 0,0 H 2.6 L 5.8,7.4 9,0 h 2.6 V 14 H 9.2 V 4.6 l -2.4,5.6 h -2 L 2.4,4.6 V 14 H 0 Z"
+   id="path167" />
+    </g>
+
+    <!-- 8. WTR (pinX = 27.58) -->
+    <g
+   id="txt-ch-wtr"
+   fill="#475569"
+   transform="matrix(0,-0.115,0.115,0,26.78,49.48)">
+      <path
+   d="M 0,0 H 2.3 L 3.6,9.8 5.3,2.2 H 7.1 L 8.8,9.8 10.1,0 h 2.3 L 10.2,14 H 7.8 L 6.2,6.4 4.6,14 H 2.2 Z"
+   id="path168" />
+      <path
+   transform="translate(15)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path169" />
+      <path
+   transform="translate(27.2)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7 L 7.6,5.8 v -3 L 7,2.2 Z"
+   id="path170" />
+    </g>
+
+    <!-- ACTUATORS (centered at X = 14.88) -->
+    <g
+   id="txt-actuators"
+   fill="#0284c7"
+   transform="matrix(0.095,0,0,0.095,9.66,54.6)">
+      <path
+   d="M 0,14 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5,3.2 Z"
+   id="path171" />
+      <path
+   transform="translate(12.6)"
+   d="m 2.2,0 h 6 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 9.8 H 10 v 2.4 L 8.2,14 h -6 L 0,11.8 V 2.2 Z"
+   id="path172" />
+      <path
+   transform="translate(25.2)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path173" />
+      <path
+   transform="translate(37.4)"
+   d="m 0,0 h 2.4 v 11.3 l 0.5,0.5 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z"
+   id="path174" />
+      <path
+   transform="translate(50)"
+   d="M 0,14 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5,3.2 Z"
+   id="path175" />
+      <path
+   transform="translate(62.6)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path176" />
+      <path
+   transform="translate(74.8)"
+   d="M 2.2,0 H 7.8 L 10,2.2 v 9.6 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z"
+   id="path177" />
+      <path
+   transform="translate(87.4)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7 L 7.6,5.8 v -3 L 7,2.2 Z"
+   id="path178" />
+      <path
+   transform="translate(100)"
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path179" />
+    </g>
+
+    <!-- SENS (centered at X = 25.04) -->
+    <g
+   id="txt-sens"
+   fill="#64748b"
+   transform="matrix(0.095,0,0,0.095,22.8,54.6)">
+      <path
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path180" />
+      <path
+   transform="translate(12.6)"
+   d="m 0,0 h 9.4 v 2.2 h -7 v 3.6 h 6 V 8 h -6 v 3.8 h 7 V 14 H 0 Z"
+   id="path181" />
+      <path
+   transform="translate(24.6)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path182" />
+      <path
+   transform="translate(37.2)"
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path183" />
+    </g>
+
+    <!-- ================================================================= -->
+    <!-- 6. ABOVE RECESS B: COMMAND & 5V ESP                               -->
+    <!-- ================================================================= -->
+
+    <!-- COMMAND (centered at X = 79.00) -->
+    <g
+   id="txt-command"
+   fill="#0f172a"
+   transform="matrix(0.135,0,0,0.135,73.01,31.8)">
+      <!-- C -->
+      <path
+   d="m 2.2,0 h 6 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 9.8 H 10 v 2.4 L 8.2,14 h -6 L 0,11.8 V 2.2 Z"
+   id="path184" />
+      <!-- O -->
+      <path
+   transform="translate(12.6)"
+   d="M 2.2,0 H 7.8 L 10,2.2 v 9.6 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z"
+   id="path185" />
+      <!-- M -->
+      <path
+   transform="translate(25.2)"
+   d="M 0,0 H 2.6 L 5.8,7.4 9,0 h 2.6 V 14 H 9.2 V 4.6 l -2.4,5.6 h -2 L 2.4,4.6 V 14 H 0 Z"
+   id="path186" />
+      <!-- M -->
+      <path
+   transform="translate(39.4)"
+   d="M 0,0 H 2.6 L 5.8,7.4 9,0 h 2.6 V 14 H 9.2 V 4.6 l -2.4,5.6 h -2 L 2.4,4.6 V 14 H 0 Z"
+   id="path187" />
+      <!-- A -->
+      <path
+   transform="translate(53.6)"
+   d="M 0,14 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5,3.2 Z"
+   id="path188" />
+      <!-- N -->
+      <path
+   transform="translate(66.2)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path189" />
+      <!-- D -->
+      <path
+   transform="translate(78.8)"
+   d="M 0,0 H 7.4 L 10,2.6 v 8.8 L 7.4,14 H 0 Z m 2.4,2.2 v 9.6 h 4.2 l 1,-1 V 3.2 l -1,-1 z"
+   id="path190" />
+    </g>
+
+    <!-- 5V ESP (centered inside orange badge 92.4..105.4, 30.6..35.0) -->
+    <g
+   id="txt-5v-esp"
+   fill="#ea580c"
+   transform="matrix(0.13,0,0,0.13,94.68,31.89)">
+      <!-- 5 -->
+      <path
+   d="M 0,0 H 9.6 V 2.2 H 2.4 V 5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 0 Z"
+   id="path191" />
+      <!-- V -->
+      <path
+   transform="translate(12.6)"
+   d="M 0,0 H 2.5 L 5,10.6 7.5,0 H 10 L 6.3,14 H 3.7 Z"
+   id="path192" />
+      <!-- E -->
+      <path
+   transform="translate(30.4)"
+   d="m 0,0 h 9.4 v 2.2 h -7 v 3.6 h 6 V 8 h -6 v 3.8 h 7 V 14 H 0 Z"
+   id="path193" />
+      <!-- S -->
+      <path
+   transform="translate(42.4)"
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path194" />
+      <!-- P -->
+      <path
+   transform="translate(55)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.6 L 7.8,8.8 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.6 H 7 L 7.6,6 V 2.8 L 7,2.2 Z"
+   id="path195" />
+    </g>
+
+    <!-- ================================================================= -->
+    <!-- 7. TELEMETRY LCD, USB-C & FOOTER                                  -->
+    <!-- ================================================================= -->
+
+    <!-- TELEMETRY (above LCD) -->
+    <g
+   id="txt-lcd-title"
+   fill="#0f172a"
+   transform="matrix(0.11,0,0,0.11,47.35,68)">
+      <path
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path196" />
+      <path
+   transform="translate(12.2)"
+   d="m 0,0 h 9.4 v 2.2 h -7 v 3.6 h 6 V 8 h -6 v 3.8 h 7 V 14 H 0 Z"
+   id="path197" />
+      <path
+   transform="translate(24.2)"
+   d="M 0,0 H 2.4 V 11.8 H 9 V 14 H 0 Z"
+   id="path198" />
+      <path
+   transform="translate(35.8)"
+   d="m 0,0 h 9.4 v 2.2 h -7 v 3.6 h 6 V 8 h -6 v 3.8 h 7 V 14 H 0 Z"
+   id="path199" />
+      <path
+   transform="translate(47.8)"
+   d="M 0,0 H 2.6 L 5.8,7.4 9,0 h 2.6 V 14 H 9.2 V 4.6 l -2.4,5.6 h -2 L 2.4,4.6 V 14 H 0 Z"
+   id="path200" />
+      <path
+   transform="translate(62)"
+   d="m 0,0 h 9.4 v 2.2 h -7 v 3.6 h 6 V 8 h -6 v 3.8 h 7 V 14 H 0 Z"
+   id="path201" />
+      <path
+   transform="translate(74)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path202" />
+      <path
+   transform="translate(86.2)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7 L 7.6,5.8 v -3 L 7,2.2 Z"
+   id="path203" />
+      <path
+   transform="translate(98.8)"
+   d="M 0,0 H 2.6 L 5,5.6 7.4,0 H 10 L 6.2,8 v 6 H 3.8 V 8 Z"
+   id="path204" />
+    </g>
+
+    <!-- 1.47" IPS (above LCD right of TELEMETRY) -->
+    <g
+   id="txt-lcd-spec"
+   fill="#0284c7"
+   transform="matrix(0.1,0,0,0.1,61.2,68.14)">
+      <!-- 1 -->
+      <path
+   d="m 2.2,0 h 2.4 v 11.8 h 2 V 14 H 0 v -2.2 h 2.2 v -9 l -2,1.3 V 1.9 Z"
+   id="path205" />
+      <!-- . -->
+      <path
+   transform="translate(9.2)"
+   d="M 0,11.4 H 2.4 V 14 H 0 Z"
+   id="path206" />
+      <!-- 4 -->
+      <path
+   transform="translate(14.2)"
+   d="M 5.8,0 H 8.4 V 8.6 H 10 v 2.2 H 8.4 V 14 H 6 V 10.8 H 0 V 8.6 Z M 6,3 2.6,8.6 H 6 Z"
+   id="path207" />
+      <!-- 7 -->
+      <path
+   transform="translate(26.8)"
+   d="M 0,0 H 10 V 2.2 L 4.6,14 H 2 L 7.3,2.2 H 0 Z"
+   id="path208" />
+      <!-- " -->
+      <path
+   transform="translate(39)"
+   d="M 0,0 H 2.2 V 4.8 H 0 Z M 3.6,0 H 5.8 V 4.8 H 3.6 Z"
+   id="path209" />
+      <!-- I -->
+      <path
+   transform="translate(52.2)"
+   d="M 0,0 H 2.6 V 14 H 0 Z"
+   id="path210" />
+      <!-- P -->
+      <path
+   transform="translate(57.4)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.6 L 7.8,8.8 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.6 H 7 L 7.6,6 V 2.8 L 7,2.2 Z"
+   id="path211" />
+      <!-- S -->
+      <path
+   transform="translate(70)"
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path212" />
+    </g>
+
+    <!-- USB-C (vertical between LCD and Recess C) -->
+    <g
+   id="txt-usbc"
+   fill="#0f172a"
+   transform="matrix(0,-0.115,0.115,0,85.1,84.65)">
+      <!-- U -->
+      <path
+   d="m 0,0 h 2.4 v 11.3 l 0.5,0.5 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z"
+   id="path213" />
+      <!-- S -->
+      <path
+   transform="translate(12.6)"
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path214" />
+      <!-- B -->
+      <path
+   transform="translate(25.2)"
+   d="M 0,0 H 7.6 L 9.4,1.8 V 5.2 L 7.9,6.6 9.8,8.1 v 4 L 7.9,14 H 0 Z M 2.4,2.2 V 5.6 H 6.6 L 7.2,5 V 2.8 L 6.6,2.2 Z m 0,5.6 v 4 H 6.8 L 7.4,11.2 V 8.4 L 6.8,7.8 Z"
+   id="path215" />
+      <!-- - -->
+      <path
+   transform="translate(37.8)"
+   d="M 0,6 H 6 V 8.2 H 0 Z"
+   id="path216" />
+      <!-- C -->
+      <path
+   transform="translate(46.4)"
+   d="m 2.2,0 h 6 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 9.8 H 10 v 2.4 L 8.2,14 h -6 L 0,11.8 V 2.2 Z"
+   id="path217" />
+    </g>
+
+    <!-- C.A.T.A.P.U.L.T. -->
+    <g
+   id="txt-footer-main"
+   fill="#0f172a"
+   transform="matrix(0.16,0,0,0.16,47.35,94.5)">
+      <!-- C -->
+      <path
+   d="m 2.2,0 h 6 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 9.8 H 10 v 2.4 L 8.2,14 h -6 L 0,11.8 V 2.2 Z"
+   id="path218" />
+      <!-- . -->
+      <path
+   fill="#0284c7"
+   transform="translate(11.6)"
+   d="M 0,11.4 H 2.4 V 14 H 0 Z"
+   id="path219" />
+      <!-- A -->
+      <path
+   transform="translate(16.6)"
+   d="M 0,14 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5,3.2 Z"
+   id="path220" />
+      <!-- . -->
+      <path
+   fill="#0284c7"
+   transform="translate(28.2)"
+   d="M 0,11.4 H 2.4 V 14 H 0 Z"
+   id="path221" />
+      <!-- T -->
+      <path
+   transform="translate(33.2)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path222" />
+      <!-- . -->
+      <path
+   fill="#0284c7"
+   transform="translate(44.8)"
+   d="M 0,11.4 H 2.4 V 14 H 0 Z"
+   id="path223" />
+      <!-- A -->
+      <path
+   transform="translate(49.8)"
+   d="M 0,14 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5,3.2 Z"
+   id="path224" />
+      <!-- . -->
+      <path
+   fill="#0284c7"
+   transform="translate(61.4)"
+   d="M 0,11.4 H 2.4 V 14 H 0 Z"
+   id="path225" />
+      <!-- P -->
+      <path
+   transform="translate(66.4)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.6 L 7.8,8.8 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.6 H 7 L 7.6,6 V 2.8 L 7,2.2 Z"
+   id="path226" />
+      <!-- . -->
+      <path
+   fill="#0284c7"
+   transform="translate(78)"
+   d="M 0,11.4 H 2.4 V 14 H 0 Z"
+   id="path227" />
+      <!-- U -->
+      <path
+   transform="translate(83)"
+   d="m 0,0 h 2.4 v 11.3 l 0.5,0.5 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z"
+   id="path228" />
+      <!-- . -->
+      <path
+   fill="#0284c7"
+   transform="translate(94.6)"
+   d="M 0,11.4 H 2.4 V 14 H 0 Z"
+   id="path229" />
+      <!-- L -->
+      <path
+   transform="translate(99.6)"
+   d="M 0,0 H 2.4 V 11.8 H 9 V 14 H 0 Z"
+   id="path230" />
+      <!-- . -->
+      <path
+   fill="#0284c7"
+   transform="translate(110.2)"
+   d="M 0,11.4 H 2.4 V 14 H 0 Z"
+   id="path231" />
+      <!-- T -->
+      <path
+   transform="translate(115.2)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path232" />
+      <!-- . -->
+      <path
+   fill="#0284c7"
+   transform="translate(126.8)"
+   d="M 0,11.4 H 2.4 V 14 H 0 Z"
+   id="path233" />
+    </g>
+
+    <!-- COURSE AUTONOMOUS TRACKING AND -->
+    <g
+   id="txt-footer-sub-1"
+   fill="#64748b"
+   transform="matrix(0.1,0,0,0.1,47.35,99.3)">
+      <!-- C -->
+      <path
+   d="m 2.2,0 h 6 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 9.8 H 10 v 2.4 L 8.2,14 h -6 L 0,11.8 V 2.2 Z"
+   id="path234" />
+      <!-- O -->
+      <path
+   transform="translate(12.6)"
+   d="M 2.2,0 H 7.8 L 10,2.2 v 9.6 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z"
+   id="path235" />
+      <!-- U -->
+      <path
+   transform="translate(25.2)"
+   d="m 0,0 h 2.4 v 11.3 l 0.5,0.5 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z"
+   id="path236" />
+      <!-- R -->
+      <path
+   transform="translate(37.8)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7 L 7.6,5.8 v -3 L 7,2.2 Z"
+   id="path237" />
+      <!-- S -->
+      <path
+   transform="translate(50.4)"
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path238" />
+      <!-- E -->
+      <path
+   transform="translate(63)"
+   d="m 0,0 h 9.4 v 2.2 h -7 v 3.6 h 6 V 8 h -6 v 3.8 h 7 V 14 H 0 Z"
+   id="path239" />
+      <!-- A -->
+      <path
+   transform="translate(80.6)"
+   d="M 0,14 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5,3.2 Z"
+   id="path240" />
+      <!-- U -->
+      <path
+   transform="translate(93.2)"
+   d="m 0,0 h 2.4 v 11.3 l 0.5,0.5 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z"
+   id="path241" />
+      <!-- T -->
+      <path
+   transform="translate(105.8)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path242" />
+      <!-- O -->
+      <path
+   transform="translate(118)"
+   d="M 2.2,0 H 7.8 L 10,2.2 v 9.6 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z"
+   id="path243" />
+      <!-- N -->
+      <path
+   transform="translate(130.6)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path244" />
+      <!-- O -->
+      <path
+   transform="translate(143.2)"
+   d="M 2.2,0 H 7.8 L 10,2.2 v 9.6 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z"
+   id="path245" />
+      <!-- M -->
+      <path
+   transform="translate(155.8)"
+   d="M 0,0 H 2.6 L 5.8,7.4 9,0 h 2.6 V 14 H 9.2 V 4.6 l -2.4,5.6 h -2 L 2.4,4.6 V 14 H 0 Z"
+   id="path246" />
+      <!-- O -->
+      <path
+   transform="translate(170)"
+   d="M 2.2,0 H 7.8 L 10,2.2 v 9.6 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z"
+   id="path247" />
+      <!-- U -->
+      <path
+   transform="translate(182.6)"
+   d="m 0,0 h 2.4 v 11.3 l 0.5,0.5 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z"
+   id="path248" />
+      <!-- S -->
+      <path
+   transform="translate(195.2)"
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path249" />
+      <!-- T -->
+      <path
+   transform="translate(213.4)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path250" />
+      <!-- R -->
+      <path
+   transform="translate(225.6)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7 L 7.6,5.8 v -3 L 7,2.2 Z"
+   id="path251" />
+      <!-- A -->
+      <path
+   transform="translate(238.2)"
+   d="M 0,14 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5,3.2 Z"
+   id="path252" />
+      <!-- C -->
+      <path
+   transform="translate(250.8)"
+   d="m 2.2,0 h 6 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 9.8 H 10 v 2.4 L 8.2,14 h -6 L 0,11.8 V 2.2 Z"
+   id="path253" />
+      <!-- K -->
+      <path
+   transform="translate(263.4)"
+   d="M 0,0 H 2.4 V 5.7 L 7.2,0 H 10 L 5.3,5.8 10,14 H 7.2 L 3.7,7.7 2.4,9.2 V 14 H 0 Z"
+   id="path254" />
+      <!-- I -->
+      <path
+   transform="translate(276)"
+   d="M 0,0 H 2.6 V 14 H 0 Z"
+   id="path255" />
+      <!-- N -->
+      <path
+   transform="translate(281.2)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path256" />
+      <!-- G -->
+      <path
+   transform="translate(293.8)"
+   d="m 2.2,0 h 6 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 v 8.8 l 0.4,0.4 h 4.4 l 0.4,-0.4 v -3 H 5.2 V 6.2 H 10 v 6 L 8.2,14 h -6 L 0,11.8 V 2.2 Z"
+   id="path257" />
+      <!-- A -->
+      <path
+   transform="translate(312)"
+   d="M 0,14 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5,3.2 Z"
+   id="path258" />
+      <!-- N -->
+      <path
+   transform="translate(324.6)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path259" />
+      <!-- D -->
+      <path
+   transform="translate(337.2)"
+   d="M 0,0 H 7.4 L 10,2.6 v 8.8 L 7.4,14 H 0 Z m 2.4,2.2 v 9.6 h 4.2 l 1,-1 V 3.2 l -1,-1 z"
+   id="path260" />
+    </g>
+
+    <!-- POSITIONING UNIT FOR LIVE TOURNAMENTS -->
+    <g
+   id="txt-footer-sub-2"
+   fill="#64748b"
+   transform="matrix(0.1,0,0,0.1,47.35,101.7)">
+      <!-- P -->
+      <path
+   d="M 0,0 H 7.8 L 10,2.2 V 6.6 L 7.8,8.8 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.6 H 7 L 7.6,6 V 2.8 L 7,2.2 Z"
+   id="path261" />
+      <!-- O -->
+      <path
+   transform="translate(12.6)"
+   d="M 2.2,0 H 7.8 L 10,2.2 v 9.6 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z"
+   id="path262" />
+      <!-- S -->
+      <path
+   transform="translate(25.2)"
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path263" />
+      <!-- I -->
+      <path
+   transform="translate(37.8)"
+   d="M 0,0 H 2.6 V 14 H 0 Z"
+   id="path264" />
+      <!-- T -->
+      <path
+   transform="translate(43)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path265" />
+      <!-- I -->
+      <path
+   transform="translate(55.2)"
+   d="M 0,0 H 2.6 V 14 H 0 Z"
+   id="path266" />
+      <!-- O -->
+      <path
+   transform="translate(60.4)"
+   d="M 2.2,0 H 7.8 L 10,2.2 v 9.6 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z"
+   id="path267" />
+      <!-- N -->
+      <path
+   transform="translate(73)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path268" />
+      <!-- I -->
+      <path
+   transform="translate(85.6)"
+   d="M 0,0 H 2.6 V 14 H 0 Z"
+   id="path269" />
+      <!-- N -->
+      <path
+   transform="translate(90.8)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path270" />
+      <!-- G -->
+      <path
+   transform="translate(103.4)"
+   d="m 2.2,0 h 6 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 v 8.8 l 0.4,0.4 h 4.4 l 0.4,-0.4 v -3 H 5.2 V 6.2 H 10 v 6 L 8.2,14 h -6 L 0,11.8 V 2.2 Z"
+   id="path271" />
+      <!-- U -->
+      <path
+   transform="translate(121.6)"
+   d="m 0,0 h 2.4 v 11.3 l 0.5,0.5 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z"
+   id="path272" />
+      <!-- N -->
+      <path
+   transform="translate(134.2)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path273" />
+      <!-- I -->
+      <path
+   transform="translate(146.8)"
+   d="M 0,0 H 2.6 V 14 H 0 Z"
+   id="path274" />
+      <!-- T -->
+      <path
+   transform="translate(152)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path275" />
+      <!-- F -->
+      <path
+   transform="translate(169.8)"
+   d="M 0,0 H 9.2 V 2.2 H 2.4 V 5.9 H 8.2 V 8.1 H 2.4 V 14 H 0 Z"
+   id="path276" />
+      <!-- O -->
+      <path
+   transform="translate(181.6)"
+   d="M 2.2,0 H 7.8 L 10,2.2 v 9.6 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z"
+   id="path277" />
+      <!-- R -->
+      <path
+   transform="translate(194.2)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7 L 7.6,5.8 v -3 L 7,2.2 Z"
+   id="path278" />
+      <!-- L -->
+      <path
+   transform="translate(212.4)"
+   d="M 0,0 H 2.4 V 11.8 H 9 V 14 H 0 Z"
+   id="path279" />
+      <!-- I -->
+      <path
+   transform="translate(224)"
+   d="M 0,0 H 2.6 V 14 H 0 Z"
+   id="path280" />
+      <!-- V -->
+      <path
+   transform="translate(229.2)"
+   d="M 0,0 H 2.5 L 5,10.6 7.5,0 H 10 L 6.3,14 H 3.7 Z"
+   id="path281" />
+      <!-- E -->
+      <path
+   transform="translate(241.4)"
+   d="m 0,0 h 9.4 v 2.2 h -7 v 3.6 h 6 V 8 h -6 v 3.8 h 7 V 14 H 0 Z"
+   id="path282" />
+      <!-- T -->
+      <path
+   transform="translate(259)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path283" />
+      <!-- O -->
+      <path
+   transform="translate(271.2)"
+   d="M 2.2,0 H 7.8 L 10,2.2 v 9.6 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 2.4,2.6 v 8.8 l 0.4,0.4 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z"
+   id="path284" />
+      <!-- U -->
+      <path
+   transform="translate(283.8)"
+   d="m 0,0 h 2.4 v 11.3 l 0.5,0.5 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z"
+   id="path285" />
+      <!-- R -->
+      <path
+   transform="translate(296.4)"
+   d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7 L 7.6,5.8 v -3 L 7,2.2 Z"
+   id="path286" />
+      <!-- N -->
+      <path
+   transform="translate(309)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path287" />
+      <!-- A -->
+      <path
+   transform="translate(321.6)"
+   d="M 0,14 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5,3.2 Z"
+   id="path288" />
+      <!-- M -->
+      <path
+   transform="translate(334.2)"
+   d="M 0,0 H 2.6 L 5.8,7.4 9,0 h 2.6 V 14 H 9.2 V 4.6 l -2.4,5.6 h -2 L 2.4,4.6 V 14 H 0 Z"
+   id="path289" />
+      <!-- E -->
+      <path
+   transform="translate(348.4)"
+   d="m 0,0 h 9.4 v 2.2 h -7 v 3.6 h 6 V 8 h -6 v 3.8 h 7 V 14 H 0 Z"
+   id="path290" />
+      <!-- N -->
+      <path
+   transform="translate(360.4)"
+   d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z"
+   id="path291" />
+      <!-- T -->
+      <path
+   transform="translate(373)"
+   d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z"
+   id="path292" />
+      <!-- S -->
+      <path
+   transform="translate(385.2)"
+   d="m 2,0 h 6 l 2,2 V 4 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8 l 2,2 V 12 L 8,14 H 2 L 0,12 V 9.8 h 2.4 v 1.6 l 0.4,0.4 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2 L 0,5.8 V 2 Z"
+   id="path293" />
+    </g>
+
+  </g></svg>

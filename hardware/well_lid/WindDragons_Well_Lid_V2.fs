@@ -1,0 +1,931 @@
+FeatureScript 3112;
+import(path : "onshape/std/common.fs", version : "3112.0");
+
+/*
+ * WindDragons Rover — Redesigned Support-Free Modular Anchor Well Lid V2 + Elevated GY-BNO055 IMU Mount
+ *
+ * Drop-In Coordinate Convention (matches original "Anchor Well Lid Large" in "Assembly Completa"):
+ *   - Circular axis at (0, 0); Z_world = Z_local + 20.00 mm (rotated 145.25 deg around Z in Assembly Completa)
+ *   - Mating buoy well tube : ID = Ø 104.0 mm, OD = Ø 110.0 mm, flat seat at Z_local = 80.0 mm (Z_world = 100.0 mm)
+ *   - 4x M3 mounting bosses : PCD = Ø 117.91 mm (R = 58.96 mm) at (38.8, -44.4), (-44.4, -38.8), (-38.8, 44.4), (44.4, 38.8)
+ *   - Pulley (poleia guincho): Ø 30.0 x 11.72 mm, axle Ø 5.0 mm along Y at X = -13.0, Z_local = 130.0 mm (Z_world = 150.0 mm)
+ *   - Central rope guide    : vertical axis at (0, 0), Z_local = 98.0..115.0 mm
+ *   - Pivot arm hinge       : Ø 3.2 mm pin along Y at X = 54.0, Z_local = 91.0 mm, 6.6 mm central slot
+ *   - Limit-switch holes    : Ø 3.0 mm along Y at (68.0, 70.0) and (94.0, 80.0), mounting face Y = -7.25 mm
+ *   - Elevated GY-BNO055 IMU: 21.4 x 13.4 mm horizontal cradle at Z_local = 152.0 mm (Z_world = 172.0 mm),
+ *                             > 103..180 mm clear of all servos & thruster motor; splash cap top at Z_world = 181.5 mm
+ *                             (5.5 mm below buoy outer top rim at Z_world = 187.0 mm)
+ *
+ * 5 Support-Free 3D-Printable Parts Produced:
+ *   01_Well_Lid_Base      : Print UPSIDE-DOWN (Z = 100 mm flat on bed) — 0% supports
+ *   02_Torre_Poleia_IMU   : Print UPRIGHT (Z = 100 mm flat on bed) — 0% supports, bolts onto Base with 4x M3
+ *   03_Suporte_Fim_Curso  : Print FLAT on Y = -5.25 mm face — 0% supports, locks into Base keyway via hinge pin
+ *   04_Tampa_IMU          : Print UPSIDE-DOWN (Z = 161.5 mm flat on bed) — 0% supports, snaps over IMU cradle
+ *   05_Batente_Ancora     : Print UPSIDE-DOWN (Z = 94.5 mm flat on bed) — 0% supports, pivots on hinge pin to trip limit switch
+ */
+
+export const SPIGOT_CLR_BOUNDS = { (millimeter) : [0.05, 0.25, 0.80] } as LengthBoundSpec;
+export const WELL_RISER_BOUNDS = { (millimeter) : [0.0, 35.0, 45.0] } as LengthBoundSpec;
+export const IMU_LEN_BOUNDS    = { (millimeter) : [18.0, 21.4, 28.0] } as LengthBoundSpec;
+export const IMU_WID_BOUNDS    = { (millimeter) : [10.0, 13.4, 20.0] } as LengthBoundSpec;
+export const AXLE_DIA_BOUNDS   = { (millimeter) : [4.8, 5.2, 6.5] } as LengthBoundSpec;
+export const ARM_TILT_BOUNDS   = { (degree) : [-20.0, 0.0, 4.0] } as AngleBoundSpec;
+
+annotation { "Feature Type Name" : "WindDragons Well Lid V2 (IMU)" }
+export const windDragonsWellLidV2 = defineFeature(function(context is Context, id is Id, definition is map)
+    precondition
+    {
+        annotation { "Name" : "Spigot Radial Clearance (to 134mm Tube)" }
+        isLength(definition.spigotClr, SPIGOT_CLR_BOUNDS);
+
+        annotation { "Name" : "Integrated Well Riser Height (35mm for Z=85 fixed well)" }
+        isLength(definition.riserHeight, WELL_RISER_BOUNDS);
+
+        annotation { "Name" : "Pulley Axle Bore Diameter" }
+        isLength(definition.axleDia, AXLE_DIA_BOUNDS);
+
+        annotation { "Name" : "GY-BNO055 Pocket Length (X)" }
+        isLength(definition.imuLen, IMU_LEN_BOUNDS);
+
+        annotation { "Name" : "GY-BNO055 Pocket Width (Y)" }
+        isLength(definition.imuWid, IMU_WID_BOUNDS);
+
+        annotation { "Name" : "Include IMU Splash Cover (04_Tampa_IMU)", "Default" : true }
+        definition.includeImuCover is boolean;
+
+        annotation { "Name" : "Include Anchor Stop Arm (05_Batente_Ancora)", "Default" : true }
+        definition.includeStopArm is boolean;
+
+        annotation { "Name" : "Stop Arm Tilt Angle (-18=Rest, 0=Pressed)" }
+        isAngle(definition.armTilt, ARM_TILT_BOUNDS);
+
+        annotation { "Name" : "Show Limit Switch Mockup (06_Fim_Curso_Ref)", "Default" : true }
+        definition.showSwitchRef is boolean;
+
+        annotation { "Name" : "Include Well O-Ring (07_Oring_Poco_134x2p5)", "Default" : true }
+        definition.includeWellOring is boolean;
+    }
+    {
+        // Shared interface constants (enlarged Ø 134 / Ø 140 mm well; in Assembly_Completa_V2 Z_world = Z_local + 40.0 mm)
+        // Lowering fixed quadrant well wall to Z_world=85 mm (Z_local=45 mm) & integrating the 35 mm riser into
+        // 01_Well_Lid_Base keeps the sealed anchor pocket at Z_world=0..129.5 mm while freeing +7.4 mm continuous
+        // 3D clearance to insert/remove well winch <1> through the top hatch when the lid is unbolted!
+        const zRimSeat    = 80.0 * millimeter - definition.riserHeight; // 45.0 mm -> Z_world = 85.0 mm
+        const zSpigotBot  = zRimSeat - 13.0 * millimeter;               // 32.0 mm -> Z_world = 72.0 mm (13 mm seal overlap)
+        const zFrustumBot = 85.0 * millimeter;                          // Z_world = 125.0 mm (unchanged)
+        const zFrustumTop = 93.0 * millimeter;                          // Z_world = 133.0 mm (unchanged)
+        const zTopDeck    = 100.0 * millimeter;                         // Z_world = 140.0 mm (unchanged)
+
+        const rTubeID    = 67.0 * millimeter;              // Ø 134.0 mm enlarged well tube (+30 mm Ø)
+        const rSpigotOut = rTubeID - definition.spigotClr; // 66.75 mm -> Ø 133.5 mm
+        const rSpigotIn  = rSpigotOut - 2.5 * millimeter;  // 64.25 mm -> Ø 128.5 mm (clears Ø 126 mm sand anchor!)
+        const rRimOut    = 70.0 * millimeter;              // Ø 140.0 mm
+        const rDeckOut   = 62.0 * millimeter;              // Ø 124.0 mm (45-deg frustum Z=85..93)
+
+        // Exact 4x M3 mounting bosses at R = 74.00 mm (matching Q1..Q4 bosses at 6.399 + k*90 deg rotated -145.25 deg)
+        const lugPts = [
+            vector( 48.693 * millimeter, -55.722 * millimeter),
+            vector(-55.722 * millimeter, -48.693 * millimeter),
+            vector(-48.693 * millimeter,  55.722 * millimeter),
+            vector( 55.722 * millimeter,  48.693 * millimeter)
+        ];
+
+        const towerBolts = [
+            vector(-29.0 * millimeter, -15.5 * millimeter),
+            vector(-29.0 * millimeter,  15.5 * millimeter),
+            vector(  4.5 * millimeter, -17.0 * millimeter),
+            vector(  4.5 * millimeter,  17.0 * millimeter)
+        ];
+
+        const hingeX = 69.0 * millimeter; // +15.0 mm outward matching +15.0 mm well radius increase
+        const hingeZ = 91.0 * millimeter;
+
+        const imuCx    = -15.0 * millimeter;
+        const imuFloor = 152.0 * millimeter; // Z_world = 172.0 mm (> 103 mm from all servos/motor)
+
+        // 1. Main Well Lid Cap (01_Well_Lid_Base)
+        var lidBase = buildWellLidBase(context, id + "base",
+            zSpigotBot, zRimSeat, zFrustumBot, zFrustumTop, zTopDeck,
+            rSpigotOut, rSpigotIn, rRimOut, rDeckOut,
+            lugPts, towerBolts, hingeX, hingeZ);
+        nameAndColor(context, lidBase, "01_Well_Lid_Base", color(0.92, 0.45, 0.12));
+
+        // 2. Bolt-On Pulley Tower + Integrated Rope Guide + Elevated GY-BNO055 Cradle (02_Torre_Poleia_IMU)
+        var tower = buildPulleyImuTower(context, id + "tower",
+            zTopDeck, towerBolts, definition.axleDia,
+            imuCx, imuFloor, definition.imuLen, definition.imuWid);
+        nameAndColor(context, tower, "02_Torre_Poleia_IMU", color(0.20, 0.24, 0.29));
+
+        // 3. Flat-Printable Keyed Limit-Switch Bracket (03_Suporte_Fim_Curso)
+        var swBracket = buildLimitSwitchBracket(context, id + "swBrk", hingeX, hingeZ);
+        nameAndColor(context, swBracket, "03_Suporte_Fim_Curso", color(0.18, 0.48, 0.72));
+
+        // 4. Snap-On IMU Splash Cover (04_Tampa_IMU)
+        if (definition.includeImuCover)
+        {
+            var imuCap = buildImuCover(context, id + "imuCap",
+                imuCx, imuFloor, definition.imuLen, definition.imuWid);
+            nameAndColor(context, imuCap, "04_Tampa_IMU", color(0.88, 0.90, 0.93));
+        }
+
+        // 5. Support-Free Anchor Haul Cut-Off Pivot Arm (05_Batente_Ancora — print UPSIDE-DOWN on Z=94.5 mm)
+        if (definition.includeStopArm)
+        {
+            var stopArm = buildAnchorStopArm(context, id + "stopArm", hingeX, hingeZ, definition.armTilt);
+            nameAndColor(context, stopArm, "05_Batente_Ancora", color(0.16, 0.68, 0.44));
+        }
+
+        // 6. Reference Standard Microswitch Mockup (06_Fim_Curso_Ref — mounted on 03_Suporte_Fim_Curso holes)
+        if (definition.showSwitchRef)
+        {
+            var swRef = buildLimitSwitchRef(context, id + "swRef", hingeX);
+            nameAndColor(context, swRef, "06_Fim_Curso_Ref", color(0.82, 0.14, 0.14));
+        }
+
+        // 7. Axial Face-Seal O-Ring (07_Oring_Poco_134x2p5 — standard Ø134 x 2.5 mm NBR/Silicone or TPU 90A)
+        //    Seated inside 01_Well_Lid_Base gland (R=66.75..70.15, Z_local=45.00..46.90 mm -> 0.60 mm / 24% preload
+        //    against flat Z_world=85.00 mm fixed well rim!)
+        if (definition.includeWellOring)
+        {
+            var wellOring = buildWellOring(context, id + "wellOring", zRimSeat, rSpigotOut);
+            nameAndColor(context, wellOring, "07_Oring_Poco_134x2p5", color(0.82, 0.16, 0.12));
+        }
+    });
+
+function doUnion(context is Context, id is Id, bodies is array) returns Query
+{
+    opBoolean(context, id, {
+        "operationType" : BooleanOperationType.UNION,
+        "tools" : qUnion(bodies)
+    });
+    return qUnion([bodies[0], qCreatedBy(id, EntityType.BODY)]);
+}
+
+function doSubtract(context is Context, id is Id, targetQ is Query, toolList is array) returns Query
+{
+    opBoolean(context, id, {
+        "operationType" : BooleanOperationType.SUBTRACTION,
+        "targets" : targetQ,
+        "tools" : qUnion(toolList)
+    });
+    return qUnion([targetQ, qCreatedBy(id, EntityType.BODY)]);
+}
+
+function nameAndColor(context is Context, bodyQ is Query, partName is string, col is Color)
+{
+    setProperty(context, {
+        "entities" : bodyQ,
+        "propertyType" : PropertyType.NAME,
+        "value" : partName
+    });
+    setProperty(context, {
+        "entities" : bodyQ,
+        "propertyType" : PropertyType.APPEARANCE,
+        "value" : col
+    });
+}
+
+function makeRoundedBoxZ(context is Context, id is Id,
+                         xMin is ValueWithUnits, xMax is ValueWithUnits,
+                         yMin is ValueWithUnits, yMax is ValueWithUnits,
+                         zMin is ValueWithUnits, zMax is ValueWithUnits,
+                         r is ValueWithUnits) returns Query
+{
+    fCuboid(context, id + "b1", {
+        "corner1" : vector(xMin + r, yMin, zMin),
+        "corner2" : vector(xMax - r, yMax, zMax)
+    });
+    fCuboid(context, id + "b2", {
+        "corner1" : vector(xMin, yMin + r, zMin),
+        "corner2" : vector(xMax, yMax - r, zMax)
+    });
+    var parts = [
+        qCreatedBy(id + "b1", EntityType.BODY),
+        qCreatedBy(id + "b2", EntityType.BODY)
+    ];
+    const cx = [xMin + r, xMax - r, xMin + r, xMax - r];
+    const cy = [yMin + r, yMin + r, yMax - r, yMax - r];
+    for (var i = 0; i < 4; i += 1)
+    {
+        fCylinder(context, id + ("c" ~ i), {
+            "bottomCenter" : vector(cx[i], cy[i], zMin),
+            "topCenter" : vector(cx[i], cy[i], zMax),
+            "radius" : r
+        });
+        parts = append(parts, qCreatedBy(id + ("c" ~ i), EntityType.BODY));
+    }
+    return doUnion(context, id + "u", parts);
+}
+
+/*
+ * Part 01: 01_Well_Lid_Base (Print UPSIDE-DOWN with Z = 100 mm flat on build plate — 0% supports)
+ */
+function buildWellLidBase(context is Context, id is Id,
+                          zSpigotBot is ValueWithUnits, zRimSeat is ValueWithUnits,
+                          zFrustumBot is ValueWithUnits, zFrustumTop is ValueWithUnits,
+                          zTopDeck is ValueWithUnits,
+                          rSpigotOut is ValueWithUnits, rSpigotIn is ValueWithUnits,
+                          rRimOut is ValueWithUnits, rDeckOut is ValueWithUnits,
+                          lugPts is array, towerBolts is array,
+                          hingeX is ValueWithUnits, hingeZ is ValueWithUnits) returns Query
+{
+    // Outer shell: spigot w/ 1.5 mm lead-in bevel + Ø140 integrated riser wall + 45-deg flared O-ring retaining flange
+    //              + 45-deg frustum + Ø124 flat top deck (100% 0% supports when printed UPSIDE-DOWN on Z=100 mm!)
+    const rFlangeOut = rRimOut + 1.75 * millimeter; // 71.75 mm -> 1.60 mm thick outer O-ring retaining lip (R=70.15..71.75)
+    fCone(context, id + "spigLead", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zSpigotBot),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zSpigotBot + 1.5 * millimeter),
+        "bottomRadius" : rSpigotOut - 1.5 * millimeter,
+        "topRadius" : rSpigotOut
+    });
+    fCylinder(context, id + "spigCyl", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zSpigotBot + 1.5 * millimeter),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zRimSeat + 2.5 * millimeter),
+        "radius" : rSpigotOut
+    });
+    fCylinder(context, id + "flangeCyl", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zRimSeat),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zRimSeat + 4.0 * millimeter),
+        "radius" : rFlangeOut
+    });
+    fCone(context, id + "flangeFlare", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zRimSeat + 4.0 * millimeter),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zRimSeat + 5.75 * millimeter),
+        "bottomRadius" : rFlangeOut,
+        "topRadius" : rRimOut
+    });
+    fCylinder(context, id + "rimCyl", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zRimSeat),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zFrustumBot),
+        "radius" : rRimOut
+    });
+    fCone(context, id + "frustum", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zFrustumBot),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zFrustumTop),
+        "bottomRadius" : rRimOut,
+        "topRadius" : rDeckOut
+    });
+    fCylinder(context, id + "topCyl", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zFrustumTop),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck),
+        "radius" : rDeckOut
+    });
+
+    var outerParts = [
+        qCreatedBy(id + "spigLead", EntityType.BODY),
+        qCreatedBy(id + "spigCyl", EntityType.BODY),
+        qCreatedBy(id + "flangeCyl", EntityType.BODY),
+        qCreatedBy(id + "flangeFlare", EntityType.BODY),
+        qCreatedBy(id + "rimCyl", EntityType.BODY),
+        qCreatedBy(id + "frustum", EntityType.BODY),
+        qCreatedBy(id + "topCyl", EntityType.BODY)
+    ];
+
+    // 4x M3 mounting lugs with clean 45-deg self-supporting upside-down ramps fused into rimCyl (0% supports, zero floating apex!)
+    const lugR = 5.5 * millimeter;
+    for (var i = 0; i < 4; i += 1)
+    {
+        const lx = lugPts[i][0];
+        const ly = lugPts[i][1];
+        const rCenter = norm(vector(lx, ly));
+        const ux = lx / rCenter;
+        const uy = ly / rCenter;
+        const ur = vector(ux, uy, 0);
+        const n = vector(uy, -ux, 0); // n x ur = (0, 0, +1) -> sketch (u,v) = (r, z)
+
+        const rOuterTip = rCenter + lugR + 0.5 * millimeter;
+        const rampH     = rOuterTip - (rRimOut - 0.5 * millimeter); // exact 45-deg climb into R=69.5 inside rimCyl
+        const zRampTop  = min(zTopDeck, zRimSeat + 4.0 * millimeter + rampH);
+
+        // Tall rounded lug column (stem + cylinder) intersected with exact 45-deg self-supporting wedge
+        fCylinder(context, id + ("lugCyl" ~ i), {
+            "bottomCenter" : vector(lx, ly, zRimSeat),
+            "topCenter"    : vector(lx, ly, zRampTop + 1.0 * millimeter),
+            "radius"       : lugR
+        });
+        var skStem = newSketchOnPlane(context, id + ("lugStemSk" ~ i), {
+            "sketchPlane" : plane(vector(0, 0, 0) * millimeter - lugR * n, n, ur)
+        });
+        skPolyline(skStem, "st", {
+            "points" : [
+                vector(62.0 * millimeter, zRimSeat),
+                vector(rCenter,           zRimSeat),
+                vector(rCenter,           zRampTop + 1.0 * millimeter),
+                vector(62.0 * millimeter, zRampTop + 1.0 * millimeter),
+                vector(62.0 * millimeter, zRimSeat)
+            ]
+        });
+        skSolve(skStem);
+        opExtrude(context, id + ("lugStem" ~ i), {
+            "entities" : qSketchRegion(id + ("lugStemSk" ~ i)),
+            "direction" : n,
+            "endBound" : BoundingType.BLIND,
+            "endDepth" : 2 * lugR
+        });
+        opDeleteBodies(context, id + ("delLugStemSk" ~ i), {
+            "entities" : qCreatedBy(id + ("lugStemSk" ~ i), EntityType.BODY)
+        });
+        var lugRaw = doUnion(context, id + ("lugRawU" ~ i), [
+            qCreatedBy(id + ("lugCyl" ~ i), EntityType.BODY),
+            qCreatedBy(id + ("lugStem" ~ i), EntityType.BODY)
+        ]);
+
+        var skRamp = newSketchOnPlane(context, id + ("lugSk" ~ i), {
+            "sketchPlane" : plane(vector(0, 0, 0) * millimeter - (lugR + 1.0 * millimeter) * n, n, ur)
+        });
+        skPolyline(skRamp, "ear", {
+            "points" : [
+                vector(60.0 * millimeter, zRimSeat),
+                vector(rOuterTip,         zRimSeat),
+                vector(rOuterTip,         zRimSeat + 4.0 * millimeter),
+                vector(rRimOut - 0.5 * millimeter, zRampTop),
+                vector(60.0 * millimeter, zRampTop),
+                vector(60.0 * millimeter, zRimSeat)
+            ]
+        });
+        skSolve(skRamp);
+        opExtrude(context, id + ("lugMask" ~ i), {
+            "entities" : qSketchRegion(id + ("lugSk" ~ i)),
+            "direction" : n,
+            "endBound" : BoundingType.BLIND,
+            "endDepth" : 2 * (lugR + 1.0 * millimeter)
+        });
+        opDeleteBodies(context, id + ("delLugSk" ~ i), {
+            "entities" : qCreatedBy(id + ("lugSk" ~ i), EntityType.BODY)
+        });
+        opBoolean(context, id + ("lugTrim" ~ i), {
+            "operationType" : BooleanOperationType.INTERSECTION,
+            "tools" : qUnion([lugRaw, qCreatedBy(id + ("lugMask" ~ i), EntityType.BODY)])
+        });
+        outerParts = append(outerParts, qUnion([lugRaw, qCreatedBy(id + ("lugTrim" ~ i), EntityType.BODY)]));
+    }
+
+    var outerSolid = doUnion(context, id + "outerU", outerParts);
+
+    // Carve inner cavity (45-deg self-supporting taper to Z = 97 mm, leaving 3.0 mm solid top roof)
+    fCylinder(context, id + "cavBot", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zSpigotBot - 1.0 * millimeter),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zFrustumBot),
+        "radius" : rSpigotIn
+    });
+    fCone(context, id + "cavMid", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zFrustumBot),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zFrustumTop),
+        "bottomRadius" : rSpigotIn,
+        "topRadius" : rSpigotIn - 8.0 * millimeter
+    });
+    fCylinder(context, id + "cavTop", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zFrustumTop),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck - 3.0 * millimeter),
+        "radius" : rSpigotIn - 8.0 * millimeter
+    });
+    var cavSolid = doUnion(context, id + "cavU", [
+        qCreatedBy(id + "cavBot", EntityType.BODY),
+        qCreatedBy(id + "cavMid", EntityType.BODY),
+        qCreatedBy(id + "cavTop", EntityType.BODY)
+    ]);
+
+    var shell = doSubtract(context, id + "hollow", outerSolid, [cavSolid]);
+
+    // Add +X pivot hinge block (flush with Z = 100 mm build plate — 0% supports!)
+    fCuboid(context, id + "hingeBox", {
+        "corner1" : vector(hingeX - 14.0 * millimeter, -17.5 * millimeter, hingeZ - 5.0 * millimeter),
+        "corner2" : vector(hingeX + 5.0 * millimeter, 17.5 * millimeter, zTopDeck)
+    });
+    var solidWithHinge = doUnion(context, id + "addHinge", [shell, qCreatedBy(id + "hingeBox", EntityType.BODY)]);
+
+    // All cutouts in 01_Well_Lid_Base
+    var cuts = [];
+
+    // 1. Pivot arm central slot (6.6 mm wide, Y=[-3.3..+3.3], Z=[80..97] -> keeps riser Z=45..80 100% solid & waterproof!)
+    fCuboid(context, id + "pivSlot", {
+        "corner1" : vector(hingeX - 16.0 * millimeter, -3.3 * millimeter, zFrustumBot - 5.0 * millimeter),
+        "corner2" : vector(hingeX + 8.0 * millimeter, 3.3 * millimeter, zTopDeck - 3.0 * millimeter)
+    });
+    cuts = append(cuts, qCreatedBy(id + "pivSlot", EntityType.BODY));
+
+    // 2. Keyway slot on -Y cheek for 03_Suporte_Fim_Curso (3.40 mm wide for 3.0 mm root tongue, Z=[80..97])
+    fCuboid(context, id + "brkKeyway", {
+        "corner1" : vector(hingeX - 8.0 * millimeter, -8.45 * millimeter, zFrustumBot - 5.0 * millimeter),
+        "corner2" : vector(hingeX + 8.0 * millimeter, -5.05 * millimeter, zTopDeck - 3.0 * millimeter)
+    });
+    cuts = append(cuts, qCreatedBy(id + "brkKeyway", EntityType.BODY));
+
+    // 3. Pivot hinge pin through-bore (Ø 3.4 mm along Y at X=54.0, Z=91.0)
+    fCylinder(context, id + "hingeBore", {
+        "bottomCenter" : vector(hingeX, -20.0 * millimeter, hingeZ),
+        "topCenter" : vector(hingeX, 20.0 * millimeter, hingeZ),
+        "radius" : 1.7 * millimeter
+    });
+    cuts = append(cuts, qCreatedBy(id + "hingeBore", EntityType.BODY));
+
+    // 4. 4x M3 mounting lug through-bores (Ø 3.5 mm) + top screw-head access pockets (Ø 6.8 mm down to Z=84)
+    for (var i = 0; i < 4; i += 1)
+    {
+        const lx = lugPts[i][0];
+        const ly = lugPts[i][1];
+        fCylinder(context, id + ("lugBore" ~ i), {
+            "bottomCenter" : vector(lx, ly, zRimSeat - 2.0 * millimeter),
+            "topCenter" : vector(lx, ly, zTopDeck + 2.0 * millimeter),
+            "radius" : 1.75 * millimeter
+        });
+        cuts = append(cuts, qCreatedBy(id + ("lugBore" ~ i), EntityType.BODY));
+
+        fCylinder(context, id + ("lugCbore" ~ i), {
+            "bottomCenter" : vector(lx, ly, zRimSeat + 4.0 * millimeter),
+            "topCenter" : vector(lx, ly, zTopDeck + 2.0 * millimeter),
+            "radius" : 3.4 * millimeter
+        });
+        cuts = append(cuts, qCreatedBy(id + ("lugCbore" ~ i), EntityType.BODY));
+    }
+
+    // 5. Central rope through-bore (Ø 4.0 mm) + Ø 9.4 mm x 2.0 mm alignment recess for 02_Torre_Poleia_IMU
+    fCylinder(context, id + "ropeBore", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck - 5.0 * millimeter),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck + 2.0 * millimeter),
+        "radius" : 2.0 * millimeter
+    });
+    cuts = append(cuts, qCreatedBy(id + "ropeBore", EntityType.BODY));
+
+    fCylinder(context, id + "ropeSeat", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck - 2.0 * millimeter),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck + 2.0 * millimeter),
+        "radius" : 4.7 * millimeter
+    });
+    cuts = append(cuts, qCreatedBy(id + "ropeSeat", EntityType.BODY));
+
+    // 6. 4x M3 bolt holes for 02_Torre_Poleia_IMU (Ø 3.4 mm through-holes)
+    for (var i = 0; i < 4; i += 1)
+    {
+        fCylinder(context, id + ("tb" ~ i), {
+            "bottomCenter" : vector(towerBolts[i][0], towerBolts[i][1], zTopDeck - 5.0 * millimeter),
+            "topCenter" : vector(towerBolts[i][0], towerBolts[i][1], zTopDeck + 2.0 * millimeter),
+            "radius" : 1.7 * millimeter
+        });
+        cuts = append(cuts, qCreatedBy(id + ("tb" ~ i), EntityType.BODY));
+    }
+
+    // 7. Axial Face-Seal O-Ring Gland recessed into Z = zRimSeat seat face (0% supports — faces UP when printed upside-down!)
+    //    R = [66.75, 70.15] mm (W = 3.40 mm), depth = 1.90 mm (Z = zRimSeat .. zRimSeat + 1.90) w/ 0.35 mm entry chamfer.
+    //    Fits standard Metric Ø134x2.5 / Ø135x2.5 / Ø133x2.5 mm (24% squeeze, 76% fill), AS568-159 (27.5%), or printed TPU!
+    const xzPlane = plane(vector(0, 0, 0) * millimeter, vector(0, -1, 0), vector(1, 0, 0));
+    const zAxis   = line(vector(0, 0, 0) * millimeter, vector(0, 0, 1));
+    var skGland = newSketchOnPlane(context, id + "skGland", { "sketchPlane" : xzPlane });
+    skPolyline(skGland, "gl", {
+        "points" : [
+            vector(rSpigotOut,                    zRimSeat - 0.50 * millimeter),
+            vector(70.50 * millimeter,            zRimSeat - 0.50 * millimeter),
+            vector(70.50 * millimeter,            zRimSeat),
+            vector(70.15 * millimeter,            zRimSeat + 0.35 * millimeter),
+            vector(70.15 * millimeter,            zRimSeat + 1.90 * millimeter),
+            vector(rSpigotOut,                    zRimSeat + 1.90 * millimeter),
+            vector(rSpigotOut,                    zRimSeat - 0.50 * millimeter)
+        ]
+    });
+    skSolve(skGland);
+    opRevolve(context, id + "revGland", {
+        "entities" : qSketchRegion(id + "skGland"),
+        "axis" : zAxis,
+        "angleForward" : 360 * degree
+    });
+    opDeleteBodies(context, id + "delSkGland", { "entities" : qCreatedBy(id + "skGland", EntityType.BODY) });
+    cuts = append(cuts, qCreatedBy(id + "revGland", EntityType.BODY));
+
+    return doSubtract(context, id + "final", solidWithHinge, cuts);
+}
+
+/*
+ * Part 02: 02_Torre_Poleia_IMU (Print UPRIGHT with Z = 100 mm flat on bed — 0% supports)
+ * Integrates pulley clevis (Ø30 pulley axle at X=-13, Z=130), reinforced central rope guide at (0,0),
+ * and elevated GY-BNO055 IMU platform at Z_local=152 mm (Z_world=172 mm, >103..180 mm from servos/motor).
+ */
+function buildPulleyImuTower(context is Context, id is Id,
+                             zTopDeck is ValueWithUnits, towerBolts is array,
+                             axleDia is ValueWithUnits,
+                             imuCx is ValueWithUnits, imuFloor is ValueWithUnits,
+                             imuLen is ValueWithUnits, imuWid is ValueWithUnits) returns Query
+{
+    const zBridgeBot = 148.0 * millimeter; // 3.0 mm clearance over Ø30 pulley top (Z = 145 mm)
+    const rimH = 2.5 * millimeter;         // 2.5 mm tall IMU containment rim (Z = 152..154.5)
+    const rimW = 1.8 * millimeter;
+
+    // 1. Flanged base sitting on 01_Well_Lid_Base top deck (Z = 100..104 mm)
+    var basePlate = makeRoundedBoxZ(context, id + "base",
+        -35.5 * millimeter, 9.5 * millimeter,
+        -22.0 * millimeter, 22.0 * millimeter,
+        zTopDeck, zTopDeck + 4.0 * millimeter, 5.0 * millimeter);
+
+    // 2. Reinforced central rope guide boss + alignment spigot (Z = 98.0..115.0 mm) tied to tower
+    fCylinder(context, id + "ropeBoss", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck - 2.0 * millimeter),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck + 15.0 * millimeter),
+        "radius" : 4.5 * millimeter
+    });
+    fCuboid(context, id + "ropeGusset", {
+        "corner1" : vector(-4.0 * millimeter, -4.5 * millimeter, zTopDeck),
+        "corner2" : vector(1.0 * millimeter, 4.5 * millimeter, zTopDeck + 15.0 * millimeter)
+    });
+
+    // 3. Pulley clevis tower body (flush with elevated IMU deck — 0.0 mm overhang!)
+    const platHalfX = imuLen / 2 + rimW + 3.0 * millimeter;
+    const platHalfY = imuWid / 2 + rimW + 3.5 * millimeter;
+    var towerBody = makeRoundedBoxZ(context, id + "body",
+        imuCx - platHalfX, imuCx + platHalfX,
+        -platHalfY, platHalfY,
+        zTopDeck, imuFloor, 2.0 * millimeter);
+
+    // 4. Elevated IMU containment rim (Z = 152..154.5 mm)
+    const rimHalfX = imuLen / 2 + rimW;
+    const rimHalfY = imuWid / 2 + rimW;
+    var imuRim = makeRoundedBoxZ(context, id + "imuRim",
+        imuCx - rimHalfX, imuCx + rimHalfX,
+        -rimHalfY, rimHalfY,
+        imuFloor - 0.5 * millimeter, imuFloor + rimH, 1.2 * millimeter);
+
+    var solid = doUnion(context, id + "u", [
+        basePlate,
+        qCreatedBy(id + "ropeBoss", EntityType.BODY),
+        qCreatedBy(id + "ropeGusset", EntityType.BODY),
+        towerBody,
+        imuRim
+    ]);
+
+    var cuts = [];
+
+    // 1. Pulley internal slot (13.4 mm wide, open -X for rope exit, clearing Ø30 pulley X=[-28..+2], Z=[115..145])
+    fCuboid(context, id + "pulleySlotBack", {
+        "corner1" : vector(-32.0 * millimeter, -6.7 * millimeter, zTopDeck + 4.0 * millimeter),
+        "corner2" : vector(-4.8 * millimeter, 6.7 * millimeter, zBridgeBot)
+    });
+    cuts = append(cuts, qCreatedBy(id + "pulleySlotBack", EntityType.BODY));
+
+    fCuboid(context, id + "pulleySlotFront", {
+        "corner1" : vector(-6.0 * millimeter, -6.7 * millimeter, zTopDeck + 15.0 * millimeter),
+        "corner2" : vector(2.0 * millimeter, 6.7 * millimeter, zBridgeBot)
+    });
+    cuts = append(cuts, qCreatedBy(id + "pulleySlotFront", EntityType.BODY));
+
+    // 2. Pulley axle through-bore along Y at X = -13.0, Z = 130.0 mm
+    fCylinder(context, id + "axleBore", {
+        "bottomCenter" : vector(-13.0 * millimeter, -15.0 * millimeter, 130.0 * millimeter),
+        "topCenter" : vector(-13.0 * millimeter, 15.0 * millimeter, 130.0 * millimeter),
+        "radius" : axleDia / 2
+    });
+    cuts = append(cuts, qCreatedBy(id + "axleBore", EntityType.BODY));
+
+    // 3. Central rope guide bore (Ø 3.6 mm) + smooth anti-chafe entry/exit funnels
+    fCylinder(context, id + "ropeHole", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck - 3.0 * millimeter),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck + 16.0 * millimeter),
+        "radius" : 1.8 * millimeter
+    });
+    cuts = append(cuts, qCreatedBy(id + "ropeHole", EntityType.BODY));
+
+    fCone(context, id + "ropeFunnelTop", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck + 12.5 * millimeter),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck + 15.5 * millimeter),
+        "bottomRadius" : 1.8 * millimeter,
+        "topRadius" : 3.4 * millimeter
+    });
+    cuts = append(cuts, qCreatedBy(id + "ropeFunnelTop", EntityType.BODY));
+
+    fCone(context, id + "ropeFunnelBot", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck - 2.5 * millimeter),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck + 0.5 * millimeter),
+        "bottomRadius" : 3.4 * millimeter,
+        "topRadius" : 1.8 * millimeter
+    });
+    cuts = append(cuts, qCreatedBy(id + "ropeFunnelBot", EntityType.BODY));
+
+    // 4. 4x M3 mounting bolt holes in base plate
+    for (var i = 0; i < 4; i += 1)
+    {
+        fCylinder(context, id + ("mb" ~ i), {
+            "bottomCenter" : vector(towerBolts[i][0], towerBolts[i][1], zTopDeck - 1.0 * millimeter),
+            "topCenter" : vector(towerBolts[i][0], towerBolts[i][1], zTopDeck + 6.0 * millimeter),
+            "radius" : 1.7 * millimeter
+        });
+        cuts = append(cuts, qCreatedBy(id + ("mb" ~ i), EntityType.BODY));
+    }
+
+    // 5. GY-BNO055 PCB alignment pocket (21.4 x 13.4 mm) + -Y cable exit notch (points straight to Dual_ESP_Carrier)
+    cuts = append(cuts, makeRoundedBoxZ(context, id + "imuPocket",
+        imuCx - imuLen / 2, imuCx + imuLen / 2,
+        -imuWid / 2, imuWid / 2,
+        imuFloor, imuFloor + rimH + 2.0 * millimeter, 0.5 * millimeter));
+
+    fCuboid(context, id + "imuWireNotch", {
+        "corner1" : vector(imuCx - 7.0 * millimeter, -platHalfY - 2.0 * millimeter, imuFloor),
+        "corner2" : vector(imuCx + 7.0 * millimeter, -imuWid / 2 + 1.0 * millimeter, imuFloor + rimH + 2.0 * millimeter)
+    });
+    cuts = append(cuts, qCreatedBy(id + "imuWireNotch", EntityType.BODY));
+
+    return doSubtract(context, id + "final", solid, cuts);
+}
+
+/*
+ * Part 03: 03_Suporte_Fim_Curso (Print FLAT on Y = -5.25 mm face — 0% supports, 5x stronger beam)
+ * Keys into -Y cheek of 01_Well_Lid_Base and locks on the same Ø3.4 mm hinge pin at (54.0, 91.0).
+ * Preserves exact microswitch face Y = -7.25 mm and Ø3.0 mm mounting holes at (68.0, 70.0) & (94.0, 80.0).
+ */
+function buildLimitSwitchBracket(context is Context, id is Id,
+                                 hingeX is ValueWithUnits, hingeZ is ValueWithUnits) returns Query
+{
+    const pl = plane(vector(0 * millimeter, -5.25 * millimeter, 0 * millimeter), vector(0, -1, 0), vector(1, 0, 0));
+    const dx = hingeX - 54.0 * millimeter; // +15.0 mm shift for Ø 134 mm well
+
+    // Main web (2.0 mm thick along -Y: Y = -5.25 .. -7.25 mm; clears enlarged rim/spigot cleanly)
+    var skWeb = newSketchOnPlane(context, id + "skWeb", { "sketchPlane" : pl });
+    skPolyline(skWeb, "web", {
+        "points" : [
+            vector(46.5 * millimeter + dx, 96.7 * millimeter),
+            vector(58.5 * millimeter + dx, 96.7 * millimeter),
+            vector(60.0 * millimeter + dx, 85.0 * millimeter),
+            vector(98.0 * millimeter + dx, 84.5 * millimeter),
+            vector(98.0 * millimeter + dx, 74.0 * millimeter),
+            vector(72.5 * millimeter + dx, 65.5 * millimeter),
+            vector(63.5 * millimeter + dx, 65.5 * millimeter),
+            vector(56.0 * millimeter + dx, 74.0 * millimeter),
+            vector(56.0 * millimeter + dx, 80.5 * millimeter),
+            vector(46.5 * millimeter + dx, 80.5 * millimeter),
+            vector(46.5 * millimeter + dx, 96.7 * millimeter)
+        ]
+    });
+    skSolve(skWeb);
+    opExtrude(context, id + "extWeb", {
+        "entities" : qSketchRegion(id + "skWeb"),
+        "direction" : vector(0, -1, 0),
+        "endBound" : BoundingType.BLIND,
+        "endDepth" : 2.0 * millimeter
+    });
+    opDeleteBodies(context, id + "delSkWeb", {
+        "entities" : qCreatedBy(id + "skWeb", EntityType.BODY)
+    });
+
+    // Reinforced 3.0 mm root tongue (Y = -5.25 .. -8.25 mm) mating into 01_Well_Lid_Base keyway
+    fCuboid(context, id + "rootTongue", {
+        "corner1" : vector(46.5 * millimeter + dx, -8.25 * millimeter, 80.5 * millimeter),
+        "corner2" : vector(58.5 * millimeter + dx, -5.25 * millimeter, 96.7 * millimeter)
+    });
+
+    // Horizontal microswitch seat shelf (Y = -7.25 .. -12.25 mm, Z = 74.0 .. 76.8 mm)
+    fCuboid(context, id + "swShelf", {
+        "corner1" : vector(56.0 * millimeter + dx, -12.25 * millimeter, 74.0 * millimeter),
+        "corner2" : vector(98.0 * millimeter + dx, -7.0 * millimeter, 76.8 * millimeter)
+    });
+
+    var solid = doUnion(context, id + "u", [
+        qCreatedBy(id + "extWeb", EntityType.BODY),
+        qCreatedBy(id + "rootTongue", EntityType.BODY),
+        qCreatedBy(id + "swShelf", EntityType.BODY)
+    ]);
+
+    // 3 vertical holes (printed flat on bed -> perfectly circular!): hinge pin + 2x microswitch mounts
+    fCylinder(context, id + "hPin", {
+        "bottomCenter" : vector(hingeX, -14.0 * millimeter, hingeZ),
+        "topCenter" : vector(hingeX, -3.0 * millimeter, hingeZ),
+        "radius" : 1.7 * millimeter
+    });
+    fCylinder(context, id + "hSw1", {
+        "bottomCenter" : vector(68.0 * millimeter + dx, -14.0 * millimeter, 70.0 * millimeter),
+        "topCenter" : vector(68.0 * millimeter + dx, -3.0 * millimeter, 70.0 * millimeter),
+        "radius" : 1.5 * millimeter
+    });
+    fCylinder(context, id + "hSw2", {
+        "bottomCenter" : vector(94.0 * millimeter + dx, -14.0 * millimeter, 80.0 * millimeter),
+        "topCenter" : vector(94.0 * millimeter + dx, -3.0 * millimeter, 80.0 * millimeter),
+        "radius" : 1.5 * millimeter
+    });
+
+    return doSubtract(context, id + "final", solid, [
+        qCreatedBy(id + "hPin", EntityType.BODY),
+        qCreatedBy(id + "hSw1", EntityType.BODY),
+        qCreatedBy(id + "hSw2", EntityType.BODY)
+    ]);
+}
+
+/*
+ * Part 04: 04_Tampa_IMU (Print UPSIDE-DOWN with Z = 161.5 mm flat on bed — 0% supports)
+ * Snap-on splash cover over elevated GY-BNO055 cradle (top at Z_world = 181.5 mm, 5.5 mm below buoy rim).
+ */
+function buildImuCover(context is Context, id is Id,
+                       imuCx is ValueWithUnits, imuFloor is ValueWithUnits,
+                       imuLen is ValueWithUnits, imuWid is ValueWithUnits) returns Query
+{
+    const rimW = 1.8 * millimeter;
+    const snapClr = 0.15 * millimeter;
+    const platHalfX = imuLen / 2 + rimW + 3.0 * millimeter;
+    const platHalfY = imuWid / 2 + rimW + 3.5 * millimeter;
+    const cavHalfX  = imuLen / 2 + rimW + snapClr;
+    const cavHalfY  = imuWid / 2 + rimW + snapClr;
+    const zCapTop   = imuFloor + 9.5 * millimeter; // Z_local = 161.5 mm -> Z_world = 181.5 mm
+
+    var outer = makeRoundedBoxZ(context, id + "outer",
+        imuCx - platHalfX, imuCx + platHalfX,
+        -platHalfY, platHalfY,
+        imuFloor, zCapTop, 2.0 * millimeter);
+
+    var cav = makeRoundedBoxZ(context, id + "cav",
+        imuCx - cavHalfX, imuCx + cavHalfX,
+        -cavHalfY, cavHalfY,
+        imuFloor - 1.0 * millimeter, zCapTop - 2.0 * millimeter, 1.0 * millimeter);
+
+    // Side cable exit notch on -Y edge matching 02_Torre_Poleia_IMU
+    fCuboid(context, id + "wireSlot", {
+        "corner1" : vector(imuCx - 7.0 * millimeter, -platHalfY - 2.0 * millimeter, imuFloor - 1.0 * millimeter),
+        "corner2" : vector(imuCx + 7.0 * millimeter, -cavHalfY + 1.0 * millimeter, imuFloor + 4.0 * millimeter)
+    });
+
+    return doSubtract(context, id + "final", outer, [cav, qCreatedBy(id + "wireSlot", EntityType.BODY)]);
+}
+
+/*
+ * Part 05: 05_Batente_Ancora (Print UPSIDE-DOWN on flat Z = 94.5 mm top face — 0% supports!)
+ * Anchor haul cut-off pivot arm:
+ *   - Ø28 OD / Ø19 ID stop ring centered at (0, 0) around anchor rope (Z = 89.5..94.5 mm, 5 mm thick)
+ *   - 6.0 x 7.0 mm lever beam (Z = 87.5..94.5 mm) pivoting on Ø3.4 mm pin at (X = 54.0, Z = 91.0)
+ *   - Integrated downward actuator nose at X = 67.5..75.5 mm reaching Z = 84.0 mm at 0 deg (presses
+ *     standard V-15/KW3 microswitch plunger from Z = 86.0 mm free down 2.0 mm past the 84.5 mm click point!)
+ *   - At -18 deg rest (anchor out), ring hangs at Z = 74.3 mm and nose lifts to Z = 89.4 mm (+3.4 mm clear!)
+ *   - Vertical Ø2.8 mm M3 bore at X = 71.4 mm allows optional M3 screw fine-tuning.
+ */
+function buildAnchorStopArm(context is Context, id is Id,
+                            hingeX is ValueWithUnits, hingeZ is ValueWithUnits,
+                            armTilt is ValueWithUnits) returns Query
+{
+    const zTop     = hingeZ + 3.5 * millimeter; // 94.5 mm (100% FLAT top face — build plate when printed upside down!)
+    const zArmBot  = hingeZ - 3.5 * millimeter; // 87.5 mm (7.0 mm tall beam -> 1.8 mm wall around Ø3.4 bore)
+    const zRingBot = zTop - 5.0 * millimeter;   // 89.5 mm (5.0 mm thick ring)
+    const zNoseBot = 84.0 * millimeter;         // 3.5 mm downward actuator pad -> presses switch plunger (86 -> 84 mm)
+    const halfW    = 3.0 * millimeter;          // 6.0 mm wide (0.30 mm/side clearance in Base 6.6 mm slot)
+
+    // 1. Anchor stop ring centered at (0, 0)
+    fCylinder(context, id + "ringOut", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zRingBot),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zTop),
+        "radius" : 14.0 * millimeter
+    });
+
+    // 2. Main lever arm from ring through hinge (X=54.0) to tip (X=75.5)
+    fCuboid(context, id + "arm", {
+        "corner1" : vector(11.5 * millimeter, -halfW, zArmBot),
+        "corner2" : vector(hingeX + 21.5 * millimeter, halfW, zTop)
+    });
+
+    // 3. Reinforced ring-to-arm neck (flush with Z=zTop build plate)
+    fCuboid(context, id + "neck", {
+        "corner1" : vector(10.0 * millimeter, -5.0 * millimeter, zRingBot),
+        "corner2" : vector(16.0 * millimeter, 5.0 * millimeter, zTop)
+    });
+
+    // 4. Integrated downward microswitch actuator nose (X=67.5..75.5, Z=84.0..94.5, 0% overhang upside-down!)
+    fCuboid(context, id + "nose", {
+        "corner1" : vector(hingeX + 13.5 * millimeter, -halfW, zNoseBot),
+        "corner2" : vector(hingeX + 21.5 * millimeter, halfW, zTop)
+    });
+
+    var solid = doUnion(context, id + "u", [
+        qCreatedBy(id + "ringOut", EntityType.BODY),
+        qCreatedBy(id + "arm", EntityType.BODY),
+        qCreatedBy(id + "neck", EntityType.BODY),
+        qCreatedBy(id + "nose", EntityType.BODY)
+    ]);
+
+    // Cutouts: Ø19 mm anchor bore + entry chamfer, Ø3.4 mm hinge bore, Ø2.8 mm M3 fine-tune bore
+    fCylinder(context, id + "ringIn", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zRingBot - 1.0 * millimeter),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zTop + 1.0 * millimeter),
+        "radius" : 9.5 * millimeter
+    });
+    fCone(context, id + "ringLead", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zRingBot - 0.5 * millimeter),
+        "topCenter" : vector(0 * millimeter, 0 * millimeter, zRingBot + 1.5 * millimeter),
+        "bottomRadius" : 11.2 * millimeter,
+        "topRadius" : 9.5 * millimeter
+    });
+    fCylinder(context, id + "hingePin", {
+        "bottomCenter" : vector(hingeX, -6.0 * millimeter, hingeZ),
+        "topCenter" : vector(hingeX, 6.0 * millimeter, hingeZ),
+        "radius" : 1.7 * millimeter
+    });
+    fCylinder(context, id + "actScrew", {
+        "bottomCenter" : vector(hingeX + 17.4 * millimeter, 0 * millimeter, zNoseBot - 1.0 * millimeter),
+        "topCenter" : vector(hingeX + 17.4 * millimeter, 0 * millimeter, zTop + 1.0 * millimeter),
+        "radius" : 1.4 * millimeter
+    });
+
+    var armFinal = doSubtract(context, id + "final", solid, [
+        qCreatedBy(id + "ringIn", EntityType.BODY),
+        qCreatedBy(id + "ringLead", EntityType.BODY),
+        qCreatedBy(id + "hingePin", EntityType.BODY),
+        qCreatedBy(id + "actScrew", EntityType.BODY)
+    ]);
+
+    // Kinematic travel rotation around hinge axis (X=54, Z=91, axis=+Y):
+    // Negative armTilt (e.g. -18 deg) drops ring DOWN into well and lifts outboard tip UP away from switch.
+    // 0 deg (or +2 deg) is anchor pushed UP -> outboard actuator nose presses switch plunger DOWN!
+    if (abs(armTilt) > 0.001 * degree)
+    {
+        const hingeAxis = line(vector(hingeX, 0 * millimeter, hingeZ), vector(0, 1, 0));
+        opTransform(context, id + "rot", {
+            "bodies" : armFinal,
+            "transform" : rotationAround(hingeAxis, armTilt)
+        });
+    }
+
+    return armFinal;
+}
+
+/*
+ * Part 06 (Reference Only — DO NOT 3D PRINT): 06_Fim_Curso_Ref
+ * Standard V-15 / KW3 / G5W11 waterproof microswitch mounted flush on +Y face (Y = -5.25 mm)
+ * of 03_Suporte_Fim_Curso using its exact Ø3.0 mm holes at (68.0, 70.0) & (94.0, 80.0).
+ *   - Body    : X = [64.5, 97.0] mm, Y = [-5.25, +5.05] mm (10.3 mm wide, centered on Y = -0.1 mm), Z = [67.0, 83.0] mm
+ *   - Plunger : X = [69.4, 73.4] mm (centered X = 71.4 mm under actuator nose), Z = 83.0..86.0 mm (clicks at Z = 84.5 mm)
+ *   - 3x spade terminals extending below Z = 67.0 mm
+ */
+function buildLimitSwitchRef(context is Context, id is Id, hingeX is ValueWithUnits) returns Query
+{
+    const dx = hingeX - 54.0 * millimeter; // +15.0 mm shift for Ø 134 mm well
+
+    // Main switch housing (32.5 x 10.3 x 16.0 mm)
+    fCuboid(context, id + "body", {
+        "corner1" : vector(64.5 * millimeter + dx, -5.25 * millimeter, 67.0 * millimeter),
+        "corner2" : vector(97.0 * millimeter + dx,  5.05 * millimeter, 83.0 * millimeter)
+    });
+
+    // Plunger button (free position top at Z = 86.0 mm; click / operating point = 84.5 mm)
+    fCuboid(context, id + "plunger", {
+        "corner1" : vector(69.4 * millimeter + dx, -1.9 * millimeter, 82.5 * millimeter),
+        "corner2" : vector(73.4 * millimeter + dx,  1.7 * millimeter, 86.0 * millimeter)
+    });
+
+    // 3x bottom spade terminals (COM, NC, NO)
+    fCuboid(context, id + "t1", {
+        "corner1" : vector(67.5 * millimeter + dx, -2.5 * millimeter, 59.0 * millimeter),
+        "corner2" : vector(68.5 * millimeter + dx,  2.3 * millimeter, 67.5 * millimeter)
+    });
+    fCuboid(context, id + "t2", {
+        "corner1" : vector(80.5 * millimeter + dx, -2.5 * millimeter, 59.0 * millimeter),
+        "corner2" : vector(81.5 * millimeter + dx,  2.3 * millimeter, 67.5 * millimeter)
+    });
+    fCuboid(context, id + "t3", {
+        "corner1" : vector(93.5 * millimeter + dx, -2.5 * millimeter, 59.0 * millimeter),
+        "corner2" : vector(94.5 * millimeter + dx,  2.3 * millimeter, 67.5 * millimeter)
+    });
+
+    var solid = doUnion(context, id + "u", [
+        qCreatedBy(id + "body", EntityType.BODY),
+        qCreatedBy(id + "plunger", EntityType.BODY),
+        qCreatedBy(id + "t1", EntityType.BODY),
+        qCreatedBy(id + "t2", EntityType.BODY),
+        qCreatedBy(id + "t3", EntityType.BODY)
+    ]);
+
+    // Exact 2x Ø3.1 mm mounting through-holes aligned with 03_Suporte_Fim_Curso
+    fCylinder(context, id + "m1", {
+        "bottomCenter" : vector(68.0 * millimeter + dx, -6.5 * millimeter, 70.0 * millimeter),
+        "topCenter" : vector(68.0 * millimeter + dx,  6.5 * millimeter, 70.0 * millimeter),
+        "radius" : 1.55 * millimeter
+    });
+    fCylinder(context, id + "m2", {
+        "bottomCenter" : vector(94.0 * millimeter + dx, -6.5 * millimeter, 80.0 * millimeter),
+        "topCenter" : vector(94.0 * millimeter + dx,  6.5 * millimeter, 80.0 * millimeter),
+        "radius" : 1.55 * millimeter
+    });
+
+    return doSubtract(context, id + "final", solid, [
+        qCreatedBy(id + "m1", EntityType.BODY),
+        qCreatedBy(id + "m2", EntityType.BODY)
+    ]);
+}
+
+/*
+ * Part 07: 07_Oring_Poco_134x2p5 — Standard Metric Ø 134.0 x 2.5 mm NBR/Silicone/EPDM O-Ring
+ * (also compatible with Ø 135x2.5, Ø 133x2.5, AS568-159 133.02x2.62, or printed TPU 90A/95A!)
+ * Seated flush against gland roof (Z_local = zRimSeat + 1.90 mm) so uncompressed bottom reaches
+ * Z_local = zRimSeat - 0.60 mm (+0.60 mm / 24% axial compression against Z_world = 85.00 mm well rim).
+ */
+function buildWellOring(context is Context, id is Id,
+                        zRimSeat is ValueWithUnits, rSpigotOut is ValueWithUnits) returns Query
+{
+    const xzPlane = plane(vector(0, 0, 0) * millimeter, vector(0, -1, 0), vector(1, 0, 0));
+    const zAxis   = line(vector(0, 0, 0) * millimeter, vector(0, 0, 1));
+    const csR     = 1.25 * millimeter;                       // Ø 2.50 mm cord cross-section
+    const rMean   = max(67.0 * millimeter, rSpigotOut) + csR; // 68.25 mm (Ø 134.0 mm ID x Ø 139.0 mm OD)
+    const zCenter = zRimSeat + 1.90 * millimeter - csR;      // zRimSeat + 0.65 mm (top at +1.90, bottom at -0.60)
+
+    var sk = newSketchOnPlane(context, id + "skOring", { "sketchPlane" : xzPlane });
+    skCircle(sk, "c", {
+        "center" : vector(rMean, zCenter),
+        "radius" : csR
+    });
+    skSolve(sk);
+    opRevolve(context, id + "revOring", {
+        "entities" : qSketchRegion(id + "skOring"),
+        "axis" : zAxis,
+        "angleForward" : 360 * degree
+    });
+    opDeleteBodies(context, id + "delSkOring", { "entities" : qCreatedBy(id + "skOring", EntityType.BODY) });
+    return qCreatedBy(id + "revOring", EntityType.BODY);
+}

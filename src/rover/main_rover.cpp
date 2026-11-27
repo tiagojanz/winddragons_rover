@@ -141,7 +141,7 @@ void processIncomingPacket(uint8_t *buffer, size_t length) {
             if (calc == cmd->checksum) {
                 lastControlReceivedTime = millis();
 
-                if (cmd->mode_request == 1) { // HOLD STATION (Virtual Anchor)
+                if (cmd->mode_request == MOTOR_HOLDING_STATION) { // HOLD STATION (Virtual Anchor)
                     if (currentMotorStatus != MOTOR_HOLDING_STATION) {
                         if (gps.hasFix()) {
                             stationTargetLat = gps.getLatitude();
@@ -151,7 +151,11 @@ void processIncomingPacket(uint8_t *buffer, size_t length) {
                         Serial.printf("[ROVER] Switched to HOLD_STATION at (%.6f, %.6f)\n", 
                                       stationTargetLat, stationTargetLng);
                     }
-                } else { // 0 = MANUAL
+                } else if (cmd->mode_request == MOTOR_IDLE && cmd->throttle == 0 && cmd->rudder == 0) {
+                    actuators.stopMotor();
+                    actuators.centerRudder();
+                    currentMotorStatus = MOTOR_IDLE;
+                } else { // MOTOR_MANUAL
                     currentMotorStatus = MOTOR_MANUAL;
                     actuators.setThrottle(cmd->throttle);
                     actuators.setRudder(cmd->rudder);

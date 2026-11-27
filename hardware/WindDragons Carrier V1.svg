@@ -1,0 +1,832 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     version="1.1"
+     width="111.6mm"
+     height="111.6mm"
+     viewBox="-2 -2 111.6 111.6"
+     xml:space="preserve">
+
+  <title>WindDragons Dual ESP32-C6 Carrier V1 - Front Sticker (Light Theme, 100% Vector Paths, 1:1 mm)</title>
+  <desc>
+    1:1 millimeter Print &amp; Cut SVG for Silhouette Studio.
+    ZERO text elements: all typography is converted to filled vector paths for 100% accurate rendering.
+    Cut ONLY pure red (#FF0000) strokes inside layer-silhouette-cut.
+  </desc>
+
+  <!-- ===================================================================== -->
+  <!-- LAYER 1: WHITE BACKGROUND / BLEED (0% TONER)                          -->
+  <!-- ===================================================================== -->
+  <g id="layer-background">
+    <rect x="-2" y="-2" width="111.6" height="111.6" fill="#FFFFFF" stroke="none" />
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- LAYER 2: MODERN TECHNICAL BRANDING & GRAPHICS (PRINT ONLY)            -->
+  <!-- ===================================================================== -->
+  <g id="layer-branding-lines" fill="none" stroke-linecap="round" stroke-linejoin="round">
+
+    <!-- Subtle inner contour hairline following the stepped faceplate (inset ~1.5 mm) -->
+    <path d="M 5.0 1.8
+             L 102.6 1.8
+             A 3.2 3.2 0 0 1 105.8 5.0
+             L 105.8 36.8
+             L 71.8 36.8
+             A 6.8 6.8 0 0 0 65.0 43.6
+             L 65.0 62.0
+             A 6.8 6.8 0 0 0 71.8 68.8
+             L 86.4 68.8
+             A 1.5 1.5 0 0 1 87.9 70.3
+             L 87.9 89.2
+             A 5.8 5.8 0 0 0 93.7 95.0
+             L 105.8 95.0
+             L 105.8 102.6
+             A 3.2 3.2 0 0 1 102.6 105.8
+             L 5.0 105.8
+             A 3.2 3.2 0 0 1 1.8 102.6
+             L 1.8 43.1
+             L 29.8 43.1
+             A 6.8 6.8 0 0 0 36.6 36.3
+             L 36.6 19.3
+             A 6.8 6.8 0 0 0 29.8 12.5
+             L 1.8 12.5
+             L 1.8 5.0
+             A 3.2 3.2 0 0 1 5.0 1.8 Z"
+          stroke="#CBD5E1" stroke-width="0.30" />
+
+    <!-- Crisp corner accent brackets -->
+    <path d="M 1.8 7.5 L 1.8 5.0 A 3.2 3.2 0 0 1 5.0 1.8 L 11.5 1.8"
+          stroke="#0284C7" stroke-width="0.65" />
+    <path d="M 96.1 1.8 L 102.6 1.8 A 3.2 3.2 0 0 1 105.8 5.0 L 105.8 11.5"
+          stroke="#0284C7" stroke-width="0.65" />
+    <path d="M 1.8 96.1 L 1.8 102.6 A 3.2 3.2 0 0 0 5.0 105.8 L 11.5 105.8"
+          stroke="#0284C7" stroke-width="0.65" />
+    <path d="M 96.1 105.8 L 102.6 105.8 A 3.2 3.2 0 0 0 105.8 102.6 L 105.8 97.5"
+          stroke="#EA580C" stroke-width="0.65" />
+
+    <!-- Central modern telemetry routing lines -->
+    <path d="M 38.0 37.8 L 59.5 37.8 L 62.5 40.8 L 62.5 64.5"
+          stroke="#E2E8F0" stroke-width="0.55" />
+    <path d="M 38.0 39.2 L 58.9 39.2 L 61.1 41.4 L 61.1 55.0"
+          stroke="#0284C7" stroke-width="0.35" />
+
+    <!-- Minimal diagonal telemetry ticks -->
+    <g stroke="#CBD5E1" stroke-width="0.45">
+      <line x1="45.0" y1="45.5" x2="48.5" y2="42.0" />
+      <line x1="47.5" y1="45.5" x2="51.0" y2="42.0" />
+      <line x1="50.0" y1="45.5" x2="53.5" y2="42.0" />
+    </g>
+    <line x1="52.5" y1="45.5" x2="56.0" y2="42.0" stroke="#0284C7" stroke-width="0.55" />
+    <line x1="55.0" y1="45.5" x2="58.5" y2="42.0" stroke="#EA580C" stroke-width="0.55" />
+
+    <!-- Subtle vertical separator between Logo Zone (left) and Display (right) -->
+    <line x1="44.8" y1="59.5" x2="44.8" y2="103.5" stroke="#E2E8F0" stroke-width="0.35" stroke-dasharray="1.8 1.4" />
+
+    <!-- OPEN BRANDING / LOGO PLACEMENT ZONE (39.0 x 44.5 mm, ratio ~0.87) -->
+    <g id="logo-zone-frame" stroke="#94A3B8" stroke-width="0.35">
+      <path d="M 4.5 62.5 L 4.5 59.5 L 7.5 59.5" />
+      <path d="M 40.5 59.5 L 43.5 59.5 L 43.5 62.5" />
+      <path d="M 4.5 101.0 L 4.5 104.0 L 7.5 104.0" />
+      <path d="M 40.5 104.0 L 43.5 104.0 L 43.5 101.0" />
+    </g>
+
+    <!-- Switch bezel & PWR badge outline -->
+    <rect x="20.25" y="4.40" width="9.10" height="5.90" rx="1.20" stroke="#0F172A" stroke-width="0.35" />
+    <rect x="4.80" y="4.50" width="11.20" height="5.70" rx="1.15" fill="#FFFFFF" stroke="#EA580C" stroke-width="0.45" />
+
+    <!-- C6 LED concentric ring & crosshair ticks -->
+    <circle cx="58.20" cy="18.60" r="2.85" stroke="#0284C7" stroke-width="0.35" />
+    <g stroke="#94A3B8" stroke-width="0.25">
+      <line x1="58.20" y1="14.95" x2="58.20" y2="15.55" />
+      <line x1="58.20" y1="21.65" x2="58.20" y2="22.25" />
+      <line x1="54.55" y1="18.60" x2="55.15" y2="18.60" />
+      <line x1="61.25" y1="18.60" x2="61.85" y2="18.60" />
+    </g>
+
+    <!-- Dual SMA antenna rings & header rules -->
+    <line x1="63.5" y1="3.83" x2="70.5" y2="3.83" stroke="#CBD5E1" stroke-width="0.30" />
+    <line x1="87.1" y1="3.83" x2="94.1" y2="3.83" stroke="#CBD5E1" stroke-width="0.30" />
+    <circle cx="70.30" cy="10.80" r="4.45" stroke="#0284C7" stroke-width="0.40" />
+    <circle cx="70.30" cy="10.80" r="5.45" stroke="#CBD5E1" stroke-width="0.25" stroke-dasharray="1.4 1.1" />
+    <circle cx="87.30" cy="10.80" r="4.45" stroke="#0284C7" stroke-width="0.40" />
+    <circle cx="87.30" cy="10.80" r="5.45" stroke="#CBD5E1" stroke-width="0.25" stroke-dasharray="1.4 1.1" />
+
+    <!-- Right of Recess A vertical bar -->
+    <line x1="37.2" y1="27.2" x2="37.2" y2="34.8" stroke="#0284C7" stroke-width="0.55" />
+
+    <!-- Below Recess A: 8 exact 2.54 mm alignment ticks & group brackets -->
+    <line x1="9.80"  y1="42.1" x2="9.80"  y2="44.3" stroke="#EA580C" stroke-width="0.50" />
+    <line x1="12.34" y1="42.1" x2="12.34" y2="44.3" stroke="#0284C7" stroke-width="0.45" />
+    <line x1="14.88" y1="42.1" x2="14.88" y2="44.3" stroke="#0284C7" stroke-width="0.45" />
+    <line x1="17.42" y1="42.1" x2="17.42" y2="44.3" stroke="#0284C7" stroke-width="0.45" />
+    <line x1="19.96" y1="42.1" x2="19.96" y2="44.3" stroke="#0284C7" stroke-width="0.45" />
+    <line x1="22.50" y1="42.1" x2="22.50" y2="44.3" stroke="#64748B" stroke-width="0.45" />
+    <line x1="25.04" y1="42.1" x2="25.04" y2="44.3" stroke="#64748B" stroke-width="0.45" />
+    <line x1="27.58" y1="42.1" x2="27.58" y2="44.3" stroke="#64748B" stroke-width="0.45" />
+    <path d="M 8.9 52.0 L 8.9 53.1 L 20.8 53.1 L 20.8 52.0" stroke="#0284C7" stroke-width="0.35" />
+    <path d="M 21.8 52.0 L 21.8 53.1 L 28.4 53.1 L 28.4 52.0" stroke="#64748B" stroke-width="0.35" />
+
+    <!-- Above Recess B: COMMAND underline & 5V ESP badge -->
+    <line x1="71.0" y1="34.80" x2="87.0" y2="34.80" stroke="#0284C7" stroke-width="0.35" />
+    <rect x="92.4" y="30.60" width="13.0" height="4.40" rx="1.00" fill="#FFFFFF" stroke="#EA580C" stroke-width="0.40" />
+
+    <!-- LCD bezel & footer accents -->
+    <rect x="46.45" y="70.45" width="37.70" height="21.90" rx="2.55" stroke="#0284C7" stroke-width="0.45" />
+    <line x1="47.35" y1="98.05" x2="91.50" y2="98.05" stroke="#CBD5E1" stroke-width="0.35" />
+    <line x1="94.5" y1="102.8" x2="97.2" y2="99.6" stroke="#CBD5E1" stroke-width="0.75" />
+    <line x1="97.3" y1="102.8" x2="100.0" y2="99.6" stroke="#0284C7" stroke-width="0.75" />
+    <line x1="100.1" y1="102.8" x2="102.8" y2="99.6" stroke="#EA580C" stroke-width="0.75" />
+
+    <!-- Vector double-arrow line between OFF and ON -->
+    <line x1="23.4" y1="11.35" x2="26.2" y2="11.35" stroke="#475569" stroke-width="0.32" />
+
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- LAYER 3: 100% VECTOR PATH TYPOGRAPHY & ARROWS (NO <text> ELEMENTS!)   -->
+  <!-- ===================================================================== -->
+  <g id="layer-legends-vector" stroke="none" fill-rule="evenodd">
+
+    <!-- Directional indicator triangles -->
+    <polygon points="22.3,11.35 23.5,10.75 23.5,11.95" fill="#475569" />
+    <polygon points="27.3,11.35 26.1,10.75 26.1,11.95" fill="#EA580C" />
+    <polygon points="36.2,19.30 38.0,18.20 38.0,20.40" fill="#EA580C" />
+    <polygon points="79.0,37.00 77.7,35.40 80.3,35.40" fill="#0284C7" />
+    <polygon points="98.9,37.10 97.6,35.50 100.2,35.50" fill="#EA580C" />
+    <polygon points="88.6,81.40 87.3,80.35 87.3,82.45" fill="#0284C7" />
+
+    <!-- ================================================================= -->
+    <!-- 1. POWER SWITCH LABELS: PWR, 0, I, ON, OFF / ON                   -->
+    <!-- ================================================================= -->
+
+    <!-- PWR (centered in orange badge 4.8..16.0, 4.5..10.2) -->
+    <g id="txt-pwr" fill="#EA580C" transform="translate(7.20, 6.16) scale(0.17)">
+      <!-- P -->
+      <path d="M 0,0 H 7.8 L 10,2.2 V 6.6 L 7.8,8.8 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.6 H 7.0 L 7.6,6.0 V 2.8 L 7.0,2.2 Z" />
+      <!-- W -->
+      <path transform="translate(12.6, 0)" d="M 0,0 H 2.3 L 3.6,9.8 L 5.3,2.2 H 7.1 L 8.8,9.8 L 10.1,0 H 12.4 L 10.2,14 H 7.8 L 6.2,6.4 L 4.6,14 H 2.2 Z" />
+      <!-- R -->
+      <path transform="translate(27.6, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7.0 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7.0 L 7.6,5.8 V 2.8 L 7.0,2.2 Z" />
+    </g>
+
+    <!-- 0 (left of switch) -->
+    <g id="txt-off-0" fill="#64748B" transform="translate(17.40, 6.23) scale(0.16)">
+      <path d="M 2.2,0 H 7.8 L 10,2.2 V 11.8 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z" />
+    </g>
+
+    <!-- I (right of switch) -->
+    <g id="txt-on-1" fill="#EA580C" transform="translate(30.99, 6.23) scale(0.16)">
+      <path d="M 0,0 H 2.6 V 14 H 0 Z" />
+    </g>
+
+    <!-- ON (right of I) -->
+    <g id="txt-on-top" fill="#0F172A" transform="translate(33.20, 6.37) scale(0.14)">
+      <!-- O -->
+      <path d="M 2.2,0 H 7.8 L 10,2.2 V 11.8 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z" />
+      <!-- N -->
+      <path transform="translate(12.6, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+    </g>
+
+    <!-- OFF (left of double arrow below switch) -->
+    <g id="txt-off-sub" fill="#475569" transform="translate(17.97, 10.61) scale(0.105)">
+      <!-- O -->
+      <path d="M 2.2,0 H 7.8 L 10,2.2 V 11.8 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z" />
+      <!-- F -->
+      <path transform="translate(12.6, 0)" d="M 0,0 H 9.2 V 2.2 H 2.4 V 5.9 H 8.2 V 8.1 H 2.4 V 14 H 0 Z" />
+      <!-- F -->
+      <path transform="translate(24.4, 0)" d="M 0,0 H 9.2 V 2.2 H 2.4 V 5.9 H 8.2 V 8.1 H 2.4 V 14 H 0 Z" />
+    </g>
+
+    <!-- ON (right of double arrow below switch) -->
+    <g id="txt-on-sub" fill="#EA580C" transform="translate(28.10, 10.61) scale(0.105)">
+      <!-- O -->
+      <path d="M 2.2,0 H 7.8 L 10,2.2 V 11.8 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z" />
+      <!-- N -->
+      <path transform="translate(12.6, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+    </g>
+
+    <!-- ================================================================= -->
+    <!-- 2. MODE STATUS LED LABELS (centered at X = 58.20)                 -->
+    <!-- ================================================================= -->
+
+    <!-- MODE -->
+    <g id="txt-mode-led" fill="#0F172A" transform="translate(54.91, 23.00) scale(0.135)">
+      <!-- M -->
+      <path d="M 0,0 H 2.6 L 5.8,7.4 L 9.0,0 H 11.6 V 14 H 9.2 V 4.6 L 6.8,10.2 H 4.8 L 2.4,4.6 V 14 H 0 Z" />
+      <!-- O -->
+      <path transform="translate(14.2, 0)" d="M 2.2,0 H 7.8 L 10,2.2 V 11.8 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z" />
+      <!-- D -->
+      <path transform="translate(26.8, 0)" d="M 0,0 H 7.4 L 10,2.6 V 11.4 L 7.4,14 H 0 Z M 2.4,2.2 V 11.8 H 6.6 L 7.6,10.8 V 3.2 L 6.6,2.2 Z" />
+      <!-- E -->
+      <path transform="translate(39.4, 0)" d="M 0,0 H 9.4 V 2.2 H 2.4 V 5.8 H 8.4 V 8.0 H 2.4 V 11.8 H 9.4 V 14 H 0 Z" />
+    </g>
+
+    <!-- STATUS -->
+    <g id="txt-mode-sub" fill="#64748B" transform="translate(54.59, 25.55) scale(0.10)">
+      <!-- S -->
+      <path d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+      <!-- T -->
+      <path transform="translate(12.6, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <!-- A -->
+      <path transform="translate(24.8, 0)" d="M 0,14 L 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5.0,3.2 Z" />
+      <!-- T -->
+      <path transform="translate(37.4, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <!-- U -->
+      <path transform="translate(49.6, 0)" d="M 0,0 H 2.4 V 11.3 L 2.9,11.8 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z" />
+      <!-- S -->
+      <path transform="translate(62.2, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+    </g>
+
+    <!-- ================================================================= -->
+    <!-- 3. RF ANTENNAS LABELS (centered at X = 78.80, 70.30, 87.30)       -->
+    <!-- ================================================================= -->
+
+    <!-- RF ANTENNAS -->
+    <g id="txt-rf-header" fill="#64748B" transform="translate(72.12, 3.10) scale(0.105)">
+      <!-- R -->
+      <path d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7.0 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7.0 L 7.6,5.8 V 2.8 L 7.0,2.2 Z" />
+      <!-- F -->
+      <path transform="translate(12.6, 0)" d="M 0,0 H 9.2 V 2.2 H 2.4 V 5.9 H 8.2 V 8.1 H 2.4 V 14 H 0 Z" />
+      <!-- A -->
+      <path transform="translate(30.0, 0)" d="M 0,14 L 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5.0,3.2 Z" />
+      <!-- N -->
+      <path transform="translate(42.6, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+      <!-- T -->
+      <path transform="translate(55.2, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <!-- E -->
+      <path transform="translate(67.4, 0)" d="M 0,0 H 9.4 V 2.2 H 2.4 V 5.8 H 8.4 V 8.0 H 2.4 V 11.8 H 9.4 V 14 H 0 Z" />
+      <!-- N -->
+      <path transform="translate(79.4, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+      <!-- N -->
+      <path transform="translate(92.0, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+      <!-- A -->
+      <path transform="translate(104.6, 0)" d="M 0,14 L 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5.0,3.2 Z" />
+      <!-- S -->
+      <path transform="translate(117.2, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+    </g>
+
+    <!-- GPS GNSS (centered under SMA 1 at X = 70.30) -->
+    <g id="txt-gps" fill="#0F172A" transform="translate(64.37, 17.50) scale(0.13)">
+      <!-- G -->
+      <path d="M 2.2,0 H 8.2 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.4 H 5.2 V 6.2 H 10 V 12.2 L 8.2,14 H 2.2 L 0,11.8 V 2.2 Z" />
+      <!-- P -->
+      <path transform="translate(12.6, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.6 L 7.8,8.8 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.6 H 7.0 L 7.6,6.0 V 2.8 L 7.0,2.2 Z" />
+      <!-- S -->
+      <path transform="translate(25.2, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+      <!-- G -->
+      <path transform="translate(43.4, 0)" d="M 2.2,0 H 8.2 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.4 H 5.2 V 6.2 H 10 V 12.2 L 8.2,14 H 2.2 L 0,11.8 V 2.2 Z" />
+      <!-- N -->
+      <path transform="translate(56.0, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+      <!-- S -->
+      <path transform="translate(68.6, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+      <!-- S -->
+      <path transform="translate(81.2, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+    </g>
+
+    <!-- ACTIVE (sub-label under GPS GNSS) -->
+    <g id="txt-gps-sub" fill="#0284C7" transform="translate(67.25, 20.10) scale(0.095)">
+      <!-- A -->
+      <path d="M 0,14 L 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5.0,3.2 Z" />
+      <!-- C -->
+      <path transform="translate(12.6, 0)" d="M 2.2,0 H 8.2 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 9.8 H 10 V 12.2 L 8.2,14 H 2.2 L 0,11.8 V 2.2 Z" />
+      <!-- T -->
+      <path transform="translate(25.2, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <!-- I -->
+      <path transform="translate(37.4, 0)" d="M 0,0 H 2.6 V 14 H 0 Z" />
+      <!-- V -->
+      <path transform="translate(42.6, 0)" d="M 0,0 H 2.5 L 5.0,10.6 L 7.5,0 H 10 L 6.3,14 H 3.7 Z" />
+      <!-- E -->
+      <path transform="translate(54.8, 0)" d="M 0,0 H 9.4 V 2.2 H 2.4 V 5.8 H 8.4 V 8.0 H 2.4 V 11.8 H 9.4 V 14 H 0 Z" />
+    </g>
+
+    <!-- LORA 433 (centered under SMA 2 at X = 87.30) -->
+    <g id="txt-lora" fill="#0F172A" transform="translate(81.44, 17.50) scale(0.13)">
+      <!-- L -->
+      <path d="M 0,0 H 2.4 V 11.8 H 9.0 V 14 H 0 Z" />
+      <!-- O -->
+      <path transform="translate(11.6, 0)" d="M 2.2,0 H 7.8 L 10,2.2 V 11.8 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z" />
+      <!-- R -->
+      <path transform="translate(24.2, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7.0 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7.0 L 7.6,5.8 V 2.8 L 7.0,2.2 Z" />
+      <!-- A -->
+      <path transform="translate(36.8, 0)" d="M 0,14 L 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5.0,3.2 Z" />
+      <!-- 4 -->
+      <path transform="translate(55.0, 0)" d="M 5.8,0 H 8.4 V 8.6 H 10 V 10.8 H 8.4 V 14 H 6.0 V 10.8 H 0 V 8.6 Z M 6.0,3.0 L 2.6,8.6 H 6.0 Z" />
+      <!-- 3 -->
+      <path transform="translate(67.6, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 5.6 L 8.6,6.9 L 10,8.2 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 10.0 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.4 L 7.2,8.0 H 3.6 V 5.8 H 7.2 L 7.6,5.4 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 3.8 H 0 V 2.0 Z" />
+      <!-- 3 -->
+      <path transform="translate(80.2, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 5.6 L 8.6,6.9 L 10,8.2 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 10.0 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.4 L 7.2,8.0 H 3.6 V 5.8 H 7.2 L 7.6,5.4 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 3.8 H 0 V 2.0 Z" />
+    </g>
+
+    <!-- TELEMETRY (sub-label under LORA 433) -->
+    <g id="txt-lora-sub" fill="#0284C7" transform="translate(82.13, 20.10) scale(0.095)">
+      <!-- T -->
+      <path d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <!-- E -->
+      <path transform="translate(12.2, 0)" d="M 0,0 H 9.4 V 2.2 H 2.4 V 5.8 H 8.4 V 8.0 H 2.4 V 11.8 H 9.4 V 14 H 0 Z" />
+      <!-- L -->
+      <path transform="translate(24.2, 0)" d="M 0,0 H 2.4 V 11.8 H 9.0 V 14 H 0 Z" />
+      <!-- E -->
+      <path transform="translate(35.8, 0)" d="M 0,0 H 9.4 V 2.2 H 2.4 V 5.8 H 8.4 V 8.0 H 2.4 V 11.8 H 9.4 V 14 H 0 Z" />
+      <!-- M -->
+      <path transform="translate(47.8, 0)" d="M 0,0 H 2.6 L 5.8,7.4 L 9.0,0 H 11.6 V 14 H 9.2 V 4.6 L 6.8,10.2 H 4.8 L 2.4,4.6 V 14 H 0 Z" />
+      <!-- E -->
+      <path transform="translate(62.0, 0)" d="M 0,0 H 9.4 V 2.2 H 2.4 V 5.8 H 8.4 V 8.0 H 2.4 V 11.8 H 9.4 V 14 H 0 Z" />
+      <!-- T -->
+      <path transform="translate(74.0, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <!-- R -->
+      <path transform="translate(86.2, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7.0 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7.0 L 7.6,5.8 V 2.8 L 7.0,2.2 Z" />
+      <!-- Y -->
+      <path transform="translate(98.8, 0)" d="M 0,0 H 2.6 L 5.0,5.6 L 7.4,0 H 10 L 6.2,8.0 V 14 H 3.8 V 8.0 Z" />
+    </g>
+
+    <!-- ================================================================= -->
+    <!-- 4. RIGHT OF RECESS A: 5V SERVO & PINOUT LEGEND                    -->
+    <!-- ================================================================= -->
+
+    <!-- 5V SERVO -->
+    <g id="txt-5v-servo" fill="#EA580C" transform="translate(38.80, 18.35) scale(0.135)">
+      <!-- 5 -->
+      <path d="M 0,0 H 9.6 V 2.2 H 2.4 V 5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 0 Z" />
+      <!-- V -->
+      <path transform="translate(12.6, 0)" d="M 0,0 H 2.5 L 5.0,10.6 L 7.5,0 H 10 L 6.3,14 H 3.7 Z" />
+      <!-- S -->
+      <path transform="translate(30.4, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+      <!-- E -->
+      <path transform="translate(43.0, 0)" d="M 0,0 H 9.4 V 2.2 H 2.4 V 5.8 H 8.4 V 8.0 H 2.4 V 11.8 H 9.4 V 14 H 0 Z" />
+      <!-- R -->
+      <path transform="translate(55.0, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7.0 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7.0 L 7.6,5.8 V 2.8 L 7.0,2.2 Z" />
+      <!-- V -->
+      <path transform="translate(67.6, 0)" d="M 0,0 H 2.5 L 5.0,10.6 L 7.5,0 H 10 L 6.3,14 H 3.7 Z" />
+      <!-- O -->
+      <path transform="translate(79.8, 0)" d="M 2.2,0 H 7.8 L 10,2.2 V 11.8 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z" />
+    </g>
+
+    <!-- BEC RAIL IN -->
+    <g id="txt-bec-rail" fill="#64748B" transform="translate(38.80, 21.10) scale(0.095)">
+      <!-- B -->
+      <path d="M 0,0 H 7.6 L 9.4,1.8 V 5.2 L 7.9,6.6 L 9.8,8.1 V 12.1 L 7.9,14 H 0 Z M 2.4,2.2 V 5.6 H 6.6 L 7.2,5.0 V 2.8 L 6.6,2.2 Z M 2.4,7.8 V 11.8 H 6.8 L 7.4,11.2 V 8.4 L 6.8,7.8 Z" />
+      <!-- E -->
+      <path transform="translate(12.6, 0)" d="M 0,0 H 9.4 V 2.2 H 2.4 V 5.8 H 8.4 V 8.0 H 2.4 V 11.8 H 9.4 V 14 H 0 Z" />
+      <!-- C -->
+      <path transform="translate(24.6, 0)" d="M 2.2,0 H 8.2 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 9.8 H 10 V 12.2 L 8.2,14 H 2.2 L 0,11.8 V 2.2 Z" />
+      <!-- R -->
+      <path transform="translate(42.8, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7.0 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7.0 L 7.6,5.8 V 2.8 L 7.0,2.2 Z" />
+      <!-- A -->
+      <path transform="translate(55.4, 0)" d="M 0,14 L 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5.0,3.2 Z" />
+      <!-- I -->
+      <path transform="translate(68.0, 0)" d="M 0,0 H 2.6 V 14 H 0 Z" />
+      <!-- L -->
+      <path transform="translate(73.2, 0)" d="M 0,0 H 2.4 V 11.8 H 9.0 V 14 H 0 Z" />
+      <!-- I -->
+      <path transform="translate(90.4, 0)" d="M 0,0 H 2.6 V 14 H 0 Z" />
+      <!-- N -->
+      <path transform="translate(95.6, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+    </g>
+
+    <!-- PWM / IO -->
+    <g id="txt-pwm-io" fill="#0F172A" transform="translate(38.80, 27.60) scale(0.12)">
+      <!-- P -->
+      <path d="M 0,0 H 7.8 L 10,2.2 V 6.6 L 7.8,8.8 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.6 H 7.0 L 7.6,6.0 V 2.8 L 7.0,2.2 Z" />
+      <!-- W -->
+      <path transform="translate(12.6, 0)" d="M 0,0 H 2.3 L 3.6,9.8 L 5.3,2.2 H 7.1 L 8.8,9.8 L 10.1,0 H 12.4 L 10.2,14 H 7.8 L 6.2,6.4 L 4.6,14 H 2.2 Z" />
+      <!-- M -->
+      <path transform="translate(27.6, 0)" d="M 0,0 H 2.6 L 5.8,7.4 L 9.0,0 H 11.6 V 14 H 9.2 V 4.6 L 6.8,10.2 H 4.8 L 2.4,4.6 V 14 H 0 Z" />
+      <!-- / -->
+      <path transform="translate(46.2, 0)" d="M 4.4,0 H 6.6 L 2.2,14 H 0 Z" />
+      <!-- I -->
+      <path transform="translate(59.8, 0)" d="M 0,0 H 2.6 V 14 H 0 Z" />
+      <!-- O -->
+      <path transform="translate(65.0, 0)" d="M 2.2,0 H 7.8 L 10,2.2 V 11.8 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z" />
+    </g>
+
+    <!-- 3P: S/5V/G -->
+    <g id="txt-pin-3p" fill="#475569" transform="translate(38.80, 30.50) scale(0.095)">
+      <!-- 3 -->
+      <path d="M 2.0,0 H 8.0 L 10,2.0 V 5.6 L 8.6,6.9 L 10,8.2 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 10.0 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.4 L 7.2,8.0 H 3.6 V 5.8 H 7.2 L 7.6,5.4 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 3.8 H 0 V 2.0 Z" />
+      <!-- P -->
+      <path transform="translate(12.6, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.6 L 7.8,8.8 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.6 H 7.0 L 7.6,6.0 V 2.8 L 7.0,2.2 Z" />
+      <!-- : -->
+      <path transform="translate(25.2, 0)" d="M 0,3.2 H 2.4 V 5.6 H 0 Z M 0,9.4 H 2.4 V 11.8 H 0 Z" />
+      <!-- S -->
+      <path transform="translate(34.8, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+      <!-- / -->
+      <path transform="translate(47.4, 0)" d="M 4.4,0 H 6.6 L 2.2,14 H 0 Z" />
+      <!-- 5 -->
+      <path transform="translate(56.6, 0)" d="M 0,0 H 9.6 V 2.2 H 2.4 V 5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 0 Z" />
+      <!-- V -->
+      <path transform="translate(69.2, 0)" d="M 0,0 H 2.5 L 5.0,10.6 L 7.5,0 H 10 L 6.3,14 H 3.7 Z" />
+      <!-- / -->
+      <path transform="translate(81.4, 0)" d="M 4.4,0 H 6.6 L 2.2,14 H 0 Z" />
+      <!-- G -->
+      <path transform="translate(90.6, 0)" d="M 2.2,0 H 8.2 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.4 H 5.2 V 6.2 H 10 V 12.2 L 8.2,14 H 2.2 L 0,11.8 V 2.2 Z" />
+    </g>
+
+    <!-- 2P: SIG/GND -->
+    <g id="txt-pin-2p" fill="#475569" transform="translate(38.80, 33.10) scale(0.095)">
+      <!-- 2 -->
+      <path d="M 2.0,0 H 8.0 L 10,2.0 V 6.2 L 8.2,8.0 H 2.8 L 2.4,8.4 V 11.8 H 10 V 14 H 0 V 7.8 L 2.0,5.8 H 7.2 L 7.6,5.4 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 4.2 H 0 V 2.0 Z" />
+      <!-- P -->
+      <path transform="translate(12.6, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.6 L 7.8,8.8 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.6 H 7.0 L 7.6,6.0 V 2.8 L 7.0,2.2 Z" />
+      <!-- : -->
+      <path transform="translate(25.2, 0)" d="M 0,3.2 H 2.4 V 5.6 H 0 Z M 0,9.4 H 2.4 V 11.8 H 0 Z" />
+      <!-- S -->
+      <path transform="translate(34.8, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+      <!-- I -->
+      <path transform="translate(47.4, 0)" d="M 0,0 H 2.6 V 14 H 0 Z" />
+      <!-- G -->
+      <path transform="translate(52.6, 0)" d="M 2.2,0 H 8.2 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.4 H 5.2 V 6.2 H 10 V 12.2 L 8.2,14 H 2.2 L 0,11.8 V 2.2 Z" />
+      <!-- / -->
+      <path transform="translate(65.2, 0)" d="M 4.4,0 H 6.6 L 2.2,14 H 0 Z" />
+      <!-- G -->
+      <path transform="translate(74.4, 0)" d="M 2.2,0 H 8.2 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.4 H 5.2 V 6.2 H 10 V 12.2 L 8.2,14 H 2.2 L 0,11.8 V 2.2 Z" />
+      <!-- N -->
+      <path transform="translate(87.0, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+      <!-- D -->
+      <path transform="translate(99.6, 0)" d="M 0,0 H 7.4 L 10,2.6 V 11.4 L 7.4,14 H 0 Z M 2.4,2.2 V 11.8 H 6.6 L 7.6,10.8 V 3.2 L 6.6,2.2 Z" />
+    </g>
+
+    <!-- ================================================================= -->
+    <!-- 5. BELOW RECESS A: 8 VERTICAL 2.54 mm CHANNEL LABELS (TOP=45.2)   -->
+    <!-- ================================================================= -->
+
+    <!-- 1. ESC (pinX = 9.80) -->
+    <g id="txt-ch-esc" fill="#EA580C" transform="translate(9.00, 49.18) rotate(-90) scale(0.115)">
+      <path d="M 0,0 H 9.4 V 2.2 H 2.4 V 5.8 H 8.4 V 8.0 H 2.4 V 11.8 H 9.4 V 14 H 0 Z" />
+      <path transform="translate(12.0, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+      <path transform="translate(24.6, 0)" d="M 2.2,0 H 8.2 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 9.8 H 10 V 12.2 L 8.2,14 H 2.2 L 0,11.8 V 2.2 Z" />
+    </g>
+
+    <!-- 2. RUD (pinX = 12.34) -->
+    <g id="txt-ch-rud" fill="#0F172A" transform="translate(11.54, 49.25) rotate(-90) scale(0.115)">
+      <path d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7.0 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7.0 L 7.6,5.8 V 2.8 L 7.0,2.2 Z" />
+      <path transform="translate(12.6, 0)" d="M 0,0 H 2.4 V 11.3 L 2.9,11.8 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z" />
+      <path transform="translate(25.2, 0)" d="M 0,0 H 7.4 L 10,2.6 V 11.4 L 7.4,14 H 0 Z M 2.4,2.2 V 11.8 H 6.6 L 7.6,10.8 V 3.2 L 6.6,2.2 Z" />
+    </g>
+
+    <!-- 3. WIN (pinX = 14.88) -->
+    <g id="txt-ch-win" fill="#0F172A" transform="translate(14.08, 48.67) rotate(-90) scale(0.115)">
+      <path d="M 0,0 H 2.3 L 3.6,9.8 L 5.3,2.2 H 7.1 L 8.8,9.8 L 10.1,0 H 12.4 L 10.2,14 H 7.8 L 6.2,6.4 L 4.6,14 H 2.2 Z" />
+      <path transform="translate(15.0, 0)" d="M 0,0 H 2.6 V 14 H 0 Z" />
+      <path transform="translate(20.2, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+    </g>
+
+    <!-- 4. RCK (pinX = 17.42) -->
+    <g id="txt-ch-rck" fill="#0F172A" transform="translate(16.62, 49.25) rotate(-90) scale(0.115)">
+      <path d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7.0 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7.0 L 7.6,5.8 V 2.8 L 7.0,2.2 Z" />
+      <path transform="translate(12.6, 0)" d="M 2.2,0 H 8.2 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 9.8 H 10 V 12.2 L 8.2,14 H 2.2 L 0,11.8 V 2.2 Z" />
+      <path transform="translate(25.2, 0)" d="M 0,0 H 2.4 V 5.7 L 7.2,0 H 10 L 5.3,5.8 L 10,14 H 7.2 L 3.7,7.7 L 2.4,9.2 V 14 H 0 Z" />
+    </g>
+
+    <!-- 5. STRB (pinX = 19.96) -->
+    <g id="txt-ch-strb" fill="#0F172A" transform="translate(19.16, 50.65) rotate(-90) scale(0.115)">
+      <path d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+      <path transform="translate(12.6, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <path transform="translate(24.8, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7.0 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7.0 L 7.6,5.8 V 2.8 L 7.0,2.2 Z" />
+      <path transform="translate(37.4, 0)" d="M 0,0 H 7.6 L 9.4,1.8 V 5.2 L 7.9,6.6 L 9.8,8.1 V 12.1 L 7.9,14 H 0 Z M 2.4,2.2 V 5.6 H 6.6 L 7.2,5.0 V 2.8 L 6.6,2.2 Z M 2.4,7.8 V 11.8 H 6.8 L 7.4,11.2 V 8.4 L 6.8,7.8 Z" />
+    </g>
+
+    <!-- 6. BATT (pinX = 22.50) -->
+    <g id="txt-ch-batt" fill="#475569" transform="translate(21.70, 50.65) rotate(-90) scale(0.115)">
+      <path d="M 0,0 H 7.6 L 9.4,1.8 V 5.2 L 7.9,6.6 L 9.8,8.1 V 12.1 L 7.9,14 H 0 Z M 2.4,2.2 V 5.6 H 6.6 L 7.2,5.0 V 2.8 L 6.6,2.2 Z M 2.4,7.8 V 11.8 H 6.8 L 7.4,11.2 V 8.4 L 6.8,7.8 Z" />
+      <path transform="translate(12.6, 0)" d="M 0,14 L 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5.0,3.2 Z" />
+      <path transform="translate(25.2, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <path transform="translate(37.4, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+    </g>
+
+    <!-- 7. LIM (pinX = 25.04) -->
+    <g id="txt-ch-lim" fill="#475569" transform="translate(24.24, 48.47) rotate(-90) scale(0.115)">
+      <path d="M 0,0 H 2.4 V 11.8 H 9.0 V 14 H 0 Z" />
+      <path transform="translate(11.6, 0)" d="M 0,0 H 2.6 V 14 H 0 Z" />
+      <path transform="translate(16.8, 0)" d="M 0,0 H 2.6 L 5.8,7.4 L 9.0,0 H 11.6 V 14 H 9.2 V 4.6 L 6.8,10.2 H 4.8 L 2.4,4.6 V 14 H 0 Z" />
+    </g>
+
+    <!-- 8. WTR (pinX = 27.58) -->
+    <g id="txt-ch-wtr" fill="#475569" transform="translate(26.78, 49.48) rotate(-90) scale(0.115)">
+      <path d="M 0,0 H 2.3 L 3.6,9.8 L 5.3,2.2 H 7.1 L 8.8,9.8 L 10.1,0 H 12.4 L 10.2,14 H 7.8 L 6.2,6.4 L 4.6,14 H 2.2 Z" />
+      <path transform="translate(15.0, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <path transform="translate(27.2, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7.0 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7.0 L 7.6,5.8 V 2.8 L 7.0,2.2 Z" />
+    </g>
+
+    <!-- ACTUATORS (centered at X = 14.88) -->
+    <g id="txt-actuators" fill="#0284C7" transform="translate(9.66, 54.60) scale(0.095)">
+      <path d="M 0,14 L 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5.0,3.2 Z" />
+      <path transform="translate(12.6, 0)" d="M 2.2,0 H 8.2 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 9.8 H 10 V 12.2 L 8.2,14 H 2.2 L 0,11.8 V 2.2 Z" />
+      <path transform="translate(25.2, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <path transform="translate(37.4, 0)" d="M 0,0 H 2.4 V 11.3 L 2.9,11.8 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z" />
+      <path transform="translate(50.0, 0)" d="M 0,14 L 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5.0,3.2 Z" />
+      <path transform="translate(62.6, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <path transform="translate(74.8, 0)" d="M 2.2,0 H 7.8 L 10,2.2 V 11.8 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z" />
+      <path transform="translate(87.4, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7.0 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7.0 L 7.6,5.8 V 2.8 L 7.0,2.2 Z" />
+      <path transform="translate(100.0, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+    </g>
+
+    <!-- SENS (centered at X = 25.04) -->
+    <g id="txt-sens" fill="#64748B" transform="translate(22.80, 54.60) scale(0.095)">
+      <path d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+      <path transform="translate(12.6, 0)" d="M 0,0 H 9.4 V 2.2 H 2.4 V 5.8 H 8.4 V 8.0 H 2.4 V 11.8 H 9.4 V 14 H 0 Z" />
+      <path transform="translate(24.6, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+      <path transform="translate(37.2, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+    </g>
+
+    <!-- ================================================================= -->
+    <!-- 6. ABOVE RECESS B: COMMAND & 5V ESP                               -->
+    <!-- ================================================================= -->
+
+    <!-- COMMAND (centered at X = 79.00) -->
+    <g id="txt-command" fill="#0F172A" transform="translate(73.01, 31.80) scale(0.135)">
+      <!-- C -->
+      <path d="M 2.2,0 H 8.2 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 9.8 H 10 V 12.2 L 8.2,14 H 2.2 L 0,11.8 V 2.2 Z" />
+      <!-- O -->
+      <path transform="translate(12.6, 0)" d="M 2.2,0 H 7.8 L 10,2.2 V 11.8 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z" />
+      <!-- M -->
+      <path transform="translate(25.2, 0)" d="M 0,0 H 2.6 L 5.8,7.4 L 9.0,0 H 11.6 V 14 H 9.2 V 4.6 L 6.8,10.2 H 4.8 L 2.4,4.6 V 14 H 0 Z" />
+      <!-- M -->
+      <path transform="translate(39.4, 0)" d="M 0,0 H 2.6 L 5.8,7.4 L 9.0,0 H 11.6 V 14 H 9.2 V 4.6 L 6.8,10.2 H 4.8 L 2.4,4.6 V 14 H 0 Z" />
+      <!-- A -->
+      <path transform="translate(53.6, 0)" d="M 0,14 L 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5.0,3.2 Z" />
+      <!-- N -->
+      <path transform="translate(66.2, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+      <!-- D -->
+      <path transform="translate(78.8, 0)" d="M 0,0 H 7.4 L 10,2.6 V 11.4 L 7.4,14 H 0 Z M 2.4,2.2 V 11.8 H 6.6 L 7.6,10.8 V 3.2 L 6.6,2.2 Z" />
+    </g>
+
+    <!-- 5V ESP (centered inside orange badge 92.4..105.4, 30.6..35.0) -->
+    <g id="txt-5v-esp" fill="#EA580C" transform="translate(94.68, 31.89) scale(0.13)">
+      <!-- 5 -->
+      <path d="M 0,0 H 9.6 V 2.2 H 2.4 V 5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 0 Z" />
+      <!-- V -->
+      <path transform="translate(12.6, 0)" d="M 0,0 H 2.5 L 5.0,10.6 L 7.5,0 H 10 L 6.3,14 H 3.7 Z" />
+      <!-- E -->
+      <path transform="translate(30.4, 0)" d="M 0,0 H 9.4 V 2.2 H 2.4 V 5.8 H 8.4 V 8.0 H 2.4 V 11.8 H 9.4 V 14 H 0 Z" />
+      <!-- S -->
+      <path transform="translate(42.4, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+      <!-- P -->
+      <path transform="translate(55.0, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.6 L 7.8,8.8 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.6 H 7.0 L 7.6,6.0 V 2.8 L 7.0,2.2 Z" />
+    </g>
+
+    <!-- ================================================================= -->
+    <!-- 7. TELEMETRY LCD, USB-C & FOOTER                                  -->
+    <!-- ================================================================= -->
+
+    <!-- TELEMETRY (above LCD) -->
+    <g id="txt-lcd-title" fill="#0F172A" transform="translate(47.35, 68.00) scale(0.11)">
+      <path d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <path transform="translate(12.2, 0)" d="M 0,0 H 9.4 V 2.2 H 2.4 V 5.8 H 8.4 V 8.0 H 2.4 V 11.8 H 9.4 V 14 H 0 Z" />
+      <path transform="translate(24.2, 0)" d="M 0,0 H 2.4 V 11.8 H 9.0 V 14 H 0 Z" />
+      <path transform="translate(35.8, 0)" d="M 0,0 H 9.4 V 2.2 H 2.4 V 5.8 H 8.4 V 8.0 H 2.4 V 11.8 H 9.4 V 14 H 0 Z" />
+      <path transform="translate(47.8, 0)" d="M 0,0 H 2.6 L 5.8,7.4 L 9.0,0 H 11.6 V 14 H 9.2 V 4.6 L 6.8,10.2 H 4.8 L 2.4,4.6 V 14 H 0 Z" />
+      <path transform="translate(62.0, 0)" d="M 0,0 H 9.4 V 2.2 H 2.4 V 5.8 H 8.4 V 8.0 H 2.4 V 11.8 H 9.4 V 14 H 0 Z" />
+      <path transform="translate(74.0, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <path transform="translate(86.2, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7.0 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7.0 L 7.6,5.8 V 2.8 L 7.0,2.2 Z" />
+      <path transform="translate(98.8, 0)" d="M 0,0 H 2.6 L 5.0,5.6 L 7.4,0 H 10 L 6.2,8.0 V 14 H 3.8 V 8.0 Z" />
+    </g>
+
+    <!-- 1.47" IPS (above LCD right of TELEMETRY) -->
+    <g id="txt-lcd-spec" fill="#0284C7" transform="translate(61.20, 68.14) scale(0.10)">
+      <!-- 1 -->
+      <path d="M 2.2,0 H 4.6 V 11.8 H 6.6 V 14 H 0 V 11.8 H 2.2 V 2.8 L 0.2,4.1 V 1.9 Z" />
+      <!-- . -->
+      <path transform="translate(9.2, 0)" d="M 0,11.4 H 2.4 V 14 H 0 Z" />
+      <!-- 4 -->
+      <path transform="translate(14.2, 0)" d="M 5.8,0 H 8.4 V 8.6 H 10 V 10.8 H 8.4 V 14 H 6.0 V 10.8 H 0 V 8.6 Z M 6.0,3.0 L 2.6,8.6 H 6.0 Z" />
+      <!-- 7 -->
+      <path transform="translate(26.8, 0)" d="M 0,0 H 10 V 2.2 L 4.6,14 H 2.0 L 7.3,2.2 H 0 Z" />
+      <!-- " -->
+      <path transform="translate(39.0, 0)" d="M 0,0 H 2.2 V 4.8 H 0 Z M 3.6,0 H 5.8 V 4.8 H 3.6 Z" />
+      <!-- I -->
+      <path transform="translate(52.2, 0)" d="M 0,0 H 2.6 V 14 H 0 Z" />
+      <!-- P -->
+      <path transform="translate(57.4, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.6 L 7.8,8.8 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.6 H 7.0 L 7.6,6.0 V 2.8 L 7.0,2.2 Z" />
+      <!-- S -->
+      <path transform="translate(70.0, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+    </g>
+
+    <!-- USB-C (vertical between LCD and Recess C) -->
+    <g id="txt-usbc" fill="#0F172A" transform="translate(85.10, 84.65) rotate(-90) scale(0.115)">
+      <!-- U -->
+      <path d="M 0,0 H 2.4 V 11.3 L 2.9,11.8 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z" />
+      <!-- S -->
+      <path transform="translate(12.6, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+      <!-- B -->
+      <path transform="translate(25.2, 0)" d="M 0,0 H 7.6 L 9.4,1.8 V 5.2 L 7.9,6.6 L 9.8,8.1 V 12.1 L 7.9,14 H 0 Z M 2.4,2.2 V 5.6 H 6.6 L 7.2,5.0 V 2.8 L 6.6,2.2 Z M 2.4,7.8 V 11.8 H 6.8 L 7.4,11.2 V 8.4 L 6.8,7.8 Z" />
+      <!-- - -->
+      <path transform="translate(37.8, 0)" d="M 0,6.0 H 6.0 V 8.2 H 0 Z" />
+      <!-- C -->
+      <path transform="translate(46.4, 0)" d="M 2.2,0 H 8.2 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 9.8 H 10 V 12.2 L 8.2,14 H 2.2 L 0,11.8 V 2.2 Z" />
+    </g>
+
+    <!-- C.A.T.A.P.U.L.T. -->
+    <g id="txt-footer-main" fill="#0F172A" transform="translate(47.35, 94.50) scale(0.16)">
+      <!-- C -->
+      <path d="M 2.2,0 H 8.2 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 9.8 H 10 V 12.2 L 8.2,14 H 2.2 L 0,11.8 V 2.2 Z" />
+      <!-- . -->
+      <path fill="#0284C7" transform="translate(11.6, 0)" d="M 0,11.4 H 2.4 V 14 H 0 Z" />
+      <!-- A -->
+      <path transform="translate(16.6, 0)" d="M 0,14 L 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5.0,3.2 Z" />
+      <!-- . -->
+      <path fill="#0284C7" transform="translate(28.2, 0)" d="M 0,11.4 H 2.4 V 14 H 0 Z" />
+      <!-- T -->
+      <path transform="translate(33.2, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <!-- . -->
+      <path fill="#0284C7" transform="translate(44.8, 0)" d="M 0,11.4 H 2.4 V 14 H 0 Z" />
+      <!-- A -->
+      <path transform="translate(49.8, 0)" d="M 0,14 L 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5.0,3.2 Z" />
+      <!-- . -->
+      <path fill="#0284C7" transform="translate(61.4, 0)" d="M 0,11.4 H 2.4 V 14 H 0 Z" />
+      <!-- P -->
+      <path transform="translate(66.4, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.6 L 7.8,8.8 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.6 H 7.0 L 7.6,6.0 V 2.8 L 7.0,2.2 Z" />
+      <!-- . -->
+      <path fill="#0284C7" transform="translate(78.0, 0)" d="M 0,11.4 H 2.4 V 14 H 0 Z" />
+      <!-- U -->
+      <path transform="translate(83.0, 0)" d="M 0,0 H 2.4 V 11.3 L 2.9,11.8 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z" />
+      <!-- . -->
+      <path fill="#0284C7" transform="translate(94.6, 0)" d="M 0,11.4 H 2.4 V 14 H 0 Z" />
+      <!-- L -->
+      <path transform="translate(99.6, 0)" d="M 0,0 H 2.4 V 11.8 H 9.0 V 14 H 0 Z" />
+      <!-- . -->
+      <path fill="#0284C7" transform="translate(110.2, 0)" d="M 0,11.4 H 2.4 V 14 H 0 Z" />
+      <!-- T -->
+      <path transform="translate(115.2, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <!-- . -->
+      <path fill="#0284C7" transform="translate(126.8, 0)" d="M 0,11.4 H 2.4 V 14 H 0 Z" />
+    </g>
+
+    <!-- COURSE AUTONOMOUS TRACKING AND -->
+    <g id="txt-footer-sub-1" fill="#64748B" transform="translate(47.35, 99.30) scale(0.10)">
+      <!-- C -->
+      <path d="M 2.2,0 H 8.2 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 9.8 H 10 V 12.2 L 8.2,14 H 2.2 L 0,11.8 V 2.2 Z" />
+      <!-- O -->
+      <path transform="translate(12.6, 0)" d="M 2.2,0 H 7.8 L 10,2.2 V 11.8 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z" />
+      <!-- U -->
+      <path transform="translate(25.2, 0)" d="M 0,0 H 2.4 V 11.3 L 2.9,11.8 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z" />
+      <!-- R -->
+      <path transform="translate(37.8, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7.0 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7.0 L 7.6,5.8 V 2.8 L 7.0,2.2 Z" />
+      <!-- S -->
+      <path transform="translate(50.4, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+      <!-- E -->
+      <path transform="translate(63.0, 0)" d="M 0,0 H 9.4 V 2.2 H 2.4 V 5.8 H 8.4 V 8.0 H 2.4 V 11.8 H 9.4 V 14 H 0 Z" />
+      <!-- A -->
+      <path transform="translate(80.6, 0)" d="M 0,14 L 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5.0,3.2 Z" />
+      <!-- U -->
+      <path transform="translate(93.2, 0)" d="M 0,0 H 2.4 V 11.3 L 2.9,11.8 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z" />
+      <!-- T -->
+      <path transform="translate(105.8, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <!-- O -->
+      <path transform="translate(118.0, 0)" d="M 2.2,0 H 7.8 L 10,2.2 V 11.8 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z" />
+      <!-- N -->
+      <path transform="translate(130.6, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+      <!-- O -->
+      <path transform="translate(143.2, 0)" d="M 2.2,0 H 7.8 L 10,2.2 V 11.8 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z" />
+      <!-- M -->
+      <path transform="translate(155.8, 0)" d="M 0,0 H 2.6 L 5.8,7.4 L 9.0,0 H 11.6 V 14 H 9.2 V 4.6 L 6.8,10.2 H 4.8 L 2.4,4.6 V 14 H 0 Z" />
+      <!-- O -->
+      <path transform="translate(170.0, 0)" d="M 2.2,0 H 7.8 L 10,2.2 V 11.8 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z" />
+      <!-- U -->
+      <path transform="translate(182.6, 0)" d="M 0,0 H 2.4 V 11.3 L 2.9,11.8 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z" />
+      <!-- S -->
+      <path transform="translate(195.2, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+      <!-- T -->
+      <path transform="translate(213.4, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <!-- R -->
+      <path transform="translate(225.6, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7.0 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7.0 L 7.6,5.8 V 2.8 L 7.0,2.2 Z" />
+      <!-- A -->
+      <path transform="translate(238.2, 0)" d="M 0,14 L 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5.0,3.2 Z" />
+      <!-- C -->
+      <path transform="translate(250.8, 0)" d="M 2.2,0 H 8.2 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 9.8 H 10 V 12.2 L 8.2,14 H 2.2 L 0,11.8 V 2.2 Z" />
+      <!-- K -->
+      <path transform="translate(263.4, 0)" d="M 0,0 H 2.4 V 5.7 L 7.2,0 H 10 L 5.3,5.8 L 10,14 H 7.2 L 3.7,7.7 L 2.4,9.2 V 14 H 0 Z" />
+      <!-- I -->
+      <path transform="translate(276.0, 0)" d="M 0,0 H 2.6 V 14 H 0 Z" />
+      <!-- N -->
+      <path transform="translate(281.2, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+      <!-- G -->
+      <path transform="translate(293.8, 0)" d="M 2.2,0 H 8.2 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.4 H 5.2 V 6.2 H 10 V 12.2 L 8.2,14 H 2.2 L 0,11.8 V 2.2 Z" />
+      <!-- A -->
+      <path transform="translate(312.0, 0)" d="M 0,14 L 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5.0,3.2 Z" />
+      <!-- N -->
+      <path transform="translate(324.6, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+      <!-- D -->
+      <path transform="translate(337.2, 0)" d="M 0,0 H 7.4 L 10,2.6 V 11.4 L 7.4,14 H 0 Z M 2.4,2.2 V 11.8 H 6.6 L 7.6,10.8 V 3.2 L 6.6,2.2 Z" />
+    </g>
+
+    <!-- POSITIONING UNIT FOR LIVE TOURNAMENTS -->
+    <g id="txt-footer-sub-2" fill="#64748B" transform="translate(47.35, 101.70) scale(0.10)">
+      <!-- P -->
+      <path d="M 0,0 H 7.8 L 10,2.2 V 6.6 L 7.8,8.8 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.6 H 7.0 L 7.6,6.0 V 2.8 L 7.0,2.2 Z" />
+      <!-- O -->
+      <path transform="translate(12.6, 0)" d="M 2.2,0 H 7.8 L 10,2.2 V 11.8 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z" />
+      <!-- S -->
+      <path transform="translate(25.2, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+      <!-- I -->
+      <path transform="translate(37.8, 0)" d="M 0,0 H 2.6 V 14 H 0 Z" />
+      <!-- T -->
+      <path transform="translate(43.0, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <!-- I -->
+      <path transform="translate(55.2, 0)" d="M 0,0 H 2.6 V 14 H 0 Z" />
+      <!-- O -->
+      <path transform="translate(60.4, 0)" d="M 2.2,0 H 7.8 L 10,2.2 V 11.8 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z" />
+      <!-- N -->
+      <path transform="translate(73.0, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+      <!-- I -->
+      <path transform="translate(85.6, 0)" d="M 0,0 H 2.6 V 14 H 0 Z" />
+      <!-- N -->
+      <path transform="translate(90.8, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+      <!-- G -->
+      <path transform="translate(103.4, 0)" d="M 2.2,0 H 8.2 L 10,1.8 V 4.2 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.4 H 5.2 V 6.2 H 10 V 12.2 L 8.2,14 H 2.2 L 0,11.8 V 2.2 Z" />
+      <!-- U -->
+      <path transform="translate(121.6, 0)" d="M 0,0 H 2.4 V 11.3 L 2.9,11.8 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z" />
+      <!-- N -->
+      <path transform="translate(134.2, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+      <!-- I -->
+      <path transform="translate(146.8, 0)" d="M 0,0 H 2.6 V 14 H 0 Z" />
+      <!-- T -->
+      <path transform="translate(152.0, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <!-- F -->
+      <path transform="translate(169.8, 0)" d="M 0,0 H 9.2 V 2.2 H 2.4 V 5.9 H 8.2 V 8.1 H 2.4 V 14 H 0 Z" />
+      <!-- O -->
+      <path transform="translate(181.6, 0)" d="M 2.2,0 H 7.8 L 10,2.2 V 11.8 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z" />
+      <!-- R -->
+      <path transform="translate(194.2, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7.0 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7.0 L 7.6,5.8 V 2.8 L 7.0,2.2 Z" />
+      <!-- L -->
+      <path transform="translate(212.4, 0)" d="M 0,0 H 2.4 V 11.8 H 9.0 V 14 H 0 Z" />
+      <!-- I -->
+      <path transform="translate(224.0, 0)" d="M 0,0 H 2.6 V 14 H 0 Z" />
+      <!-- V -->
+      <path transform="translate(229.2, 0)" d="M 0,0 H 2.5 L 5.0,10.6 L 7.5,0 H 10 L 6.3,14 H 3.7 Z" />
+      <!-- E -->
+      <path transform="translate(241.4, 0)" d="M 0,0 H 9.4 V 2.2 H 2.4 V 5.8 H 8.4 V 8.0 H 2.4 V 11.8 H 9.4 V 14 H 0 Z" />
+      <!-- T -->
+      <path transform="translate(259.0, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <!-- O -->
+      <path transform="translate(271.2, 0)" d="M 2.2,0 H 7.8 L 10,2.2 V 11.8 L 7.8,14 H 2.2 L 0,11.8 V 2.2 Z M 2.8,2.2 L 2.4,2.6 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 2.6 L 7.2,2.2 Z" />
+      <!-- U -->
+      <path transform="translate(283.8, 0)" d="M 0,0 H 2.4 V 11.3 L 2.9,11.8 H 7.1 L 7.6,11.3 V 0 H 10 V 11.8 L 7.8,14 H 2.2 L 0,11.8 Z" />
+      <!-- R -->
+      <path transform="translate(296.4, 0)" d="M 0,0 H 7.8 L 10,2.2 V 6.4 L 7.8,8.6 H 7.0 L 10,14 H 7.3 L 4.5,8.6 H 2.4 V 14 H 0 Z M 2.4,2.2 V 6.4 H 7.0 L 7.6,5.8 V 2.8 L 7.0,2.2 Z" />
+      <!-- N -->
+      <path transform="translate(309.0, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+      <!-- A -->
+      <path transform="translate(321.6, 0)" d="M 0,14 L 3.7,0 H 6.3 L 10,14 H 7.5 L 6.7,10.8 H 3.3 L 2.5,14 Z M 3.8,8.6 H 6.2 L 5.0,3.2 Z" />
+      <!-- M -->
+      <path transform="translate(334.2, 0)" d="M 0,0 H 2.6 L 5.8,7.4 L 9.0,0 H 11.6 V 14 H 9.2 V 4.6 L 6.8,10.2 H 4.8 L 2.4,4.6 V 14 H 0 Z" />
+      <!-- E -->
+      <path transform="translate(348.4, 0)" d="M 0,0 H 9.4 V 2.2 H 2.4 V 5.8 H 8.4 V 8.0 H 2.4 V 11.8 H 9.4 V 14 H 0 Z" />
+      <!-- N -->
+      <path transform="translate(360.4, 0)" d="M 0,0 H 2.4 L 7.6,9.5 V 0 H 10 V 14 H 7.6 L 2.4,4.5 V 14 H 0 Z" />
+      <!-- T -->
+      <path transform="translate(373.0, 0)" d="M 0,0 H 10 V 2.2 H 6.2 V 14 H 3.8 V 2.2 H 0 Z" />
+      <!-- S -->
+      <path transform="translate(385.2, 0)" d="M 2.0,0 H 8.0 L 10,2.0 V 4.0 H 7.6 V 2.6 L 7.2,2.2 H 2.8 L 2.4,2.6 V 5.2 L 2.8,5.6 H 8.0 L 10,7.6 V 12.0 L 8.0,14 H 2.0 L 0,12.0 V 9.8 H 2.4 V 11.4 L 2.8,11.8 H 7.2 L 7.6,11.4 V 8.2 L 7.2,7.8 H 2.0 L 0,5.8 V 2.0 Z" />
+    </g>
+
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- LAYER 4: SILHOUETTE STUDIO CUT LINES (PURE RED #FF0000 ONLY)          -->
+  <!-- ===================================================================== -->
+  <g id="layer-silhouette-cut" fill="none" stroke="#FF0000" stroke-width="0.20">
+
+    <!-- 1. Outer stepped perimeter (0.3 mm inset from 02_Tampa_Frente outer edge) -->
+    <path id="cut-outer-perimeter"
+          d="M 4.5 0.3
+             L 103.1 0.3
+             A 4.2 4.2 0 0 1 107.3 4.5
+             L 107.3 38.3
+             L 71.8 38.3
+             A 5.3 5.3 0 0 0 66.5 43.6
+             L 66.5 62.0
+             A 5.3 5.3 0 0 0 71.8 67.3
+             L 87.2 67.3
+             A 2.2 2.2 0 0 1 89.4 69.5
+             L 89.4 89.2
+             A 4.3 4.3 0 0 0 93.7 93.5
+             L 107.3 93.5
+             L 107.3 103.1
+             A 4.2 4.2 0 0 1 103.1 107.3
+             L 4.5 107.3
+             A 4.2 4.2 0 0 1 0.3 103.1
+             L 0.3 41.6
+             L 29.8 41.6
+             A 5.3 5.3 0 0 0 35.1 36.3
+             L 35.1 19.3
+             A 5.3 5.3 0 0 0 29.8 14.0
+             L 0.3 14.0
+             L 0.3 4.5
+             A 4.2 4.2 0 0 1 4.5 0.3 Z" />
+
+    <!-- 2. Micro Slide Switch cutout -->
+    <rect id="cut-switch" x="21.25" y="5.40" width="7.10" height="3.90" rx="0.70" />
+
+    <!-- 3. SMA Antenna 1 - GPS GNSS -->
+    <circle id="cut-sma-gps" cx="70.30" cy="10.80" r="3.40" />
+
+    <!-- 4. SMA Antenna 2 - LORA 433 -->
+    <circle id="cut-sma-lora" cx="87.30" cy="10.80" r="3.40" />
+
+    <!-- 5. Waveshare 1.47" IPS LCD window -->
+    <rect id="cut-lcd" x="47.35" y="71.35" width="35.90" height="20.10" rx="2.00" />
+
+    <!-- 6. ESP32-C6-DevKitC-1 RGB LED window (center 58.20, 18.60; dia 4.00 mm) -->
+    <circle id="cut-c6-led" cx="58.20" cy="18.60" r="2.00" />
+
+  </g>
+</svg>

@@ -109,6 +109,7 @@ static bool calibrateLocalJoystick(int samples, int delayMs) {
 }
 
 void printLog(const char *format, ...);
+void setRgbColor(uint8_t r, uint8_t g, uint8_t b);
 
 static void disarmRoverNav() { joystick.disarmNav(); }
 
@@ -406,8 +407,9 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
       } else if (res == 1) {
         String targetSsid = roverDisplay.getWifiTargetSsid();
         String pass = roverDisplay.getWifiPassBuffer();
+        bool alreadySaved = wifiConfig.hasSavedNetwork(targetSsid);
         roverDisplay.showWifiConnectingScreen(targetSsid.c_str());
-        wifiConfig.addOrUpdateNetwork(targetSsid, pass, true);
+        wifiConfig.addOrUpdateNetwork(targetSsid, pass, !alreadySaved);
         bool ok = wifiConfig.connectTo(targetSsid, 12000);
         disarmRoverNav();
         if (ok) {
@@ -979,7 +981,7 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
   case ROVER_PAGE_CONFIG_WIFI_NET_OPTS: {
     if (navY != 0) {
       roverDisplay.setWifiNetOptsIdx(
-          (roverDisplay.getWifiNetOptsIdx() + 3 + navY) % 3);
+          (roverDisplay.getWifiNetOptsIdx() + 4 + navY) % 4);
       forceDisplay = true;
     }
     if (navX == -1 || clickBack) {
@@ -995,9 +997,8 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
       String targetSsid = roverDisplay.getWifiTargetSsid();
       uint8_t opt = roverDisplay.getWifiNetOptsIdx();
       if (opt == 0) {
-        // 1. Ligar à rede
+        // 1. Ligar à rede (preserva a ordem de prioridade configurada)
         roverDisplay.showWifiConnectingScreen(targetSsid.c_str());
-        wifiConfig.setDefault(targetSsid);
         bool ok = wifiConfig.connectTo(targetSsid, 12000);
         disarmRoverNav();
         if (ok) {
@@ -1012,7 +1013,17 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
         roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI);
         forceDisplay = true;
       } else if (opt == 1) {
-        // 2. Mudar Password (abre teclado já com a password guardada)
+        // 2. Ordenar prioridade da rede
+        if (roverDisplay.beginWifiOrder(targetSsid.c_str())) {
+          roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI_ORDER);
+          printLog("[UI] WiFi Opcoes -> Ordenar Rede '%s'\n",
+                   targetSsid.c_str());
+        } else {
+          roverDisplay.showFeedback("SO EXISTE 1 REDE!", 1600);
+        }
+        forceDisplay = true;
+      } else if (opt == 2) {
+        // 3. Mudar Password (abre teclado já com a password guardada)
         String curPass = wifiConfig.getPasswordFor(targetSsid);
         roverDisplay.beginWifiPasswordEntry(targetSsid.c_str(),
                                             curPass.c_str());
@@ -1021,7 +1032,7 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
         printLog("[UI] WiFi Opcoes -> Editar Password de '%s'\n",
                  targetSsid.c_str());
       } else {
-        // 3. Esquecer / Apagar Rede
+        // 4. Esquecer / Apagar Rede
         wifiConfig.removeNetwork(targetSsid);
         size_t totalItems = 1 + wifiConfig.getNetworks().size();
         roverDisplay.setWifiListIdx(0, totalItems);
@@ -1035,6 +1046,47 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
         }
         forceDisplay = true;
       }
+    }
+    break;
+  }
+
+  case ROVER_PAGE_CONFIG_WIFI_ORDER: {
+    if (roverDisplay.isWifiOrderSavedActive()) {
+      if (roverDisplay.isWifiOrderSavedExpired() || navX == -1 || clickBack ||
+          clickEnter) {
+        roverDisplay.clearWifiOrderSavedFeedback();
+        disarmRoverNav();
+        roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI_NET_OPTS);
+        forceDisplay = true;
+      }
+      break;
+    }
+    if (navY != 0) {
+      if (roverDisplay.moveWifiOrder(navY)) {
+        forceDisplay = true;
+      }
+    }
+    if (navX == -1 || clickBack) {
+      disarmRoverNav();
+      roverDisplay.showFeedback("ORDENACAO CANCELADA", 1500);
+      roverDisplay.setPage(ROVER_PAGE_CONFIG_WIFI_NET_OPTS);
+      forceDisplay = true;
+      printLog("[UI] WiFi Ordenar cancelado -> Opcoes da Rede\n");
+    } else if (navX == 1 || clickEnter) {
+      disarmRoverNav();
+      String targetSsid = roverDisplay.getWifiTargetSsid();
+      uint8_t newIdx = roverDisplay.getWifiOrderCurIdx();
+      wifiConfig.setNetworkOrder(targetSsid, newIdx);
+      roverDisplay.setWifiListIdx((uint8_t)(1 + newIdx),
+                                  1 + wifiConfig.getNetworks().size());
+      setRgbColor(0, 60, 0);
+      char fb[32];
+      snprintf(fb, sizeof(fb), "ORDEM #%u GUARDADA!", (unsigned)(newIdx + 1));
+      roverDisplay.showFeedback(fb, 2500);
+      roverDisplay.setWifiOrderSavedFeedback(sdCard.isReady(), 1200);
+      forceDisplay = true;
+      printLog("[UI] ★ Ordem WiFi de '%s' definida para #%u\n",
+               targetSsid.c_str(), (unsigned)(newIdx + 1));
     }
     break;
   }
@@ -1688,8 +1740,7 @@ void loop() {
           float twsKn = 0.0f, twdDeg = 0.0f, wOff = 0.0f, wFac = 1.0f;
           uint32_t wMag = 0;
           unsigned long wPulses = 0;
-          int n = sscanf(rxBuf + 10,
-                         "%d:%f:%f:%f:%f:%f:%d:%u:%f:%f:%lu",
+          int n = sscanf(rxBuf + 10, "%d:%f:%f:%f:%f:%f:%d:%u:%f:%f:%lu",
                          &wReady, &awsKn, &gustKn, &awaDeg, &twsKn, &twdDeg,
                          &wTrueValid, &wMag, &wOff, &wFac, &wPulses);
           if (n >= 8) {

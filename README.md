@@ -132,17 +132,27 @@ flowchart TB
 ### Mapa da Barra Inferior de Conectores da PCB Carrier (`Dual_ESP_Carrier`)
 
 ```text
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│  BARRA INFERIOR DE ATUADORES E SENSORES (Passo 2.54 mm — Esquerda para a Direita)      │
-├───────┬───────┬───────┬───────┬────────┬────────┬─────────┬─────────┬──────────────────┤
-│  ESC  │  RUD  │  WIN  │  RCK  │  STRB  │ J_BATT │ J_LIMIT │ J_WATER │       HALL       │
-│ (3p)  │ (3p)  │ (3p)  │ (3p)  │  (3p)  │  (3p)  │  (2p)   │  (2p)   │       (3p)       │
-├───────┼───────┼───────┼───────┼────────┼────────┼─────────┼─────────┼──────────────────┤
-│ 1:GND │ 1:GND │ 1:GND │ 1:GND │ 1:GND  │ 1:GND  │ 1:GND   │ 1:GND   │ 1:GND (Preto)    │
-│ 2:+5V │ 2:+5V │ 2:+5V │ 2:+5V │ 2:+5V  │ 2:IO3  │ 2:IO18  │ 2:IO15  │ 2:+3V3_C6 (Verm) │
-│ 3:IO17│ 3:IO15│ 3:IO23│ 3:IO21│ 3:IO19 │ 3:IO2  │ (Switch)│ (Água)  │ 3:IO20 (Amarelo) │
-└───────┴───────┴───────┴───────┴────────┴────────┴─────────┴─────────┴──────────────────┘
+┌────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│  BARRA INFERIOR DE ATUADORES E SENSORES (Passo 2.54 mm — Esquerda → Direita)                                   │
+│  Orientação vertical: Pino 1 [■] em baixo/frente (GND comum) → Pino 2 [●] no meio → Pino 3 [●] em cima/atrás   │
+├──────────┬──────────┬──────────┬──────────┬──────────┬───────────────┬──────────────┬──────────────┬───────────┤
+│   ESC    │   RUD    │   WIN    │   RCK    │   STRB   │    J_BATT     │   J_LIMIT    │   J_WATER    │   HALL    │
+│   (3p)   │   (3p)   │   (3p)   │   (3p)   │   (3p)   │     (3p)      │     (2p)     │     (2p)     │   (3p)    │
+├──────────┼──────────┼──────────┼──────────┼──────────┼───────────────┼──────────────┼──────────────┼───────────┤
+│ 1: GND   │ 1: GND   │ 1: GND   │ 1: GND   │ 1: GND   │ 1: GND        │ 1: GND       │ 1: GND       │ 1: GND    │
+│ 2: +5V_S │ 2: +5V_S │ 2: +5V_S │ 2: +5V_S │ 2: +5V_S │ 2: IO3 (CURR) │ 2: IO18      │ 2: IO15      │ 2: +3V3_C6│
+│ 3: IO17  │ 3: IO15  │ 3: IO23  │ 3: IO21  │ 3: IO19  │ 3: IO2 (VOLT) │ (Switch NA)  │ (Água ADC)   │ 3: IO20   │
+│  (Motor) │  (Leme)  │ (Guincho)│ (Trinco) │ (WS2812B)│ (Power Mod.)  │              │              │ (DRV5032) │
+└──────────┴──────────┴──────────┴──────────┴──────────┴───────────────┴──────────────┴──────────────┴───────────┘
 ```
+
+#### Barramentos de Alimentação e Massa da PCB Carrier
+| Barramento | Origem / Entrada | Onde é Distribuído | Notas |
+| :--- | :--- | :--- | :--- |
+| **`GND`** | Plano de massa comum (`J_PWR_SRV` / `J_PWR_ESP` Pino 1) | **Pino 1 (`■`) de todos os conectores** da barra inferior, `J_EXP` (Pinos 5/6), `J1` (Pad 8) | Referência comum obrigatória entre baterias, servos e ESP32-C6 |
+| **`+5V_S` (`+5V_SERVO`)** | **`J_PWR_SRV`** (Pino 2 — SBEC 5V/6V dedicado) | **Pino 2** de `ESC`, `RUD`, `WIN`, `RCK` e `STRB` | Barramento de potência **isolado** do `+5V` lógico dos ESPs para evitar quedas de tensão e ruído |
+| **`+5V`** | **`J_PWR_ESP`** (Pino 2 — BEC 5V limpo) | Lafvin `J1` (Pad 9), `DevKitC-1` e `J_EXP` (Pino 4) | Alimentação lógica principal das placas ESP32-C6 |
+| **`+3V3_C6`** | Regulador onboard do `DevKitC-1` | LoRa `SX1278`, `J_EXP` (Pino 2) e **`HALL`** (Pino 2 — Vermelho) | Rail limpo de 3.3V para sensores digitais e I2C |
 
 ### Tabela Completa de Pinos do Rover
 
@@ -165,7 +175,7 @@ flowchart TB
 | **LEDs WS2812B Strobe (`STRB`)**| `DIN` (Pino 3) + `+5V_SERVO` + `GND` | `GPIO 19` | Fita/Anel NeoPixel 8 LEDs RGB (Strobe / Navegação / Bateria) |
 | **Fim de Curso Âncora (`J_LIMIT`)**| Contacto NA (Pino 1 `GND`, Pino 2 `Sinal`) | `GPIO 18` | `INPUT_PULLUP` — fecha ao `GND` quando a âncora toca no topo |
 | **Sensor Hall Tambor (`HALL`)** | `GND` (1), `+3V3_C6` (2), `OUT` (3) | `GPIO 20` | Sensor TI **DRV5032** (`INPUT_PULLUP`, interrupção `FALLING`) |
-| **Power Module 6S (`J_BATT`)** | `GND` (1), `CURR` (2), `VOLT` (3) | `GPIO 2` (V) / `GPIO 3` (I) | Leitura ADC LiPo 6S (divisor `10.803`, `27.32 A/V`) |
+| **Power Module 6S (`J_BATT`)** | `Pino 1: GND` • `Pino 2: CURR (I)` • `Pino 3: VOLT (V)` | `GPIO 3` (`CURR`) / `GPIO 2` (`VOLT`) | Leitura ADC LiPo 6S (divisor `10.803`, `27.32 A/V`) |
 
 #### C. Periféricos Ligados ao Master Lafvin ESP32-C6 (Rover)
 | Periférico / Conector PCB | Pino do Módulo | GPIO Lafvin | Notas Técnicas |

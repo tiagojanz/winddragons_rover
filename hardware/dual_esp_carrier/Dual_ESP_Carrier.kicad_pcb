@@ -224,6 +224,11 @@
 			(uuid "65e5a34a-7268-4caa-9b33-c630721f3a34")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Package_TO_SOT_SMD.3dshapes/SOT-23.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 0))
+		)
 	)
 	(footprint "MountingHole:MountingHole_3.2mm_M3"
 		(layer "F.Cu")
@@ -420,6 +425,11 @@
 			(uuid "a7f00019-0937-4666-b8c0-bddfb403e8df")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x03_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 0))
+		)
 	)
 	(footprint "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"
 		(layer "F.Cu")
@@ -489,6 +499,11 @@
 			(uuid "20a8f604-d056-44e7-9c90-c8d579858eb2")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x02_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 0))
+		)
 	)
 	(footprint "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
 		(layer "F.Cu")
@@ -569,6 +584,11 @@
 			(uuid "aa38ebac-8ad3-4e82-a0de-d741960c5907")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x03_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 0))
+		)
 	)
 	(footprint "MountingHole:MountingHole_0.5mm"
 		(layer "F.Cu")
@@ -852,6 +872,11 @@
 			(uuid "0e9fd7a7-a63c-4cf1-8b1c-d8a51a55138e")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_2x03_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 0))
+		)
 	)
 	(footprint "MountingHole:MountingHole_0.5mm"
 		(layer "F.Cu")
@@ -1045,6 +1070,16 @@
 			(uuid "57c91bf3-af39-41f5-91cb-fbd9d10bd6f2")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinSocket_2.54mm.3dshapes/PinSocket_1x09_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 -90))
+		)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x09_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 9.9000))
+			(scale (xyz 1.0000 1.0000 0.5500))
+			(rotate (xyz 180 0 90))
+		)
 	)
 	(footprint "MountingHole:MountingHole_3.2mm_M3"
 		(layer "F.Cu")
@@ -1230,6 +1265,11 @@
 			(uuid "3e4eec36-ed1f-49f8-8892-8284c6ae01b5")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Button_Switch_SMD.3dshapes/SW_Push_SPST_NO_Alps_SKRK.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 0))
+		)
 	)
 	(footprint "MountingHole:MountingHole_0.5mm"
 		(layer "F.Cu")
@@ -1418,6 +1458,11 @@
 			(uuid "23600528-6b32-40ab-8d40-2979b84d6f43")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Button_Switch_SMD.3dshapes/SW_Push_SPST_NO_Alps_SKRK.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 0))
+		)
 	)
 	(footprint "MountingHole:MountingHole_0.5mm"
 		(layer "F.Cu")
@@ -1772,6 +1817,11 @@
 			(uuid "87908d3f-5d8b-4573-958e-f14651a314d5")
 		)
 		(embedded_fonts no)
+		(model "${KIPRJMOD}/3dmodels/RKJXV122400R.STEP"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 180))
+		)
 	)
 	(footprint "MountingHole:MountingHole_0.5mm"
 		(layer "F.Cu")
@@ -1962,6 +2012,11 @@
 			(uuid "eef54cd3-8da1-45fa-8127-cc14ef5e0eaa")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x02_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 0))
+		)
 	)
 	(footprint "Capacitor_SMD:C_0805_2012Metric"
 		(layer "F.Cu")
@@ -2030,6 +2085,11 @@
 			(uuid "e6f48659-d3e8-4b98-916d-d2287e9ff763")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Capacitor_SMD.3dshapes/C_0805_2012Metric.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 0))
+		)
 	)
 	(footprint "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
 		(layer "F.Cu")
@@ -2109,6 +2169,11 @@
 			(uuid "396ee258-f921-4163-8210-c7858a123bd0")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x03_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 0))
+		)
 	)
 	(footprint "MountingHole:MountingHole_3.2mm_M3"
 		(layer "F.Cu")
@@ -2295,6 +2360,11 @@
 			(uuid "0ca72a75-270f-44ae-9f31-f7b6a16e2a80")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Button_Switch_SMD.3dshapes/SW_Push_SPST_NO_Alps_SKRK.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 0))
+		)
 	)
 	(footprint "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
 		(layer "F.Cu")
@@ -2374,6 +2444,11 @@
 			(uuid "de7cf630-8d3e-48c9-bae9-650019add36c")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x03_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 0))
+		)
 	)
 	(footprint "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Horizontal"
 		(layer "F.Cu")
@@ -2454,6 +2529,11 @@
 			(uuid "3c7bdd12-aa99-497b-94a6-15523ee8ed3c")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x03_P2.54mm_Vertical.step"
+			(offset (xyz -2.5400 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 -90))
+		)
 	)
 	(footprint "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
 		(layer "F.Cu")
@@ -2532,6 +2612,11 @@
 			(uuid "c52df741-6477-4bce-b5c1-1c037e0b8c80")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x03_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 0))
+		)
 	)
 	(footprint "Connector_PinHeader_2.54mm:PinHeader_1x09_P2.54mm_Horizontal"
 		(layer "F.Cu")
@@ -2664,6 +2749,21 @@
 			(uuid "0e3090f1-d777-423b-b271-5ab19a11ad89")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinSocket_2.54mm.3dshapes/PinSocket_1x09_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 -90))
+		)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x09_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 9.9000))
+			(scale (xyz 1.0000 1.0000 0.5500))
+			(rotate (xyz 180 0 90))
+		)
+		(model "${KIPRJMOD}/3dmodels/ESP32-C6-LCD-1.47.step"
+			(offset (xyz 12.4500 -8.8900 13.5500))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 -90))
+		)
 	)
 	(footprint "MountingHole:MountingHole_0.5mm"
 		(layer "F.Cu")
@@ -2852,6 +2952,11 @@
 			(uuid "3763c895-04fb-4d22-8c25-8aff8fa42181")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Button_Switch_SMD.3dshapes/SW_Push_SPST_NO_Alps_SKRK.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 0))
+		)
 	)
 	(footprint "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
 		(layer "F.Cu")
@@ -2931,6 +3036,11 @@
 			(uuid "9b73a1a3-567d-4774-ab2a-a9d0cf2e45c7")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x03_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 0))
+		)
 	)
 	(footprint "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
 		(layer "F.Cu")
@@ -3010,6 +3120,11 @@
 			(uuid "9db2cfc7-4759-4db9-9f98-9fa8e4536e2c")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x03_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 0))
+		)
 	)
 	(footprint "Connector_PinHeader_2.54mm:PinHeader_2x04_P2.54mm_Vertical"
 		(layer "B.Cu")
@@ -3271,6 +3386,16 @@
 			(uuid "6c2f43f8-eadf-435b-a955-481877d0a13f")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinSocket_2.54mm.3dshapes/PinSocket_2x04_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 180))
+		)
+		(model "${KIPRJMOD}/3dmodels/SX1278_LoRa_2x4.step"
+			(offset (xyz 4.7700 3.8100 8.5000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 -90))
+		)
 	)
 	(footprint "Connector_PinHeader_2.54mm:PinHeader_1x16_P2.54mm_Vertical"
 		(layer "B.Cu")
@@ -3465,6 +3590,11 @@
 			(uuid "62abf76d-126b-4c1c-8dfe-a639a97041c9")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinSocket_2.54mm.3dshapes/PinSocket_1x16_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 180))
+		)
 	)
 	(footprint "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"
 		(layer "B.Cu")
@@ -3536,6 +3666,11 @@
 			(uuid "c958c71b-760f-461a-88b7-0b428ae8fe60")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x02_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 0))
+		)
 	)
 	(footprint "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"
 		(layer "B.Cu")
@@ -3607,6 +3742,11 @@
 			(uuid "ab7d0097-05f5-4335-bdcc-8841b191a111")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x02_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 0))
+		)
 	)
 	(footprint "Connector_PinHeader_2.54mm:PinHeader_1x07_P2.54mm_Horizontal"
 		(layer "B.Cu")
@@ -3805,6 +3945,16 @@
 			(uuid "84e986d7-38af-444b-8eb4-451db5a23a69")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinSocket_2.54mm.3dshapes/PinSocket_1x07_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 -90))
+		)
+		(model "${KIPRJMOD}/3dmodels/Quectel_LC29H_GPS.step"
+			(offset (xyz 7.6200 10.5000 8.5000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 180))
+		)
 	)
 	(footprint "Connector_PinHeader_2.54mm:PinHeader_1x16_P2.54mm_Vertical"
 		(layer "B.Cu")
@@ -3997,6 +4147,16 @@
 			(uuid "3ca36b7c-ef16-484e-9f33-b3c4ed45724b")
 		)
 		(embedded_fonts no)
+		(model "${KICAD10_3DMODEL_DIR}/Connector_PinSocket_2.54mm.3dshapes/PinSocket_1x16_P2.54mm_Vertical.step"
+			(offset (xyz 0.0000 0.0000 0.0000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 180))
+		)
+		(model "${KIPRJMOD}/3dmodels/ESP32-C6-DevKitC-1.step"
+			(offset (xyz 11.4300 19.0500 8.5000))
+			(scale (xyz 1.0000 1.0000 1.0000))
+			(rotate (xyz 0 0 180))
+		)
 	)
 	(gr_poly
 		(pts

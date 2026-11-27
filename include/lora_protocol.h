@@ -250,7 +250,7 @@ struct __attribute__((packed)) PacketManualControl {
   int8_t throttle;         // -100 to +100 (%)
   int8_t rudder;           // -100 (full left) to +100 (full right)
   int8_t anchor_jog;       // -1 = lower winch, 0 = stop, 1 = raise winch
-  uint8_t mode_request;    // 0 = Manual, 1 = Hold Station
+  uint8_t mode_request;    // MotorStatus (0=IDLE, 1=MANUAL, 2=HOLD, 3=ANCHORED, 4=GOTO, 5=RTL)
   uint16_t checksum;
 };
 

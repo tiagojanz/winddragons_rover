@@ -1,0 +1,1009 @@
+FeatureScript 3112;
+import(path : "onshape/std/common.fs", version : "3112.0");
+SERVO_GEAR_26T::import(path : "39bc6dc1b30c43422c2963a2", version : "a66a50be8e51691581e34a04");
+SPOOL_GEAR_40T::import(path : "1662d3e68331ddc14a1a1654", version : "a66a50be8e51691581e34a04");
+
+/*
+ * WindDragons Rover — Compact Quick-Release Anchor Winch V2 (20m Rope + INJORA 35kg + MG90S Free-Fall)
+ *
+ * Designed for Quadrant Q2 (+X/-Y, -35.0 deg pulley azimuth) in "rover - 50 mm":
+ *   - Compact envelope : 98 x 70 x 92 mm (Z = 14..106 mm, -51% volume vs legacy well winch!)
+ *   - Rope capacity    : 20.0 m of Ø2.0 mm braided line (@ 58% messy wet packing; 35 m of Ø1.5 mm Dyneema)
+ *                        Spool: Ø64 mm flange, Ø18 mm core, 43.0 mm inner width (106.6 cm^3 cavity)
+ *                        Aligned dead-center at -35.0 deg with Well_Lid_V2 pulley (+6.3 mm rope clearance over rim!)
+ *   - Self-Locking Drive: INJORA INJS035-360 (35 kg*cm) mounted LOW-OUTBOARD (-58 mm lower CG!) on a pivoting
+ *                        cradle around (u_piv=158, Z_piv=88). Hauling reaction torque (Mz = -9.6*Ft) SELF-LOCKS
+ *                        the live-derived 26T pinion (m=1.50, 25T spline) against the rigid chassis hard-stop at
+ *                        exact C-to-C = 49.50 mm -> 0.00 kg hauling load on the tiny MG90S release servo!
+ *   - Free-Fall Release: MG90S micro-servo (22.8 x 12.2 x 28.5 mm) tucked under the spool drives a positive
+ *                        crank-in-slot linkage (+60 deg Engaged -> 0 deg Free-Fall = +13.5 deg cradle swing ->
+ *                        +8.5 mm gear tooth clearance) for instant zero-drag 2 kg sand-anchor drop!
+ *   - Quick-Release Mount: Rear 45.5 mm captive 22.6-deg dovetail sled slides into Q2 integrated rail and locks
+ *                        with 2x vertical M3 bolts at u=85, v=+/-20 (R=87.3 mm, +17.7 mm inside Ø210 top hatch!).
+ *                        Zero hidden outer screws; +11.0 mm continuous 3D extraction clearance when Well_Lid_V2 is off.
+ *
+ * 100% Support-Free Printable Parts (Bambu Lab X1 Carbon):
+ *   01_Chassi_Guincho_V2    : Print UPRIGHT on flat Z = 14.0 mm baseplate — 0% supports
+ *   02A_Tambor_Corpo_40T    : Print FLAT on 40T gear face (v = -30.0 mm) — 0% supports (live-derived 40T gear!)
+ *   02B_Flange_Tambor_Dir   : Print FLAT on outer flange face (v = +30.0 mm) — 0% supports (2x M3x8 + keyed D-hub)
+ *   03_Berco_Pivot_Injora   : Print FLAT on servo-flange face (v = -3.5 mm) — 0% supports
+ *   03B_Espacador_Pivo      : Print UPRIGHT on circular end — 0% supports (axial spacer on M4x80 pivot bolt)
+ *   04_Braco_Cam_MG90S      : Print FLAT on servo-horn face (v = +4.8 mm) — 0% supports
+ *   05_Engrenagem_26T_Injora: Live-derived exact 26T m=1.50 gear w/ 25T INJORA spline (print flat on Z=0)
+ */
+
+export const RELEASE_ANG_BOUNDS = { (degree) : [0.0, 0.0, 14.0] } as AngleBoundSpec;
+export const GEAR_PHASE_BOUNDS  = { (degree) : [-15.0, 4.5, 15.0] } as AngleBoundSpec;
+export const MAG_DIA_BOUNDS     = { (millimeter) : [2.0, 4.2, 10.0] } as LengthBoundSpec;
+
+annotation { "Feature Type Name" : "WindDragons Compact Winch V2" }
+export const windDragonsCompactWinchV2 = defineFeature(function(context is Context, id is Id, definition is map)
+    precondition
+    {
+        annotation { "Name" : "Include Reference Hardware (INJORA + MG90S)", "Default" : true }
+        definition.includeReferenceHardware is boolean;
+
+        annotation { "Name" : "Place in Buoy World Q2 Frame (-35 deg)", "Default" : true }
+        definition.placeInBuoyWorld is boolean;
+
+        annotation { "Name" : "Include Q2 Dovetail Base Rail Preview", "Default" : false }
+        definition.includeQ2RailPreview is boolean;
+
+        annotation { "Name" : "Release Preview Angle (0=Engaged, 13.5=FreeFall)" }
+        isAngle(definition.releaseAngle, RELEASE_ANG_BOUNDS);
+
+        annotation { "Name" : "40T Gear Mesh Phase Fine-Tune" }
+        isAngle(definition.gearPhase, GEAR_PHASE_BOUNDS);
+
+        annotation { "Name" : "Spool Magnet Pocket Dia" }
+        isLength(definition.magDia, MAG_DIA_BOUNDS);
+    }
+    {
+        const zAxis = line(vector(0, 0, 0) * millimeter, vector(0, 0, 1));
+        const xAxis = line(vector(0, 0, 0) * millimeter, vector(1, 0, 0));
+
+        // =========================================================================
+        // 1. Shared Kinematic Coordinates in Local Winch Frame (u = +X, v = +Y, Z = +Z)
+        // =========================================================================
+        const uSp = 114.0 * millimeter;
+        const zSp = 74.0 * millimeter;
+
+        const ctc = 49.50 * millimeter; // Exact m=1.50 theoretical mesh: (26 + 40) * 1.50 / 2
+        const alpha = -38.0 * degree;
+        const uIn = uSp + ctc * cos(alpha); // 153.011 mm
+        const zIn = zSp + ctc * sin(alpha); // 43.525 mm
+
+        const uPiv = 158.0 * millimeter;
+        const zPiv = 88.0 * millimeter;
+        const pivAxis = line(vector(uPiv, 0 * millimeter, zPiv), vector(0, 1, 0));
+
+        // INJORA orientation in (u, Z): +Y_inj at 65 deg pointing up toward pivot, spline at Y_inj = -9.98 mm
+        const angInj = 65.0 * degree;
+        const eyU = cos(angInj);
+        const eyZ = sin(angInj);
+        const exU = sin(angInj);
+        const exZ = -cos(angInj);
+        const uInjC = uIn + 9.98 * millimeter * eyU; // 157.22 mm
+        const zInjC = zIn + 9.98 * millimeter * eyZ; // 52.57 mm
+
+        // MG90S micro-servo spline tucked cleanly under spool
+        const uMg = 125.5 * millimeter;
+        const zMg = 27.0 * millimeter;
+        const rCrank = 17.5 * millimeter;
+        const mgAxis = line(vector(uMg, 0 * millimeter, zMg), vector(0, 1, 0));
+
+        // Radial slot direction on 03_Berco_Pivot_Injora (points from pivot through engaged pin at MG90S +60 deg)
+        const pPin0U = uMg + rCrank * cos(60.0 * degree); // 134.25 mm
+        const pPin0Z = zMg + rCrank * sin(60.0 * degree); // 42.16 mm
+        const sdU = (pPin0U - uPiv) / millimeter;
+        const sdZ = (pPin0Z - zPiv) / millimeter;
+        const sdLen = sqrt(sdU * sdU + sdZ * sdZ); // 51.63 mm
+        const suDir = sdU / sdLen; // unit vector from pivot toward slot
+        const szDir = sdZ / sdLen;
+
+        // Release rotation transforms (note: positive releaseAngle swings cradle OUTWARD / +u around pivAxis!)
+        // In Onshape right-hand rule around +Y (v), rotation by -theta maps (+X -> +Z, +Z -> -X),
+        // so swinging bottom (-Z relative to pivot) toward +X (+u) is a NEGATIVE rotation around +Y!
+        const cradleRot = rotationAround(pivAxis, -definition.releaseAngle);
+
+        // Compute matching MG90S crank angle (60 deg at releaseAngle=0 -> 0 deg at releaseAngle=13.57 deg)
+        const mgFrac = min(max((definition.releaseAngle / degree) / 13.57, 0.0), 1.0);
+        const mgCurAng = (60.0 * (1.0 - mgFrac)) * degree; // +60 deg (engaged) -> 0 deg (free-fall)
+
+        // =========================================================================
+        // 2. Build All Printable Parts in Local Frame (u, v, Z)
+        // =========================================================================
+        var chassis = buildWinchChassis(context, id + "chassis", uSp, zSp, uPiv, zPiv, uMg, zMg);
+        nameAndColor(context, chassis, "01_Chassi_Guincho_V2", color(0.18, 0.24, 0.34));
+
+        var spoolParts = buildCompactSpool20m(context, id + "spool", uSp, zSp, definition.gearPhase, definition.magDia);
+        nameAndColor(context, spoolParts.drum, "02A_Tambor_Corpo_40T", color(0.90, 0.48, 0.10));
+        nameAndColor(context, spoolParts.flange, "02B_Flange_Tambor_Dir", color(0.95, 0.62, 0.18));
+
+        var cradleParts = buildInjoraPivotCradle(context, id + "cradle",
+            uPiv, zPiv, uInjC, zInjC, eyU, eyZ, exU, exZ, suDir, szDir);
+        nameAndColor(context, cradleParts.cradle, "03_Berco_Pivot_Injora", color(0.16, 0.58, 0.82));
+        nameAndColor(context, cradleParts.spacer, "03B_Espacador_Pivo", color(0.42, 0.72, 0.90));
+
+        var mgArm = buildMg90sCrankArm(context, id + "mgArm", uMg, zMg, rCrank, mgCurAng);
+        nameAndColor(context, mgArm, "04_Braco_Cam_MG90S", color(0.16, 0.68, 0.44));
+
+        var gear26 = buildPinion26T(context, id + "g26", xAxis, uIn, zIn);
+        nameAndColor(context, gear26, "05_Engrenagem_26T_Injora", color(0.88, 0.70, 0.16));
+
+        var pivotedBodies = [cradleParts.cradle, gear26];
+        var allCreated = [chassis, spoolParts.drum, spoolParts.flange, cradleParts.cradle, cradleParts.spacer, mgArm, gear26];
+
+        // Optional Q2 dovetail base rail preview (actually printed integrally on 02_Quadrante_Ancora)
+        if (definition.includeQ2RailPreview)
+        {
+            var q2Rail = buildQ2DovetailRailPreview(context, id + "q2Rail");
+            nameAndColor(context, q2Rail, "REF_Trilho_Dovetail_Q2", color(0.55, 0.58, 0.62, 0.45));
+            allCreated = append(allCreated, q2Rail);
+        }
+
+        // Optional Reference Hardware (exact measured INJORA 35kg + MG90S)
+        if (definition.includeReferenceHardware)
+        {
+            var refInj = buildRefInjora35kg(context, id + "refInj", uInjC, zInjC, eyU, eyZ, exU, exZ);
+            nameAndColor(context, refInj, "REF_INJORA_35kg", color(0.12, 0.34, 0.78, 0.75));
+            pivotedBodies = append(pivotedBodies, refInj);
+            allCreated = append(allCreated, refInj);
+
+            var refMg = buildRefMg90s(context, id + "refMg", uMg, zMg);
+            nameAndColor(context, refMg, "REF_MG90S", color(0.18, 0.20, 0.24, 0.75));
+            allCreated = append(allCreated, refMg);
+
+            var refHall = buildRefHallV1(context, id + "refHall", uSp, zSp - 24.0 * millimeter);
+            nameAndColor(context, refHall, "REF_Placa_Hall_V1", color(0.10, 0.45, 0.22, 0.85));
+            allCreated = append(allCreated, refHall);
+
+            var refMag = buildRefSpoolMagnet(context, id + "refMag", uSp, zSp - 24.0 * millimeter, definition.magDia);
+            nameAndColor(context, refMag, "REF_Iman_Tambor", color(0.85, 0.18, 0.18, 0.85));
+            allCreated = append(allCreated, refMag);
+        }
+
+        // Apply live kinematic free-fall release preview rotation to cradle + 26T gear + INJORA
+        if (abs(definition.releaseAngle) > 0.001 * degree)
+        {
+            opTransform(context, id + "rotRelease", {
+                "bodies" : qUnion(pivotedBodies),
+                "transform" : cradleRot
+            });
+        }
+
+        // Transform entire assembly into Buoy World Q2 Frame (-35.0 deg azimuth -> Identity insert in Assembly_Completa_V2!)
+        if (definition.placeInBuoyWorld)
+        {
+            opTransform(context, id + "placeQ2World", {
+                "bodies" : qUnion(allCreated),
+                "transform" : rotationAround(zAxis, -35.0 * degree)
+            });
+        }
+    });
+
+/* -------------------------------------------------------------------------
+ * Utility Helpers
+ * ------------------------------------------------------------------------- */
+function doUnion(context is Context, id is Id, bodies is array) returns Query
+{
+    opBoolean(context, id, {
+        "operationType" : BooleanOperationType.UNION,
+        "tools" : qUnion(bodies)
+    });
+    return qUnion([bodies[0], qCreatedBy(id, EntityType.BODY)]);
+}
+
+function doSubtract(context is Context, id is Id, targetQ is Query, toolList is array) returns Query
+{
+    opBoolean(context, id, {
+        "operationType" : BooleanOperationType.SUBTRACTION,
+        "targets" : targetQ,
+        "tools" : qUnion(toolList)
+    });
+    return qUnion([targetQ, qCreatedBy(id, EntityType.BODY)]);
+}
+
+function nameAndColor(context is Context, bodyQ is Query, partName is string, col is Color)
+{
+    setProperty(context, {
+        "entities" : bodyQ,
+        "propertyType" : PropertyType.NAME,
+        "value" : partName
+    });
+    setProperty(context, {
+        "entities" : bodyQ,
+        "propertyType" : PropertyType.APPEARANCE,
+        "value" : col
+    });
+}
+
+function makeExtrudedXZ(context is Context, id is Id,
+                        vMin is ValueWithUnits, vMax is ValueWithUnits,
+                        ptsUZ is array) returns Query
+{
+    // Plane at Y = vMin, normal = (0, -1, 0), xDir = (1, 0, 0) -> normal x xDir = (0, 0, +1) = +Z!
+    const pl = plane(vector(0 * millimeter, vMin, 0 * millimeter), vector(0, -1, 0), vector(1, 0, 0));
+    var sk = newSketchOnPlane(context, id + "sk", { "sketchPlane" : pl });
+    skPolyline(sk, "p", { "points" : ptsUZ });
+    skSolve(sk);
+    opExtrude(context, id + "ext", {
+        "entities" : qSketchRegion(id + "sk"),
+        "direction" : vector(0, 1, 0),
+        "endBound" : BoundingType.BLIND,
+        "endDepth" : vMax - vMin
+    });
+    opDeleteBodies(context, id + "delSk", { "entities" : qCreatedBy(id + "sk", EntityType.BODY) });
+    return qCreatedBy(id + "ext", EntityType.BODY);
+}
+
+function makeExtrudedYZ(context is Context, id is Id,
+                        uMin is ValueWithUnits, uMax is ValueWithUnits,
+                        ptsVZ is array) returns Query
+{
+    // Plane at X = uMin, normal = (1, 0, 0), xDir = (0, 1, 0) -> normal x xDir = (0, 0, +1) = +Z!
+    const pl = plane(vector(uMin, 0 * millimeter, 0 * millimeter), vector(1, 0, 0), vector(0, 1, 0));
+    var sk = newSketchOnPlane(context, id + "sk", { "sketchPlane" : pl });
+    skPolyline(sk, "p", { "points" : ptsVZ });
+    skSolve(sk);
+    opExtrude(context, id + "ext", {
+        "entities" : qSketchRegion(id + "sk"),
+        "direction" : vector(1, 0, 0),
+        "endBound" : BoundingType.BLIND,
+        "endDepth" : uMax - uMin
+    });
+    opDeleteBodies(context, id + "delSk", { "entities" : qCreatedBy(id + "sk", EntityType.BODY) });
+    return qCreatedBy(id + "ext", EntityType.BODY);
+}
+
+/* -------------------------------------------------------------------------
+ * 1. 01_Chassi_Guincho_V2 — Monolithic U-Frame + Dovetail Sled + MG90S Mount + Hard-Stop
+ *    Print UPRIGHT on flat Z = 14.0 mm baseplate — 0% supports!
+ * ------------------------------------------------------------------------- */
+function buildWinchChassis(context is Context, id is Id,
+                           uSp is ValueWithUnits, zSp is ValueWithUnits,
+                           uPiv is ValueWithUnits, zPiv is ValueWithUnits,
+                           uMg is ValueWithUnits, zMg is ValueWithUnits) returns Query
+{
+    // 1. Flat baseplate (u = 79..177, v = -35..+35, Z = 14..20 mm)
+    fCuboid(context, id + "base", {
+        "corner1" : vector(79.0 * millimeter, -35.0 * millimeter, 14.0 * millimeter),
+        "corner2" : vector(177.0 * millimeter, 35.0 * millimeter, 20.0 * millimeter)
+    });
+
+    // 2. Rear 45.5 mm captive 22.6-deg dovetail noses outboard of walls (u = 132..177, v = +/-35 -> +/-37.6 at Z=14)
+    var noseP = makeExtrudedYZ(context, id + "noseP", 132.0 * millimeter, 177.0 * millimeter, [
+        vector(34.5, 14.0) * millimeter,
+        vector(37.6, 14.0) * millimeter,
+        vector(35.0, 20.0) * millimeter,
+        vector(34.5, 20.0) * millimeter,
+        vector(34.5, 14.0) * millimeter
+    ]);
+    var noseN = makeExtrudedYZ(context, id + "noseN", 132.0 * millimeter, 177.0 * millimeter, [
+        vector(-37.6, 14.0) * millimeter,
+        vector(-34.5, 14.0) * millimeter,
+        vector(-34.5, 20.0) * millimeter,
+        vector(-35.0, 20.0) * millimeter,
+        vector(-37.6, 14.0) * millimeter
+    ]);
+
+    // 3. Two vertical side cheeks (v = -35.0..-30.6 and +30.6..+35.0, 4.4 mm thick, clean chamfered profile)
+    const cheekPts = [
+        vector(94.0,  19.5) * millimeter,
+        vector(103.5, 74.0) * millimeter,
+        vector(108.0, 84.5) * millimeter,
+        vector(121.0, 84.5) * millimeter,
+        vector(136.0, 77.0) * millimeter,
+        vector(151.0, 95.5) * millimeter,
+        vector(165.0, 95.5) * millimeter,
+        vector(167.5, 88.0) * millimeter,
+        vector(167.5, 19.5) * millimeter,
+        vector(94.0,  19.5) * millimeter
+    ];
+    var cheekN = makeExtrudedXZ(context, id + "cheekN", -35.0 * millimeter, -30.6 * millimeter, cheekPts);
+    var cheekP = makeExtrudedXZ(context, id + "cheekP",  30.6 * millimeter,  35.0 * millimeter, cheekPts);
+
+    // 4. Rounded bearing bosses at spool (114, 74) and pivot (158, 88) + 0.4 mm inner thrust washers
+    fCylinder(context, id + "spBossN", {
+        "bottomCenter" : vector(uSp, -35.0 * millimeter, zSp),
+        "topCenter"    : vector(uSp, -30.2 * millimeter, zSp),
+        "radius"       : 10.5 * millimeter
+    });
+    fCylinder(context, id + "spBossP", {
+        "bottomCenter" : vector(uSp,  30.2 * millimeter, zSp),
+        "topCenter"    : vector(uSp,  35.0 * millimeter, zSp),
+        "radius"       : 10.5 * millimeter
+    });
+    fCylinder(context, id + "pivBossN", {
+        "bottomCenter" : vector(uPiv, -35.0 * millimeter, zPiv),
+        "topCenter"    : vector(uPiv, -30.2 * millimeter, zPiv),
+        "radius"       : 8.5 * millimeter
+    });
+    fCylinder(context, id + "pivBossP", {
+        "bottomCenter" : vector(uPiv,  30.2 * millimeter, zPiv),
+        "topCenter"    : vector(uPiv,  35.0 * millimeter, zPiv),
+        "radius"       : 8.5 * millimeter
+    });
+
+    // 5. Rigid Vertical Mesh Hard-Stop Buttress on inner +v wall (u=150..156.5, Z=19.5..81.5, v=+25.8..+31.0 -> 0% supports!)
+    //    Catches the stop nose on 03_Berco_Pivot_Injora at exact C-to-C = 49.50 mm (absorbs 100% of self-locking hauling torque!)
+    fCuboid(context, id + "hardStop", {
+        "corner1" : vector(150.0 * millimeter, 25.8 * millimeter, 19.5 * millimeter),
+        "corner2" : vector(156.5 * millimeter, 31.2 * millimeter, 81.5 * millimeter)
+    });
+
+    // 6. Upright MG90S Mounting Pedestal rising straight from baseplate (v = +14.0..+18.0, u = 102..138, Z = 19.5..35.0)
+    //    Plus rear anti-deflection gusset tying pedestal back to +v cheek at v = +18..+31
+    fCuboid(context, id + "mgWall", {
+        "corner1" : vector(102.0 * millimeter, 14.0 * millimeter, 19.5 * millimeter),
+        "corner2" : vector(138.0 * millimeter, 18.0 * millimeter, 35.0 * millimeter)
+    });
+    fCuboid(context, id + "mgGusL", {
+        "corner1" : vector(102.0 * millimeter, 17.5 * millimeter, 19.5 * millimeter),
+        "corner2" : vector(106.0 * millimeter, 31.2 * millimeter, 35.0 * millimeter)
+    });
+
+    var solid = doUnion(context, id + "u", [
+        qCreatedBy(id + "base", EntityType.BODY),
+        noseP, noseN, cheekN, cheekP,
+        qCreatedBy(id + "spBossN", EntityType.BODY),
+        qCreatedBy(id + "spBossP", EntityType.BODY),
+        qCreatedBy(id + "pivBossN", EntityType.BODY),
+        qCreatedBy(id + "pivBossP", EntityType.BODY),
+        qCreatedBy(id + "hardStop", EntityType.BODY),
+        qCreatedBy(id + "mgWall", EntityType.BODY),
+        qCreatedBy(id + "mgGusL", EntityType.BODY)
+    ]);
+
+    var cuts = [];
+
+    // 1. Spool M4 through-axle bore (Ø 4.3 mm) & Pivot M4 through-bolt bore (Ø 4.3 mm)
+    fCylinder(context, id + "spBore", {
+        "bottomCenter" : vector(uSp, -37.0 * millimeter, zSp),
+        "topCenter"    : vector(uSp,  37.0 * millimeter, zSp),
+        "radius"       : 2.15 * millimeter
+    });
+    fCylinder(context, id + "pivBore", {
+        "bottomCenter" : vector(uPiv, -37.0 * millimeter, zPiv),
+        "topCenter"    : vector(uPiv,  37.0 * millimeter, zPiv),
+        "radius"       : 2.15 * millimeter
+    });
+    cuts = append(cuts, qCreatedBy(id + "spBore", EntityType.BODY));
+    cuts = append(cuts, qCreatedBy(id + "pivBore", EntityType.BODY));
+
+    // 2. 2x Front Top-Accessible M3 Clamping Through-Bores (u = 85.0, v = +/-20.0 -> R = 87.3 mm, inside Ø210 hatch!)
+    const clampV = [-20.0 * millimeter, 20.0 * millimeter];
+    for (var i = 0; i < 2; i += 1)
+    {
+        fCylinder(context, id + ("clH" ~ i), {
+            "bottomCenter" : vector(85.0 * millimeter, clampV[i], 13.0 * millimeter),
+            "topCenter"    : vector(85.0 * millimeter, clampV[i], 21.5 * millimeter),
+            "radius"       : 1.75 * millimeter
+        });
+        cuts = append(cuts, qCreatedBy(id + ("clH" ~ i), EntityType.BODY));
+    }
+
+    // 3. MG90S body cutout window (23.2 x 12.6 mm centered at u = uMg - 5.5 = 120.0, Z = 27.0) + 2x M2 self-tap holes (27.8 mm pitch)
+    //    MG90S spline is 5.9 mm from +u end of 22.8 mm body -> body center u = uMg - 5.5 mm
+    const uMgBodyC = uMg - 5.5 * millimeter; // 120.0 mm
+    fCuboid(context, id + "mgWin", {
+        "corner1" : vector(uMgBodyC - 11.6 * millimeter, 13.0 * millimeter, zMg - 6.3 * millimeter),
+        "corner2" : vector(uMgBodyC + 11.6 * millimeter, 19.0 * millimeter, zMg + 6.3 * millimeter)
+    });
+    cuts = append(cuts, qCreatedBy(id + "mgWin", EntityType.BODY));
+
+    const mgHoleU = [uMgBodyC - 13.9 * millimeter, uMgBodyC + 13.9 * millimeter]; // 106.1 & 133.9 mm (exact 27.8 mm pitch!)
+    for (var i = 0; i < 2; i += 1)
+    {
+        fCylinder(context, id + ("mgH" ~ i), {
+            "bottomCenter" : vector(mgHoleU[i], 13.0 * millimeter, zMg),
+            "topCenter"    : vector(mgHoleU[i], 19.0 * millimeter, zMg),
+            "radius"       : 1.00 * millimeter
+        });
+        cuts = append(cuts, qCreatedBy(id + ("mgH" ~ i), EntityType.BODY));
+    }
+
+    // 4. Clean bottom weight-relief / drain slot under INJORA cradle (u = 142..172, v = -24..+24, Z = 13..21)
+    //    Also ensures INJORA wire grommet & lower ear have unlimited Z clearance even if pivoted!
+    fCuboid(context, id + "injRel", {
+        "corner1" : vector(143.0 * millimeter, -22.0 * millimeter, 13.0 * millimeter),
+        "corner2" : vector(173.0 * millimeter,  22.0 * millimeter, 21.0 * millimeter)
+    });
+    cuts = append(cuts, qCreatedBy(id + "injRel", EntityType.BODY));
+
+    // 5. V1 Breakaway Hall PCB Mount (40.0 x 7.2 mm DRV5032 stick) on outer +v cheek (v = +35.0 mm, Z = 50.0 mm):
+    //    - H_HALL M3 self-tap bore (Ø 2.6 mm) at (u = 146.5, Z = 50.0)
+    //    - J_HALL solder-pin recess (u = 130.0..139.0, Z = 47.5..52.5, v = +32.5..+35.5) w/ 45-deg self-supporting roof
+    //    - U_HALL + C_HALL sensor window (u = 110.5..128.5, Z = 46.8..53.2, v = +30.0..+35.5) w/ 45-deg self-supporting roof
+    fCylinder(context, id + "hallM3", {
+        "bottomCenter" : vector(uSp + 32.5 * millimeter, 30.0 * millimeter, zSp - 24.0 * millimeter),
+        "topCenter"    : vector(uSp + 32.5 * millimeter, 36.0 * millimeter, zSp - 24.0 * millimeter),
+        "radius"       : 1.30 * millimeter
+    });
+    cuts = append(cuts, qCreatedBy(id + "hallM3", EntityType.BODY));
+
+    var jHallRecess = makeExtrudedXZ(context, id + "jHallRec", 32.5 * millimeter, 36.0 * millimeter, [
+        vector(130.0, 47.5) * millimeter,
+        vector(139.0, 47.5) * millimeter,
+        vector(139.0, 52.5) * millimeter,
+        vector(134.5, 57.0) * millimeter,
+        vector(130.0, 52.5) * millimeter,
+        vector(130.0, 47.5) * millimeter
+    ]);
+    cuts = append(cuts, jHallRecess);
+
+    var uHallWin = makeExtrudedXZ(context, id + "uHallWin", 30.0 * millimeter, 36.0 * millimeter, [
+        vector(110.5, 46.8) * millimeter,
+        vector(128.5, 46.8) * millimeter,
+        vector(128.5, 53.2) * millimeter,
+        vector(119.5, 62.2) * millimeter,
+        vector(110.5, 53.2) * millimeter,
+        vector(110.5, 46.8) * millimeter
+    ]);
+    cuts = append(cuts, uHallWin);
+
+    return doSubtract(context, id + "final", solid, cuts);
+}
+
+/* -------------------------------------------------------------------------
+ * 2. 02A_Tambor_Corpo_40T + 02B_Flange_Tambor_Dir (20m Rope Spool + Live-Derived 40T Gear)
+ *    02A prints FLAT on 40T gear face (v = -30.0 mm) — 0% supports!
+ *    02B prints FLAT on outer flange face (v = +30.0 mm) — 0% supports!
+ * ------------------------------------------------------------------------- */
+function buildCompactSpool20m(context is Context, id is Id,
+                              uSp is ValueWithUnits, zSp is ValueWithUnits,
+                              gearPhase is ValueWithUnits,
+                              magDia is ValueWithUnits) returns map
+{
+    // 1. Live-derive exact spool gear 40T (m=1.50, PD=60, OD=63, Y=[-8.781..+3.226], axis=+Y)
+    var g40Ctx = SPOOL_GEAR_40T::build();
+    opMergeContexts(context, id + "g40Imp", { "contextFrom" : g40Ctx });
+    var allB = qCreatedBy(id + "g40Imp", EntityType.BODY);
+    var solids = evaluateQuery(context, qBodyType(allB, BodyType.SOLID));
+    var trash = evaluateQuery(context, qSubtraction(allB, qBodyType(allB, BodyType.SOLID)));
+    var g40 = qNothing();
+
+    for (var b in solids)
+    {
+        var bb = evBox3d(context, { "topology" : b, "tight" : true });
+        var dx = bb.maxCorner[0] - bb.minCorner[0];
+        var dy = bb.maxCorner[1] - bb.minCorner[1];
+        if (dx > 58.0 * millimeter && dx < 68.0 * millimeter && dy > 10.0 * millimeter && dy < 15.0 * millimeter)
+        {
+            g40 = b;
+        }
+        else
+        {
+            trash = append(trash, b);
+        }
+    }
+    if (size(trash) > 0)
+    {
+        opDeleteBodies(context, id + "delOther40", { "entities" : qUnion(trash) });
+    }
+
+    var bb40 = evBox3d(context, { "topology" : g40, "tight" : true });
+    const g40Axis = line(vector(0, 0, 0) * millimeter, vector(0, 1, 0));
+    opTransform(context, id + "place40", {
+        "bodies" : g40,
+        "transform" : transform(vector(uSp, -30.0 * millimeter - bb40.minCorner[1], zSp)) * rotationAround(g40Axis, gearPhase)
+    });
+
+    // 2. Build 02A_Tambor_Corpo_40T: left flange (v=-18.5..-15.5, Ø64) + Ø18 drum core (v=-15.5..+27.5) + keyed D-tenon (v=+27.5..+29.8)
+    fCylinder(context, id + "flangeL", {
+        "bottomCenter" : vector(uSp, -18.5 * millimeter, zSp),
+        "topCenter"    : vector(uSp, -15.5 * millimeter, zSp),
+        "radius"       : 32.0 * millimeter
+    });
+    fCylinder(context, id + "core", {
+        "bottomCenter" : vector(uSp, -15.8 * millimeter, zSp),
+        "topCenter"    : vector(uSp,  27.5 * millimeter, zSp),
+        "radius"       : 9.0 * millimeter
+    });
+    fCylinder(context, id + "tenon", {
+        "bottomCenter" : vector(uSp, 27.2 * millimeter, zSp),
+        "topCenter"    : vector(uSp, 29.8 * millimeter, zSp),
+        "radius"       : 6.2 * millimeter
+    });
+    var drumSolid = doUnion(context, id + "drumU", [
+        g40,
+        qCreatedBy(id + "flangeL", EntityType.BODY),
+        qCreatedBy(id + "core", EntityType.BODY),
+        qCreatedBy(id + "tenon", EntityType.BODY)
+    ]);
+
+    // Cut D-flat on tenon (u > uSp + 4.8) + central Ø 4.4 mm smooth M4 axle bore + 2x M3 self-tap flange holes (Z = zSp +/- 6.2)
+    fCuboid(context, id + "dFlat", {
+        "corner1" : vector(uSp + 4.8 * millimeter, 27.5 * millimeter, zSp - 8.0 * millimeter),
+        "corner2" : vector(uSp + 8.0 * millimeter, 31.0 * millimeter, zSp + 8.0 * millimeter)
+    });
+    fCylinder(context, id + "axleA", {
+        "bottomCenter" : vector(uSp, -32.0 * millimeter, zSp),
+        "topCenter"    : vector(uSp,  32.0 * millimeter, zSp),
+        "radius"       : 2.20 * millimeter
+    });
+    var drumCuts = [qCreatedBy(id + "dFlat", EntityType.BODY), qCreatedBy(id + "axleA", EntityType.BODY)];
+    const screwZ = [zSp - 6.0 * millimeter, zSp + 6.0 * millimeter];
+    for (var i = 0; i < 2; i += 1)
+    {
+        fCylinder(context, id + ("ds" ~ i), {
+            "bottomCenter" : vector(uSp, 16.0 * millimeter, screwZ[i]),
+            "topCenter"    : vector(uSp, 31.0 * millimeter, screwZ[i]),
+            "radius"       : 1.35 * millimeter
+        });
+        drumCuts = append(drumCuts, qCreatedBy(id + ("ds" ~ i), EntityType.BODY));
+    }
+    var drumFinal = doSubtract(context, id + "drumFinal", drumSolid, drumCuts);
+
+    // 3. Build 02B_Flange_Tambor_Dir: Ø64 x 2.5 mm flat right flange (v=+27.5..+30.0) w/ keyed D-socket + 2x M3 holes + rope knot bore
+    fCylinder(context, id + "flangeR", {
+        "bottomCenter" : vector(uSp, 27.5 * millimeter, zSp),
+        "topCenter"    : vector(uSp, 30.0 * millimeter, zSp),
+        "radius"       : 32.0 * millimeter
+    });
+    // Keyed D-socket (+0.20 mm radial clearance over tenon)
+    fCylinder(context, id + "sockCyl", {
+        "bottomCenter" : vector(uSp, 26.5 * millimeter, zSp),
+        "topCenter"    : vector(uSp, 31.0 * millimeter, zSp),
+        "radius"       : 6.40 * millimeter
+    });
+    fCuboid(context, id + "sockKeep", {
+        "corner1" : vector(uSp + 5.0 * millimeter, 26.0 * millimeter, zSp - 8.0 * millimeter),
+        "corner2" : vector(uSp + 8.5 * millimeter, 31.5 * millimeter, zSp + 8.0 * millimeter)
+    });
+    var dSock = doSubtract(context, id + "dSock", qCreatedBy(id + "sockCyl", EntityType.BODY), [qCreatedBy(id + "sockKeep", EntityType.BODY)]);
+    var flCuts = [dSock];
+    for (var i = 0; i < 2; i += 1)
+    {
+        fCylinder(context, id + ("fs" ~ i), {
+            "bottomCenter" : vector(uSp, 26.5 * millimeter, screwZ[i]),
+            "topCenter"    : vector(uSp, 31.0 * millimeter, screwZ[i]),
+            "radius"       : 1.65 * millimeter
+        });
+        flCuts = append(flCuts, qCreatedBy(id + ("fs" ~ i), EntityType.BODY));
+    }
+    // Rope anchor knot hole (Ø 3.0 mm at r = 13.5 mm)
+    fCylinder(context, id + "ropeTie", {
+        "bottomCenter" : vector(uSp - 13.5 * millimeter, 26.5 * millimeter, zSp),
+        "topCenter"    : vector(uSp - 13.5 * millimeter, 31.0 * millimeter, zSp),
+        "radius"       : 1.50 * millimeter
+    });
+    flCuts = append(flCuts, qCreatedBy(id + "ropeTie", EntityType.BODY));
+
+    // Parametric axial magnet pocket (default Ø 4.2 x 2.15 mm deep on outer v = +30.0 face at r = 24.0 mm)
+    fCylinder(context, id + "magPocket", {
+        "bottomCenter" : vector(uSp, 27.85 * millimeter, zSp - 24.0 * millimeter),
+        "topCenter"    : vector(uSp, 30.50 * millimeter, zSp - 24.0 * millimeter),
+        "radius"       : magDia / 2
+    });
+    flCuts = append(flCuts, qCreatedBy(id + "magPocket", EntityType.BODY));
+
+    var flangeFinal = doSubtract(context, id + "flangeFinal", qCreatedBy(id + "flangeR", EntityType.BODY), flCuts);
+
+    return { "drum" : drumFinal, "flange" : flangeFinal };
+}
+
+/* -------------------------------------------------------------------------
+ * 3. 03_Berco_Pivot_Injora + 03B_Espacador_Pivo (Self-Locking Pivoting INJORA 35kg Cradle)
+ *    03 prints FLAT on v = -3.5 mm face — 0% supports!
+ *    03B prints UPRIGHT — 0% supports!
+ * ------------------------------------------------------------------------- */
+function buildInjoraPivotCradle(context is Context, id is Id,
+                                uPiv is ValueWithUnits, zPiv is ValueWithUnits,
+                                uInjC is ValueWithUnits, zInjC is ValueWithUnits,
+                                eyU is number, eyZ is number,
+                                exU is number, exZ is number,
+                                suDir is number, szDir is number) returns map
+{
+    // Helper mapping INJORA local (x, y) -> (u, Z)
+    const ptInj = function(xMm is number, yMm is number)
+    {
+        return vector(
+            uInjC + (xMm * exU + yMm * eyU) * millimeter,
+            zInjC + (xMm * exZ + yMm * eyZ) * millimeter
+        );
+    };
+
+    // 1. Main 5.0 mm structural plate (v = -3.5..+1.5 mm) enclosing INJORA ears, radial MG90S slot lug, and pivot hub
+    //    Clears Ø64 spool envelope (+1.3 mm) & Z=20 chassis floor (+1.1 mm) cleanly in both 0 deg and +13.5 deg states!
+    const platePts = [
+        ptInj(-21.8, -35.5),
+        ptInj( 12.2, -29.0),
+        ptInj( 13.0,  29.8),
+        vector(uPiv + 6.5 * millimeter, zPiv),
+        vector(uPiv - 6.5 * millimeter, zPiv),
+        ptInj(-12.5,  29.0),
+        ptInj(-13.2, -13.0),
+        ptInj(-21.2, -17.8),
+        ptInj(-21.8, -35.5)
+    ];
+    var plate = makeExtrudedXZ(context, id + "plate", -3.5 * millimeter, 1.5 * millimeter, platePts);
+
+    // 2. Integral wide pivot barrel (v = -3.5..+30.0 mm, Ø13.0 OD) + hard-stop nose catching chassis buttress at Z = 81.5 mm!
+    //    Extends cleanly upward in +v from flat print bed v = -3.5 mm -> 0% supports!
+    fCylinder(context, id + "pivBarrel", {
+        "bottomCenter" : vector(uPiv, -3.5 * millimeter, zPiv),
+        "topCenter"    : vector(uPiv, 30.0 * millimeter, zPiv),
+        "radius"       : 6.5 * millimeter
+    });
+    // Hard-stop nose pointing -u from pivot barrel (u = 150.5..158.0, Z = 81.5..88.0, v = -3.5..+30.0 -> 0% overhang, clears INJORA!)
+    fCuboid(context, id + "stopNose", {
+        "corner1" : vector(150.5 * millimeter, -3.5 * millimeter, 81.5 * millimeter),
+        "corner2" : vector(uPiv,                30.0 * millimeter, zPiv)
+    });
+
+    var solid = doUnion(context, id + "u", [
+        plate,
+        qCreatedBy(id + "pivBarrel", EntityType.BODY),
+        qCreatedBy(id + "stopNose", EntityType.BODY)
+    ]);
+
+    var cuts = [];
+
+    // 1. Exact INJORA 35kg body pass-through cutout (40.6 x 20.6 mm centered at uInjC, zInjC -> +0.2..0.3 mm/side clearance)
+    const winPts = [
+        ptInj(-10.3, -20.3),
+        ptInj( 10.3, -20.3),
+        ptInj( 10.3,  20.3),
+        ptInj(-10.3,  20.3),
+        ptInj(-10.3, -20.3)
+    ];
+    cuts = append(cuts, makeExtrudedXZ(context, id + "injWin", -5.0 * millimeter, 3.0 * millimeter, winPts));
+
+    // 2. Exact 4x INJORA M3 mounting holes (10.80 x 49.80 mm pitch -> +/-5.40, +/-24.90 mm, Ø 3.2 mm)
+    const hx = [-5.40, 5.40];
+    const hy = [-24.90, 24.90];
+    for (var ix = 0; ix < 2; ix += 1)
+    {
+        for (var iy = 0; iy < 2; iy += 1)
+        {
+            const hp = ptInj(hx[ix], hy[iy]);
+            fCylinder(context, id + ("ih" ~ ix ~ iy), {
+                "bottomCenter" : vector(hp[0], -5.0 * millimeter, hp[1]),
+                "topCenter"    : vector(hp[0],  3.0 * millimeter, hp[1]),
+                "radius"       : 1.60 * millimeter
+            });
+            cuts = append(cuts, qCreatedBy(id + ("ih" ~ ix ~ iy), EntityType.BODY));
+        }
+    }
+
+    // 3. Pivot M4 through-bore (Ø 4.4 mm smooth slip on M4x80 bolt)
+    fCylinder(context, id + "pivH", {
+        "bottomCenter" : vector(uPiv, -5.0 * millimeter, zPiv),
+        "topCenter"    : vector(uPiv, 32.0 * millimeter, zPiv),
+        "radius"       : 2.20 * millimeter
+    });
+    cuts = append(cuts, qCreatedBy(id + "pivH", EntityType.BODY));
+
+    // 4. Positive-Drive Radial Cam-Follower Slot (5.4 mm wide for Ø5.0 mm MG90S crank pin, L = 50.8..65.0 from pivot!)
+    const pSlotA = vector(uPiv + 50.8 * suDir * millimeter, zPiv + 50.8 * szDir * millimeter);
+    const pSlotB = vector(uPiv + 65.0 * suDir * millimeter, zPiv + 65.0 * szDir * millimeter);
+    const sPerpU = -szDir;
+    const sPerpZ =  suDir;
+    const rSlot = 2.70 * millimeter; // 5.4 mm slot width (+0.20 mm/side slip for Ø5.0 mm crank pin!)
+    const slotPoly = [
+        vector(pSlotA[0] - rSlot * sPerpU, pSlotA[1] - rSlot * sPerpZ),
+        vector(pSlotA[0] + rSlot * sPerpU, pSlotA[1] + rSlot * sPerpZ),
+        vector(pSlotB[0] + rSlot * sPerpU, pSlotB[1] + rSlot * sPerpZ),
+        vector(pSlotB[0] - rSlot * sPerpU, pSlotB[1] - rSlot * sPerpZ),
+        vector(pSlotA[0] - rSlot * sPerpU, pSlotA[1] - rSlot * sPerpZ)
+    ];
+    var slotBox = makeExtrudedXZ(context, id + "slBox", -5.0 * millimeter, 3.0 * millimeter, slotPoly);
+    fCylinder(context, id + "slA", {
+        "bottomCenter" : vector(pSlotA[0], -5.0 * millimeter, pSlotA[1]),
+        "topCenter"    : vector(pSlotA[0],  3.0 * millimeter, pSlotA[1]),
+        "radius"       : rSlot
+    });
+    fCylinder(context, id + "slB", {
+        "bottomCenter" : vector(pSlotB[0], -5.0 * millimeter, pSlotB[1]),
+        "topCenter"    : vector(pSlotB[0],  3.0 * millimeter, pSlotB[1]),
+        "radius"       : rSlot
+    });
+    cuts = append(cuts, slotBox);
+    cuts = append(cuts, qCreatedBy(id + "slA", EntityType.BODY));
+    cuts = append(cuts, qCreatedBy(id + "slB", EntityType.BODY));
+
+    var cradleFinal = doSubtract(context, id + "crFinal", solid, cuts);
+
+    // 5. Companion axial centering spacer sleeve on -v side of M4x80 pivot bolt (v = -30.0..-3.8 mm, Ø11 OD / Ø4.4 ID)
+    fCylinder(context, id + "spOut", {
+        "bottomCenter" : vector(uPiv, -30.0 * millimeter, zPiv),
+        "topCenter"    : vector(uPiv,  -3.8 * millimeter, zPiv),
+        "radius"       : 5.5 * millimeter
+    });
+    fCylinder(context, id + "spIn", {
+        "bottomCenter" : vector(uPiv, -31.0 * millimeter, zPiv),
+        "topCenter"    : vector(uPiv,  -3.0 * millimeter, zPiv),
+        "radius"       : 2.20 * millimeter
+    });
+    var spacerFinal = doSubtract(context, id + "spFinal",
+        qCreatedBy(id + "spOut", EntityType.BODY), [qCreatedBy(id + "spIn", EntityType.BODY)]);
+
+    return { "cradle" : cradleFinal, "spacer" : spacerFinal };
+}
+
+/* -------------------------------------------------------------------------
+ * 4. 04_Braco_Cam_MG90S — Positive-Drive Crank Arm on MG90S Horn (Prints FLAT on v = +4.8 mm — 0% supports!)
+ * ------------------------------------------------------------------------- */
+function buildMg90sCrankArm(context is Context, id is Id,
+                            uMg is ValueWithUnits, zMg is ValueWithUnits,
+                            rCrank is ValueWithUnits, curAng is ValueWithUnits) returns Query
+{
+    const dirU = cos(curAng);
+    const dirZ = sin(curAng);
+    const perpU = -dirZ;
+    const perpZ =  dirU;
+
+    const pPinU = uMg + rCrank * dirU;
+    const pPinZ = zMg + rCrank * dirZ;
+
+    // 1. Flat 3.0 mm crank body (v = +1.8..+4.8 mm) connecting MG90S hub (r=4.8) to drive pin boss (r=3.5)
+    fCylinder(context, id + "hub", {
+        "bottomCenter" : vector(uMg, 1.8 * millimeter, zMg),
+        "topCenter"    : vector(uMg, 4.8 * millimeter, zMg),
+        "radius"       : 4.8 * millimeter
+    });
+    fCylinder(context, id + "tip", {
+        "bottomCenter" : vector(pPinU, 1.8 * millimeter, pPinZ),
+        "topCenter"    : vector(pPinU, 4.8 * millimeter, pPinZ),
+        "radius"       : 3.5 * millimeter
+    });
+    const armPoly = [
+        vector(uMg + 4.4 * perpU * millimeter, zMg + 4.4 * perpZ * millimeter),
+        vector(uMg - 4.4 * perpU * millimeter, zMg - 4.4 * perpZ * millimeter),
+        vector(pPinU - 3.3 * perpU * millimeter, pPinZ - 3.3 * perpZ * millimeter),
+        vector(pPinU + 3.3 * perpU * millimeter, pPinZ + 3.3 * perpZ * millimeter),
+        vector(uMg + 4.4 * perpU * millimeter, zMg + 4.4 * perpZ * millimeter)
+    ];
+    var armWeb = makeExtrudedXZ(context, id + "armWeb", 1.8 * millimeter, 4.8 * millimeter, armPoly);
+
+    // 2. Integral Ø 5.0 mm cylindrical drive pin protruding along -v (v = -3.8..+2.0 mm -> engages 5.0 mm cradle slot!)
+    fCylinder(context, id + "pin", {
+        "bottomCenter" : vector(pPinU, -3.8 * millimeter, pPinZ),
+        "topCenter"    : vector(pPinU,  2.0 * millimeter, pPinZ),
+        "radius"       : 2.50 * millimeter
+    });
+
+    var solid = doUnion(context, id + "u", [
+        qCreatedBy(id + "hub", EntityType.BODY),
+        qCreatedBy(id + "tip", EntityType.BODY),
+        armWeb,
+        qCreatedBy(id + "pin", EntityType.BODY)
+    ]);
+
+    // 3. MG90S spline mounting bore (Ø 2.5 mm center screw + Ø 4.9 x 1.6 mm horn hub recess + 2x M1.5 horn tie holes)
+    fCylinder(context, id + "centerScrew", {
+        "bottomCenter" : vector(uMg, 0.5 * millimeter, zMg),
+        "topCenter"    : vector(uMg, 6.0 * millimeter, zMg),
+        "radius"       : 1.25 * millimeter
+    });
+    fCylinder(context, id + "hornSeat", {
+        "bottomCenter" : vector(uMg, 3.2 * millimeter, zMg),
+        "topCenter"    : vector(uMg, 5.5 * millimeter, zMg),
+        "radius"       : 2.50 * millimeter
+    });
+    fCylinder(context, id + "hornPin1", {
+        "bottomCenter" : vector(uMg + 7.0 * dirU * millimeter, 1.0 * millimeter, zMg + 7.0 * dirZ * millimeter),
+        "topCenter"    : vector(uMg + 7.0 * dirU * millimeter, 6.0 * millimeter, zMg + 7.0 * dirZ * millimeter),
+        "radius"       : 0.85 * millimeter
+    });
+    fCylinder(context, id + "hornPin2", {
+        "bottomCenter" : vector(uMg + 11.5 * dirU * millimeter, 1.0 * millimeter, zMg + 11.5 * dirZ * millimeter),
+        "topCenter"    : vector(uMg + 11.5 * dirU * millimeter, 6.0 * millimeter, zMg + 11.5 * dirZ * millimeter),
+        "radius"       : 0.85 * millimeter
+    });
+
+    return doSubtract(context, id + "final", solid, [
+        qCreatedBy(id + "centerScrew", EntityType.BODY),
+        qCreatedBy(id + "hornSeat", EntityType.BODY),
+        qCreatedBy(id + "hornPin1", EntityType.BODY),
+        qCreatedBy(id + "hornPin2", EntityType.BODY)
+    ]);
+}
+
+/* -------------------------------------------------------------------------
+ * 5. 05_Engrenagem_26T_Injora — Live-Derived Exact servo Gear 26T (m=1.50, 25T INJORA spline!)
+ * ------------------------------------------------------------------------- */
+function buildPinion26T(context is Context, id is Id, xAxis is Line,
+                        uIn is ValueWithUnits, zIn is ValueWithUnits) returns Query
+{
+    var g26Ctx = SERVO_GEAR_26T::build();
+    opMergeContexts(context, id + "g26Imp", { "contextFrom" : g26Ctx });
+    var allB = qCreatedBy(id + "g26Imp", EntityType.BODY);
+    var solids = evaluateQuery(context, qBodyType(allB, BodyType.SOLID));
+    var trash = evaluateQuery(context, qSubtraction(allB, qBodyType(allB, BodyType.SOLID)));
+    var g26 = qNothing();
+
+    for (var b in solids)
+    {
+        var bb = evBox3d(context, { "topology" : b, "tight" : true });
+        var dx = bb.maxCorner[0] - bb.minCorner[0];
+        var dz = bb.maxCorner[2] - bb.minCorner[2];
+        if (dx > 38.0 * millimeter && dx < 46.0 * millimeter && dz > 10.0 * millimeter && dz < 18.0 * millimeter)
+        {
+            g26 = b;
+        }
+        else
+        {
+            trash = append(trash, b);
+        }
+    }
+    if (size(trash) > 0)
+    {
+        opDeleteBodies(context, id + "delOther26", { "entities" : qUnion(trash) });
+    }
+
+    // Native servo Gear 26T has +Z axis (gear Z=0..12, hub Z=12..14 w/ spline entering from +Z).
+    // Rotate -90 deg around X -> native +Z maps to +Y (+v), placing gear at v=[-30..-18] & hub at v=[-18..-16]!
+    opTransform(context, id + "place26", {
+        "bodies" : g26,
+        "transform" : transform(vector(uIn, -30.0 * millimeter, zIn)) * rotationAround(xAxis, -90.0 * degree)
+    });
+    return g26;
+}
+
+/* -------------------------------------------------------------------------
+ * 6. Optional Preview of Q2 Integrated Dovetail Base Rail (built on 02_Quadrante_Ancora)
+ * ------------------------------------------------------------------------- */
+function buildQ2DovetailRailPreview(context is Context, id is Id) returns Query
+{
+    fCuboid(context, id + "plinth", {
+        "corner1" : vector(79.0 * millimeter, -41.5 * millimeter,  3.0 * millimeter),
+        "corner2" : vector(181.5 * millimeter, 41.5 * millimeter, 14.0 * millimeter)
+    });
+    var curbP = makeExtrudedYZ(context, id + "curbP", 132.0 * millimeter, 178.0 * millimeter, [
+        vector(37.9, 13.5) * millimeter,
+        vector(41.5, 13.5) * millimeter,
+        vector(41.5, 21.5) * millimeter,
+        vector(35.3, 21.5) * millimeter,
+        vector(35.3, 20.2) * millimeter,
+        vector(37.9, 14.0) * millimeter,
+        vector(37.9, 13.5) * millimeter
+    ]);
+    var curbN = makeExtrudedYZ(context, id + "curbN", 132.0 * millimeter, 178.0 * millimeter, [
+        vector(-41.5, 13.5) * millimeter,
+        vector(-37.9, 13.5) * millimeter,
+        vector(-37.9, 14.0) * millimeter,
+        vector(-35.3, 20.2) * millimeter,
+        vector(-35.3, 21.5) * millimeter,
+        vector(-41.5, 21.5) * millimeter,
+        vector(-41.5, 13.5) * millimeter
+    ]);
+    fCuboid(context, id + "backStop", {
+        "corner1" : vector(177.2 * millimeter, -41.5 * millimeter, 13.5 * millimeter),
+        "corner2" : vector(181.5 * millimeter,  41.5 * millimeter, 21.5 * millimeter)
+    });
+    var solid = doUnion(context, id + "u", [
+        qCreatedBy(id + "plinth", EntityType.BODY), curbP, curbN, qCreatedBy(id + "backStop", EntityType.BODY)
+    ]);
+    var holes = [];
+    const clampV = [-20.0 * millimeter, 20.0 * millimeter];
+    for (var i = 0; i < 2; i += 1)
+    {
+        fCylinder(context, id + ("rh" ~ i), {
+            "bottomCenter" : vector(85.0 * millimeter, clampV[i],  4.0 * millimeter),
+            "topCenter"    : vector(85.0 * millimeter, clampV[i], 15.0 * millimeter),
+            "radius"       : 1.50 * millimeter
+        });
+        holes = append(holes, qCreatedBy(id + ("rh" ~ i), EntityType.BODY));
+    }
+    return doSubtract(context, id + "final", solid, holes);
+}
+
+/* -------------------------------------------------------------------------
+ * 7. Reference Hardware Mockups (Exact Measured INJORA INJS035-360 + MG90S)
+ * ------------------------------------------------------------------------- */
+function buildRefInjora35kg(context is Context, id is Id,
+                            uInjC is ValueWithUnits, zInjC is ValueWithUnits,
+                            eyU is number, eyZ is number,
+                            exU is number, exZ is number) returns Query
+{
+    const ptInj = function(xMm is number, yMm is number)
+    {
+        return vector(
+            uInjC + (xMm * exU + yMm * eyU) * millimeter,
+            zInjC + (xMm * exZ + yMm * eyZ) * millimeter
+        );
+    };
+
+    // Main body (40.20 x 20.00 x 39.79 mm: v = -15.50 .. +24.29 mm)
+    var body = makeExtrudedXZ(context, id + "body", -15.50 * millimeter, 24.29 * millimeter, [
+        ptInj(-10.0, -20.1), ptInj(10.0, -20.1), ptInj(10.0, 20.1), ptInj(-10.0, 20.1), ptInj(-10.0, -20.1)
+    ]);
+    // Mounting flange (54.00 x 19.80 x 2.50 mm: v = -6.01 .. -3.51 mm, flush on cradle -3.5 mm face!)
+    var flange = makeExtrudedXZ(context, id + "flange", -6.01 * millimeter, -3.51 * millimeter, [
+        ptInj(-9.9, -27.0), ptInj(9.9, -27.0), ptInj(9.9, 27.0), ptInj(-9.9, 27.0), ptInj(-9.9, -27.0)
+    ]);
+    // Wire grommet on -Y end (7.2 x 4.0 x 4.0 mm: v = +16.79 .. +20.79 mm)
+    var grom = makeExtrudedXZ(context, id + "grom", 16.79 * millimeter, 20.79 * millimeter, [
+        ptInj(-3.6, -24.1), ptInj(3.6, -24.1), ptInj(3.6, -20.1), ptInj(-3.6, -20.1), ptInj(-3.6, -24.1)
+    ]);
+    // Output 25T spline shaft (Ø 5.76 x 4.0 mm at Y_inj = -9.98 mm: v = -19.50 .. -15.50 mm)
+    const pSp = ptInj(0.0, -9.98);
+    fCylinder(context, id + "spline", {
+        "bottomCenter" : vector(pSp[0], -19.50 * millimeter, pSp[1]),
+        "topCenter"    : vector(pSp[0], -15.40 * millimeter, pSp[1]),
+        "radius"       : 2.88 * millimeter
+    });
+
+    return doUnion(context, id + "u", [body, flange, grom, qCreatedBy(id + "spline", EntityType.BODY)]);
+}
+
+function buildRefMg90s(context is Context, id is Id,
+                       uMg is ValueWithUnits, zMg is ValueWithUnits) returns Query
+{
+    const uC = uMg - 5.5 * millimeter; // body center (22.8 mm long, spline 5.9 mm from +u end)
+    // Body: v = +5.0 .. +27.5 mm (22.5 mm tall), u = uC +/- 11.4, Z = zMg +/- 6.1
+    fCuboid(context, id + "body", {
+        "corner1" : vector(uC - 11.4 * millimeter,  5.0 * millimeter, zMg - 6.1 * millimeter),
+        "corner2" : vector(uC + 11.4 * millimeter, 27.5 * millimeter, zMg + 6.1 * millimeter)
+    });
+    // Mounting flange: 32.2 x 12.2 x 2.5 mm at v = +11.5 .. +14.0 mm (bolts flush onto chassis pedestal v = +14.0!)
+    fCuboid(context, id + "flange", {
+        "corner1" : vector(uC - 16.1 * millimeter, 11.5 * millimeter, zMg - 6.1 * millimeter),
+        "corner2" : vector(uC + 16.1 * millimeter, 14.0 * millimeter, zMg + 6.1 * millimeter)
+    });
+    // Spline boss + shaft pointing -v (v = +2.5 .. +5.1 mm)
+    fCylinder(context, id + "boss", {
+        "bottomCenter" : vector(uMg, 2.5 * millimeter, zMg),
+        "topCenter"    : vector(uMg, 5.1 * millimeter, zMg),
+        "radius"       : 2.4 * millimeter
+    });
+    return doUnion(context, id + "u", [
+        qCreatedBy(id + "body", EntityType.BODY),
+        qCreatedBy(id + "flange", EntityType.BODY),
+        qCreatedBy(id + "boss", EntityType.BODY)
+    ]);
+}
+
+function buildRefHallV1(context is Context, id is Id,
+                        uHall is ValueWithUnits, zHall is ValueWithUnits) returns Query
+{
+    // V1 Breakaway Hall Stick (40.0 x 7.2 x 1.6 mm FR4) bolted on v = +35.0 mm cheek face
+    // U_HALL at uHall (114.0), tip at uHall - 3.5 (110.5), C_HALL at uHall + 11.5, J_HALL at uHall + 20.5, H_HALL at uHall + 32.5 (146.5)
+    fCuboid(context, id + "pcb", {
+        "corner1" : vector(uHall - 3.5 * millimeter, 35.0 * millimeter, zHall - 3.6 * millimeter),
+        "corner2" : vector(uHall + 36.5 * millimeter, 36.6 * millimeter, zHall + 3.6 * millimeter)
+    });
+    // U_HALL DRV5032 SOT-23-3 facing inward (-v) inside sensor window
+    fCuboid(context, id + "uHall", {
+        "corner1" : vector(uHall - 1.5 * millimeter, 33.9 * millimeter, zHall - 1.5 * millimeter),
+        "corner2" : vector(uHall + 1.5 * millimeter, 35.0 * millimeter, zHall + 1.5 * millimeter)
+    });
+    // C_HALL 0805 decoupling cap facing inward (-v)
+    fCuboid(context, id + "cHall", {
+        "corner1" : vector(uHall + 10.5 * millimeter, 33.8 * millimeter, zHall - 0.7 * millimeter),
+        "corner2" : vector(uHall + 12.5 * millimeter, 35.0 * millimeter, zHall + 0.7 * millimeter)
+    });
+    // J_HALL 1x03 2.54mm header on outer +v face
+    fCuboid(context, id + "jHall", {
+        "corner1" : vector(uHall + 16.7 * millimeter, 36.6 * millimeter, zHall - 1.3 * millimeter),
+        "corner2" : vector(uHall + 24.3 * millimeter, 39.1 * millimeter, zHall + 1.3 * millimeter)
+    });
+    var solid = doUnion(context, id + "u", [
+        qCreatedBy(id + "pcb", EntityType.BODY),
+        qCreatedBy(id + "uHall", EntityType.BODY),
+        qCreatedBy(id + "cHall", EntityType.BODY),
+        qCreatedBy(id + "jHall", EntityType.BODY)
+    ]);
+    // H_HALL M3 mounting hole (Ø 3.2 mm)
+    fCylinder(context, id + "hHall", {
+        "bottomCenter" : vector(uHall + 32.5 * millimeter, 34.5 * millimeter, zHall),
+        "topCenter"    : vector(uHall + 32.5 * millimeter, 37.0 * millimeter, zHall),
+        "radius"       : 1.60 * millimeter
+    });
+    return doSubtract(context, id + "final", solid, [qCreatedBy(id + "hHall", EntityType.BODY)]);
+}
+
+function buildRefSpoolMagnet(context is Context, id is Id,
+                             uMag is ValueWithUnits, zMag is ValueWithUnits,
+                             magDia is ValueWithUnits) returns Query
+{
+    const refD = max(2.0 * millimeter, magDia - 0.2 * millimeter);
+    fCylinder(context, id + "mag", {
+        "bottomCenter" : vector(uMag, 28.0 * millimeter, zMag),
+        "topCenter"    : vector(uMag, 30.0 * millimeter, zMag),
+        "radius"       : refD / 2
+    });
+    return qCreatedBy(id + "mag", EntityType.BODY);
+}

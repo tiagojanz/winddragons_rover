@@ -1,6 +1,6 @@
 # Hardware & KiCad Routing Rules
 
-Consult `../.agents/rules/kicad_standards.md` and `../HARDWARE_PINOUT_MEMORY.md` before modifying any PCB, schematic, or hardware generator script in `hardware/`.
+Consult `../.agents/rules/kicad_standards.md`, `../HARDWARE_PINOUT_MEMORY.md`, and `./CAD_MEMORY.md` before modifying any PCB, schematic, Onshape model, or hardware generator script in `hardware/`.
 
 ## Mandatory PCB Routing & Layout Guidelines
 

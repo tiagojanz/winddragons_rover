@@ -308,7 +308,7 @@
       "plot": "gerbers/",
       "pos_files": "",
       "specctra_dsn": "",
-      "step": "Dual_ESP_Carrier.step",
+      "step": "boardV1.step",
       "svg": "",
       "vrml": ""
     },

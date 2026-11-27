@@ -50,8 +50,8 @@ BaseLoraDiagnostics baseLoraDiag;
 uint32_t lastControlTxTime = 0;
 const uint32_t CONTROL_TX_INTERVAL_MS = 100; // 10Hz stream de controlo
 
-// Modo de navegação e controlo UI
-uint8_t currentNavMode = 0; // 0 = MANUAL, 1 = HOLD STATION, 2 = RETURN HOME
+// Modo de navegação e controlo UI (alinhado com MotorStatus 0..5)
+uint8_t currentNavMode = MOTOR_MANUAL;
 uint16_t localCmdId = 1000;
 
 // Botão BOOT
@@ -497,7 +497,10 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
   if (page == BASE_PAGE_CONFIG_WIFI_PASS || page == BASE_PAGE_CONFIG_NAME) {
     bool isNamePage = (page == BASE_PAGE_CONFIG_NAME);
     BaseScreenPage backPage =
-        isNamePage ? BASE_PAGE_CONFIG_MENU : BASE_PAGE_CONFIG_WIFI_SCAN;
+        isNamePage ? BASE_PAGE_CONFIG_MENU
+                   : (wifiConfig.hasSavedNetwork(display.getWifiTargetSsid())
+                          ? BASE_PAGE_CONFIG_WIFI_NET_OPTS
+                          : BASE_PAGE_CONFIG_WIFI_SCAN);
     int8_t dx = joystick.getNavXRepeat();
     int8_t dy = joystick.getNavY();
     bool keyClick = joystick.wasShortClicked();
@@ -544,10 +547,11 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
           // LIGAR: guardar credenciais e conectar
           String targetSsid = display.getWifiTargetSsid();
           String targetPass = display.getWifiPassBuf();
+          bool alreadySaved = wifiConfig.hasSavedNetwork(targetSsid);
           printLog("[UI] A guardar e ligar a rede WiFi: %s\n",
                    targetSsid.c_str());
           display.showWifiConnectingScreen(targetSsid.c_str());
-          wifiConfig.addOrUpdateNetwork(targetSsid, targetPass, true);
+          wifiConfig.addOrUpdateNetwork(targetSsid, targetPass, !alreadySaved);
           bool ok = wifiConfig.connectTo(targetSsid, 8000);
           joystick.disarmNavX();
           if (ok) {
@@ -722,7 +726,12 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
       printLog("[UI] Rover Menu -> Lista de Rovers\n");
     } else if (navX == 1 || clickEnter) {
       if (display.getRoverMenuIdx() == 0) {
-        display.setRoverModeIdx(currentNavMode < 3 ? currentNavMode : 0);
+        FleetRover *selR = fleet.getSelectedRover();
+        uint8_t initMode =
+            (selR && selR->motor_status < 6)
+                ? selR->motor_status
+                : (currentNavMode < 6 ? currentNavMode : MOTOR_MANUAL);
+        display.setRoverModeIdx(initMode);
         display.setPage(BASE_PAGE_ROVER_MODE);
         printLog("[UI] Rover Menu -> Modo\n");
       } else if (display.getRoverMenuIdx() == 1) {
@@ -879,7 +888,7 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
 
   case BASE_PAGE_ROVER_MODE:
     if (navY != 0) {
-      display.setRoverModeIdx((display.getRoverModeIdx() + 3 + navY) % 3);
+      display.setRoverModeIdx((display.getRoverModeIdx() + 6 + navY) % 6);
       forceDisplay = true;
     }
     if (navX == -1 || clickBack) {
@@ -889,16 +898,42 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
     } else if (navX == 1 || clickEnter) {
       uint8_t rId = fleet.getSelectedRoverId();
       uint8_t mIdx = display.getRoverModeIdx();
-      if (mIdx == 0) {
-        currentNavMode = 0;
+      if (mIdx == MOTOR_IDLE) {
+        currentNavMode = MOTOR_IDLE;
+        fleet.queueCommand(rId, ++localCmdId, ACTION_STOP);
+        display.showFeedback("MODO IDLE ENVIADO!", 1500);
+        printLog("[UI] Modo #0 (IDLE / STOP) enviado ao Rover #%u\n", rId);
+      } else if (mIdx == MOTOR_MANUAL) {
+        currentNavMode = MOTOR_MANUAL;
         fleet.queueCommand(rId, ++localCmdId, ACTION_MANUAL);
         display.showFeedback("MODO MANUAL ENVIADO!", 1500);
-        printLog("[UI] Modo #0 enviado ao Rover #%u\n", rId);
-      } else if (mIdx == 1) {
-        currentNavMode = 1;
+        printLog("[UI] Modo #1 (MANUAL) enviado ao Rover #%u\n", rId);
+      } else if (mIdx == MOTOR_HOLDING_STATION) {
+        currentNavMode = MOTOR_HOLDING_STATION;
         fleet.queueCommand(rId, ++localCmdId, ACTION_HOLD_STATION);
         display.showFeedback("MODO HOLD ENVIADO!", 1500);
-        printLog("[UI] Modo #1 enviado ao Rover #%u\n", rId);
+        printLog("[UI] Modo #2 (HOLD) enviado ao Rover #%u\n", rId);
+      } else if (mIdx == MOTOR_ANCHORED) {
+        currentNavMode = MOTOR_ANCHORED;
+        fleet.queueCommand(rId, ++localCmdId, ACTION_DROP_ANCHOR);
+        display.showFeedback("MODO ANCHOR ENVIADO!", 1500);
+        printLog("[UI] Modo #3 (ANCHORED) enviado ao Rover #%u\n", rId);
+      } else if (mIdx == MOTOR_MOVING_TO_TARGET) {
+        FleetRover *r = fleet.getSelectedRover();
+        if (r && (r->target_lat != 0.0 || r->target_lng != 0.0)) {
+          currentNavMode = MOTOR_MOVING_TO_TARGET;
+          int32_t latDeg7 = static_cast<int32_t>(round(r->target_lat * 10000000.0));
+          int32_t lngDeg7 = static_cast<int32_t>(round(r->target_lng * 10000000.0));
+          fleet.queueCommand(rId, ++localCmdId, ACTION_NAVIGATE, 0, 0, latDeg7,
+                             lngDeg7);
+          display.showFeedback("MODO GOTO ENVIADO!", 1500);
+          printLog("[UI] Modo #4 (GOTO) enviado ao Rover #%u (%.6f, %.6f)\n",
+                   rId, r->target_lat, r->target_lng);
+        } else {
+          display.showFeedback("SEM ALVO GPS!", 1500);
+          printLog("[UI] Modo #4 (GOTO) ignorado: Rover #%u sem alvo GPS\n",
+                   rId);
+        }
       } else {
         joystick.disarmNav();
         joystick.wasShortClicked();
@@ -916,7 +951,7 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
     if (bootShort || bootLong) {
       if (display.getRtlConfirmIdx() == 0) {
         uint8_t rId = fleet.getSelectedRoverId();
-        currentNavMode = 2;
+        currentNavMode = MOTOR_RTL;
         fleet.queueCommand(rId, ++localCmdId, ACTION_RTL);
         display.showFeedback("RETURN HOME ENVIADO!", 1500);
         printLog(
@@ -1022,23 +1057,12 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
                  (unsigned)scanned.size());
       } else if ((idx - 1) < nets.size()) {
         String targetSsid = nets[idx - 1].ssid;
-        printLog("[UI] A ligar a rede WiFi guardada: %s\n", targetSsid.c_str());
-        display.showWifiConnectingScreen(targetSsid.c_str());
-        wifiConfig.setDefault(targetSsid);
-        bool ok = wifiConfig.connectTo(targetSsid, 8000);
         joystick.disarmNavX();
-        if (ok) {
-          display.showFeedback("WIFI CONECTADO!", 2000);
-          printLog("[UI] WiFi conectado com sucesso a: %s (%s)\n",
-                   targetSsid.c_str(), wifiConfig.getIPAddress().c_str());
-        } else {
-          wifiConfig.startAccessPoint("WindDragons-Base", "12345678");
-          display.showFeedback("FALHA! MODO AP ATIVO", 2000);
-          printLog("[UI] Falha ao ligar a %s -> Fallback Modo AP\n",
-                   targetSsid.c_str());
-        }
-        display.setPage(BASE_PAGE_CONFIG_WIFI);
+        display.beginWifiNetOptions(targetSsid.c_str(), false);
+        display.setPage(BASE_PAGE_CONFIG_WIFI_NET_OPTS);
         forceDisplay = true;
+        printLog("[UI] WiFi Lista -> Opcoes da Rede '%s'\n",
+                 targetSsid.c_str());
       }
     }
     break;
@@ -1061,22 +1085,14 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
       if (idx < total) {
         const auto &sn = scanned[idx];
         if (wifiConfig.hasSavedNetwork(sn.ssid)) {
-          // Rede conhecida -> Liga-se diretamente com as credenciais guardadas
-          printLog(
-              "[UI] Rede conhecida selecionada no Scan: %s -> A ligar...\n",
-              sn.ssid.c_str());
-          display.showWifiConnectingScreen(sn.ssid.c_str());
-          wifiConfig.setDefault(sn.ssid);
-          bool ok = wifiConfig.connectTo(sn.ssid, 8000);
+          // Rede conhecida -> Abrir Opções da Rede (Ligar, Ordenar, Mudar Pass,
+          // Esquecer)
           joystick.disarmNavX();
-          if (ok) {
-            display.showFeedback("WIFI CONECTADO!", 2000);
-          } else {
-            wifiConfig.startAccessPoint("WindDragons-Base", "12345678");
-            display.showFeedback("FALHA! MODO AP ATIVO", 2000);
-          }
-          display.setPage(BASE_PAGE_CONFIG_WIFI);
+          display.beginWifiNetOptions(sn.ssid.c_str(), true);
+          display.setPage(BASE_PAGE_CONFIG_WIFI_NET_OPTS);
           forceDisplay = true;
+          printLog("[UI] WiFi Scan -> Opcoes da Rede Guardada '%s'\n",
+                   sn.ssid.c_str());
         } else if (sn.open) {
           // Rede aberta sem password -> Guardar e ligar diretamente
           printLog("[UI] Rede aberta selecionada no Scan: %s -> A ligar...\n",
@@ -1105,6 +1121,119 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
           forceDisplay = true;
         }
       }
+    }
+    break;
+  }
+
+  case BASE_PAGE_CONFIG_WIFI_NET_OPTS: {
+    if (navY != 0) {
+      display.setWifiNetOptsIdx((display.getWifiNetOptsIdx() + 4 + navY) % 4);
+      forceDisplay = true;
+    }
+    if (navX == -1 || clickBack) {
+      joystick.disarmNavX();
+      if (display.isWifiNetOptsFromScan()) {
+        display.setPage(BASE_PAGE_CONFIG_WIFI_SCAN);
+      } else {
+        display.setPage(BASE_PAGE_CONFIG_WIFI_LIST);
+      }
+      forceDisplay = true;
+    } else if (navX == 1 || clickEnter) {
+      joystick.disarmNavX();
+      String targetSsid = display.getWifiTargetSsid();
+      uint8_t opt = display.getWifiNetOptsIdx();
+      if (opt == 0) {
+        // 1. Ligar à rede (preserva a ordem de prioridade configurada)
+        printLog("[UI] A ligar a rede WiFi guardada: %s\n", targetSsid.c_str());
+        display.showWifiConnectingScreen(targetSsid.c_str());
+        bool ok = wifiConfig.connectTo(targetSsid, 8000);
+        joystick.disarmNavX();
+        if (ok) {
+          display.showFeedback("WIFI CONECTADO!", 2000);
+          printLog("[UI] WiFi conectado com sucesso a: %s (%s)\n",
+                   targetSsid.c_str(), wifiConfig.getIPAddress().c_str());
+        } else {
+          wifiConfig.startAccessPoint("WindDragons-Base", "12345678");
+          display.showFeedback("FALHA! MODO AP ATIVO", 2000);
+          printLog("[UI] Falha ao ligar a %s -> Fallback Modo AP\n",
+                   targetSsid.c_str());
+        }
+        display.setPage(BASE_PAGE_CONFIG_WIFI);
+        forceDisplay = true;
+      } else if (opt == 1) {
+        // 2. Ordenar prioridade da rede
+        if (display.beginWifiOrder(targetSsid.c_str())) {
+          display.setPage(BASE_PAGE_CONFIG_WIFI_ORDER);
+          printLog("[UI] WiFi Opcoes -> Ordenar Rede '%s'\n",
+                   targetSsid.c_str());
+        } else {
+          display.showFeedback("SO EXISTE 1 REDE!", 1600);
+        }
+        forceDisplay = true;
+      } else if (opt == 2) {
+        // 3. Mudar Password (abre teclado já com a password guardada)
+        String curPass = wifiConfig.getPasswordFor(targetSsid);
+        display.beginWifiPasswordEntry(targetSsid.c_str(), curPass.c_str());
+        display.setPage(BASE_PAGE_CONFIG_WIFI_PASS);
+        forceDisplay = true;
+        printLog("[UI] WiFi Opcoes -> Editar Password de '%s'\n",
+                 targetSsid.c_str());
+      } else {
+        // 4. Esquecer / Apagar Rede
+        wifiConfig.removeNetwork(targetSsid);
+        size_t totalItems = 1 + wifiConfig.getNetworks().size();
+        display.setWifiListIdx(0, totalItems);
+        display.showFeedback("REDE ESQUECIDA!", 1800);
+        printLog("[UI] ★ Rede WiFi '%s' removida da NVS e do SD!\n",
+                 targetSsid.c_str());
+        if (display.isWifiNetOptsFromScan()) {
+          display.setPage(BASE_PAGE_CONFIG_WIFI_SCAN);
+        } else {
+          display.setPage(BASE_PAGE_CONFIG_WIFI_LIST);
+        }
+        forceDisplay = true;
+      }
+    }
+    break;
+  }
+
+  case BASE_PAGE_CONFIG_WIFI_ORDER: {
+    if (display.isWifiOrderSavedActive()) {
+      if (display.isWifiOrderSavedExpired() || navX == -1 || clickBack ||
+          clickEnter) {
+        display.clearWifiOrderSavedFeedback();
+        joystick.disarmNavX();
+        display.setPage(BASE_PAGE_CONFIG_WIFI_NET_OPTS);
+        forceDisplay = true;
+      }
+      break;
+    }
+    if (navY != 0) {
+      if (display.moveWifiOrder(navY)) {
+        forceDisplay = true;
+      }
+    }
+    if (navX == -1 || clickBack) {
+      joystick.disarmNavX();
+      display.showFeedback("ORDENACAO CANCELADA", 1500);
+      display.setPage(BASE_PAGE_CONFIG_WIFI_NET_OPTS);
+      forceDisplay = true;
+      printLog("[UI] WiFi Ordenar cancelado -> Opcoes da Rede\n");
+    } else if (navX == 1 || clickEnter) {
+      joystick.disarmNavX();
+      String targetSsid = display.getWifiTargetSsid();
+      uint8_t newIdx = display.getWifiOrderCurIdx();
+      wifiConfig.setNetworkOrder(targetSsid, newIdx);
+      display.setWifiListIdx((uint8_t)(1 + newIdx),
+                             1 + wifiConfig.getNetworks().size());
+      setRgbColor(0, 60, 0);
+      char fb[32];
+      snprintf(fb, sizeof(fb), "ORDEM #%u GUARDADA!", (unsigned)(newIdx + 1));
+      display.showFeedback(fb, 2500);
+      display.setWifiOrderSavedFeedback(sdCard.isReady(), 1200);
+      forceDisplay = true;
+      printLog("[UI] ★ Ordem WiFi de '%s' definida para #%u\n",
+               targetSsid.c_str(), (unsigned)(newIdx + 1));
     }
     break;
   }
