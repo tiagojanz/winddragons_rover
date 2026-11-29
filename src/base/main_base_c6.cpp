@@ -128,6 +128,7 @@ bool parseHex24(const char *s, uint32_t &outVal) {
 
 void updateC6StatusLed(uint32_t now) {
   static uint32_t lastLedTickMs = 0;
+  static uint32_t lastRgbPushMs = 0;
   static bool blinkPhase = false;
   static uint32_t lastAppliedColor = 0xFFFFFFFF;
   static uint8_t lastAppliedPct = 255;
@@ -154,9 +155,11 @@ void updateC6StatusLed(uint32_t now) {
     activeHex = c6ModeColors[idx];
   }
 
-  if (c6LedForceRefresh || activeHex != lastAppliedColor ||
+  bool periodicRefresh = (now - lastRgbPushMs >= 500);
+  if (c6LedForceRefresh || periodicRefresh || activeHex != lastAppliedColor ||
       activePct != lastAppliedPct) {
     c6LedForceRefresh = false;
+    lastRgbPushMs = now;
     lastAppliedColor = activeHex;
     lastAppliedPct = activePct;
     setRgbHexScaled(activeHex, activePct);

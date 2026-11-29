@@ -28,6 +28,7 @@ RUDDER_GEAR::import(path : "95345844bc45dd6f1a0c4c29", version : "f61c170097c5be
 export const CASE_CLEAR_BOUNDS = { (millimeter) : [0.1, 0.4, 2.0] } as LengthBoundSpec;
 export const PIPE_BORE_BOUNDS  = { (millimeter) : [21.0, 23.6, 25.0] } as LengthBoundSpec;
 export const SLEEVE_CLR_BOUNDS = { (millimeter) : [0.1, 0.3, 1.0] } as LengthBoundSpec;
+export const COUPLER_CLR_BOUNDS = { (millimeter) : [0.05, 0.10, 0.40] } as LengthBoundSpec;
 export const TUBE_BORE_BOUNDS  = { (millimeter) : [9.8, 10.2, 11.0] } as LengthBoundSpec;
 export const SHAFT_X_BOUNDS    = { (millimeter) : [-140.0, -114.0, -85.0] } as LengthBoundSpec;
 export const SHAFT_Y_BOUNDS    = { (millimeter) : [-110.0, -74.0, -55.0] } as LengthBoundSpec;
@@ -55,6 +56,9 @@ export const windDragonsBuoyQuadrantsV2 = defineFeature(function(context is Cont
 
         annotation { "Name" : "Sleeve Radial Clearance" }
         isLength(definition.sleeveRadialClr, SLEEVE_CLR_BOUNDS);
+
+        annotation { "Name" : "Quick Coupler Clearance (08_Trava)" }
+        isLength(definition.couplerClr, COUPLER_CLR_BOUNDS);
 
         annotation { "Name" : "Carbon Tube Socket Bore" }
         isLength(definition.tubeBoreDia, TUBE_BORE_BOUNDS);
@@ -222,8 +226,9 @@ export const windDragonsBuoyQuadrantsV2 = defineFeature(function(context is Cont
             const zWellTop   = definition.wellWallTop;
             const zCollarTop = 187.0 * millimeter + definition.wellLift;
 
-            var qBatOut = upgradeQuadrantWellAndCollar(context, id + "upgQ1", qBateria, 1, 1, 6.399 * degree,
+            var qBatUpg = upgradeQuadrantWellAndCollar(context, id + "upgQ1", qBateria, 1, 1, 6.399 * degree,
                 wellRIn, wellROut, zWellTop, zCollarTop);
+            var qBatOut = buildElectronicsQuadrant(context, id + "placa", qBatUpg, definition.caseClear);
             nameAndColor(context, qBatOut, "01_Quadrante_Bateria", color(0.18, 0.34, 0.62));
 
             var qAncUpg = upgradeQuadrantWellAndCollar(context, id + "upgQ2", qAncoraBase, 1, -1, -83.601 * degree,
@@ -231,9 +236,8 @@ export const windDragonsBuoyQuadrantsV2 = defineFeature(function(context is Cont
             var qAncOut = buildAnchorWinchQuadrant(context, id + "winchPed", qAncUpg, wellROut, definition.useCompactWinchV2);
             nameAndColor(context, qAncOut, "02_Quadrante_Ancora", color(0.88, 0.45, 0.08));
 
-            var qPlaUpg = upgradeQuadrantWellAndCollar(context, id + "upgQ3", qPlaca, -1, 1, 96.399 * degree,
+            var qPlacaOut = upgradeQuadrantWellAndCollar(context, id + "upgQ3", qPlaca, -1, 1, 96.399 * degree,
                 wellRIn, wellROut, zWellTop, zCollarTop);
-            var qPlacaOut = buildElectronicsQuadrant(context, id + "placa", qPlaUpg, definition.caseClear);
             nameAndColor(context, qPlacaOut, "03_Quadrante_Placa", color(0.92, 0.50, 0.12));
 
             var qMotUpg = upgradeQuadrantWellAndCollar(context, id + "upgQ4", qMotorBase, -1, -1, -173.601 * degree,
@@ -255,7 +259,7 @@ export const windDragonsBuoyQuadrantsV2 = defineFeature(function(context is Cont
             xs, ys, sleeveOD, definition.tubeBoreDia);
         nameAndColor(context, sleeveOut, "07_Camisa_Berco_Motor", color(0.95, 0.52, 0.14));
 
-        var couplerOut = buildQuickCoupler(context, id + "coupler", xs, ys);
+        var couplerOut = buildQuickCoupler(context, id + "coupler", xs, ys, definition.couplerClr);
         nameAndColor(context, couplerOut, "08_Trava_Engate_Rapido", color(0.16, 0.68, 0.42));
 
         var sledOut = buildServoSled(context, id + "sled", servoSledFrame);
@@ -520,19 +524,21 @@ function getServoFrame(xm is ValueWithUnits, ym is ValueWithUnits, gearAng is Va
 function getElectronicsBoxTransform() returns Transform
 {
     const zAxis = line(vector(0, 0, 0) * millimeter, vector(0, 0, 1));
-    const rCenter = 131.2 * millimeter;
-    const radAngle = 135 * degree;
-    const boxPos = vector(rCenter * cos(radAngle), rCenter * sin(radAngle), 0 * millimeter);
-    // Align local +X along radial outward (135 deg) and local +Y along tangential
-    return transform(boxPos) * rotationAround(zAxis, 135 * degree);
+    const yAxis = line(vector(0, 0, 0) * millimeter, vector(0, 1, 0));
+    const rCenter = 146.0 * millimeter;
+    const radAngle = 45 * degree;
+    const zBedCenter = 56.0 * millimeter;
+    const boxPos = vector(rCenter * cos(radAngle), rCenter * sin(radAngle), zBedCenter);
+    // Align local +X along radial outward (45 deg, Q1 dark blue), local +Y tangential, and tilt -18 deg
+    // around local +Y so outer (+X) rear is raised relative to inner (-X) front for easy hatch access
+    return transform(boxPos) * rotationAround(zAxis, radAngle) * rotationAround(yAxis, -18 * degree);
 }
 
 /* -------------------------------------------------------------------------
- * 1C. Shared Quadrant Upgrade: Enlarged/Raised Central Well + Extended Hull Slope & Raised Collar
- * Continues the original upper hull slope (dR/dZ = -1.558, 32.7 deg) inward from (R=164, Z=165) up to
- * Z_shelf = 165 + lift (185 mm @ lift=20 -> R=132.84 mm), cutting away the old flat roof at Z=162..165 mm
- * so the flat horizontal shelf shrinks from 51 mm down to ~20 mm (just seating the cinta + lid skirt)
- * and total quadrant height stays Z = 207 mm (fits <= 210 mm build height)!
+ * 1C. Shared Quadrant Upgrade: Enlarged/Raised Central Well + Continuous 32.7-deg Hull Slope to Collar
+ * Continues the exact original upper hull slope (dR/dZ = -1.557349, 32.7 deg) all the way to the collar
+ * (R_in = 110.0 @ Z = 196.06 mm, R_out = 113.0 @ Z = 197.70 mm), eliminating 100% of the flat inner ceiling
+ * overhang (0% printer supports!) while keeping total quadrant height unchanged at Z = 207.0 mm (208.35 mm)!
  * ------------------------------------------------------------------------- */
 function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Query,
                                       xSign is number, ySign is number, bossAngle is ValueWithUnits,
@@ -547,11 +553,13 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
     const y0 = ySign > 0 ? 0.0 * millimeter : -180.0 * millimeter;
     const y1 = ySign > 0 ? 180.0 * millimeter : 0.0 * millimeter;
 
-    const lift = zCollarTop - 187.0 * millimeter; // 20.0 mm default -> Z_collar = 207 mm, Z_shelf = 185 mm
+    const lift = zCollarTop - 187.0 * millimeter; // 20.0 mm default -> Z_collar = 207 mm
 
     // Exact analytical equations of original upper cones from "quadrantes boia" (halfAngle = 57.2948 deg -> tan = 1.557349)
     // Guarantees 0.000 mm coplanar merge with zero steps, seams, or slivers!
-    const slopeRate = 1.557349;
+    const slopeRate  = 1.557349;
+    const zInCollar  = (122.7643 + (224.1426 - 110.0) / slopeRate) * millimeter; // 196.0572 mm (R_in = 110.0)
+    const zOutCollar = (124.4276 + (227.1048 - 113.0) / slopeRate) * millimeter; // 197.6962 mm (R_out = 113.0)
     // Exact asymmetric bulkhead thicknesses per quadrant (from original Q1: Y=3.0 mm, X=2.0 mm, rotated 90 deg per quad)
     const tY = (xSign * ySign > 0) ? 3.0 * millimeter : 2.0 * millimeter;
     const tX = (xSign * ySign > 0) ? 2.0 * millimeter : 3.0 * millimeter;
@@ -569,19 +577,15 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
     if (lift > 0.05 * millimeter)
     {
         const zCutBot = 161.98 * millimeter;
-        const zRoofIn = 162.00 * millimeter + lift;
         const rInBot  = (224.1426 - slopeRate * (161.98 - 122.7643)) * millimeter; // 163.0700 mm
-        const rInTop  = (224.1426 - slopeRate * ((162.0 + (lift / millimeter)) - 122.7643)) * millimeter; // 131.8919 mm @ lift=20
 
         var skCutRoof = newSketchOnPlane(context, id + "skCutRoof", { "sketchPlane" : xzPlane });
         skPolyline(skCutRoof, "cr", {
             "points" : [
                 vector(108.0 * millimeter, zCutBot),
                 vector(rInBot,             zCutBot),
-                vector(rInTop,             zRoofIn),
-                vector(113.5 * millimeter, zRoofIn),
-                vector(113.5 * millimeter, 189.0 * millimeter),
-                vector(108.0 * millimeter, 189.0 * millimeter),
+                vector(110.0 * millimeter, zInCollar),
+                vector(108.0 * millimeter, zInCollar),
                 vector(108.0 * millimeter, zCutBot)
             ]
         });
@@ -655,30 +659,23 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
 
     var addList = [qCut, qWellSector, qCreatedBy(id + "bossCyl", EntityType.BODY), qCreatedBy(id + "extB", EntityType.BODY)];
 
-    // 4. Extended upper hull slope (0.000 mm coplanar with original inner & outer cones!) + compact flat shelf (Z=185)
-    //    + raised collar (Z=182..207) + exact-thickness (3.0 / 2.0 mm) seam closure webs buried at mid-wall of cone!
+    // 4. Continuous 32.7-deg upper hull slope all the way to the collar (0.000 mm flat overhang -> 0% supports!)
+    //    + vertical collar (R=110..113, Z=196.06/197.70..207.0) + exact-thickness (3.0 / 2.0 mm) seam closure webs!
     if (lift > 0.05 * millimeter)
     {
-        const liftMm     = lift / millimeter;
-        const zShelfTop  = 165.0 * millimeter + lift;
-        const zRoofIn    = 162.0 * millimeter + lift;
-        const rOutBase   = (227.1048 - slopeRate * (162.5 - 124.4276)) * millimeter;             // 167.8128 mm @ Z=162.5
-        const rInBase    = (224.1426 - slopeRate * (159.5 - 122.7643)) * millimeter;             // 166.9323 mm @ Z=159.5
-        const rOutTop    = (227.1048 - slopeRate * ((165.0 + liftMm) - 124.4276)) * millimeter;  // 132.7724 mm @ lift=20
-        const rInTop     = (224.1426 - slopeRate * ((162.0 + liftMm) - 122.7643)) * millimeter;  // 131.8919 mm @ lift=20
+        const rOutBase = (227.1048 - slopeRate * (162.5 - 124.4276)) * millimeter; // 167.8128 mm @ Z=162.5
+        const rInBase  = (224.1426 - slopeRate * (159.5 - 122.7643)) * millimeter; // 166.9323 mm @ Z=159.5
 
         var skTop = newSketchOnPlane(context, id + "skTop", { "sketchPlane" : xzPlane });
         skPolyline(skTop, "topShell", {
             "points" : [
-                vector(rInBase,             159.5 * millimeter),
-                vector(rOutBase,            162.5 * millimeter),
-                vector(rOutTop,             zShelfTop),
-                vector(113.0 * millimeter,  zShelfTop),
-                vector(113.0 * millimeter,  zCollarTop),
-                vector(110.0 * millimeter,  zCollarTop),
-                vector(110.0 * millimeter,  zRoofIn),
-                vector(rInTop,              zRoofIn),
-                vector(rInBase,             159.5 * millimeter)
+                vector(rInBase,            159.5 * millimeter),
+                vector(rOutBase,           162.5 * millimeter),
+                vector(113.0 * millimeter, zOutCollar),
+                vector(113.0 * millimeter, zCollarTop),
+                vector(110.0 * millimeter, zCollarTop),
+                vector(110.0 * millimeter, zInCollar),
+                vector(rInBase,            159.5 * millimeter)
             ]
         });
         skSolve(skTop);
@@ -701,14 +698,13 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
 
         // Exact-thickness seam closure webs: flush with R=110.000 collar inner wall & buried mid-wall inside cone (zero protruding edge!)
         const zSeamBot = 160.0 * millimeter;
-        const zSeamTop = zShelfTop - 1.5 * millimeter; // mid-thickness of 3.0 mm top shelf (Z=183.5 @ lift=20)
+        const zMidTop  = 0.5 * (zInCollar + zOutCollar); // 196.877 mm dead-center of collar/cone junction
         const rMidBot  = 0.5 * ((224.1426 - slopeRate * (160.0 - 122.7643)) + (227.1048 - slopeRate * (160.0 - 124.4276))) * millimeter;
-        const rMidTop  = 0.5 * ((224.1426 - slopeRate * ((163.5 + liftMm) - 122.7643)) + (227.1048 - slopeRate * ((163.5 + liftMm) - 124.4276))) * millimeter;
         const seamPts = [
             vector(110.0 * millimeter, zSeamBot),
             vector(rMidBot,            zSeamBot),
-            vector(rMidTop,            zSeamTop),
-            vector(110.0 * millimeter, zSeamTop),
+            vector(111.5 * millimeter, zMidTop),
+            vector(110.0 * millimeter, zInCollar),
             vector(110.0 * millimeter, zSeamBot)
         ];
 
@@ -787,8 +783,6 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
 
     if (lift >= 8.0 * millimeter)
     {
-        const liftMm  = lift / millimeter;
-        const zRoofIn = 162.0 * millimeter + lift;
         const normLen = sqrt(1.0 + slopeRate * slopeRate);
         const cHullIn = 224.1426 + slopeRate * 122.7643;
         const cCut    = cHullIn - 20.0 * normLen; // Exact 20.000 mm parallel offset from inner hull cone (matches original cutout!)
@@ -797,8 +791,8 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
         const rCutBot = 162.0;
         const zCutBot = (cCut - rCutBot) / slopeRate; // 138.899 mm (coplanar with original (161.843, 139.000) slope)
         const rCutTop = 108.0;
-        const zCutTopRaw = (cCut - rCutTop) / slopeRate; // 173.573 mm (hits R=110.0 at Z=172.289 mm -> 9.71 mm web under Z=182 roof)
-        const zRoofCap = (zRoofIn / millimeter) - 7.5;
+        const zCutTopRaw = (cCut - rCutTop) / slopeRate; // 173.573 mm (hits R=110.0 at Z=172.289 mm -> 23.77 mm web under Z=196.06 cone!)
+        const zRoofCap = (zInCollar / millimeter) - 7.5;
         var cutPts = [];
         if (zCutTopRaw <= zRoofCap)
         {
@@ -856,10 +850,9 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
         finalCuts = append(finalCuts, qCreatedBy(id + "extCutX", EntityType.BODY));
 
         // Relocated Ø 4.0 mm M4 seam bolt hole centered in the 20.0 mm sloped band near upper shoulder
-        // At lift=20 mm: (R=136.000, Z=167.479) -> 8.0 mm solid wall to cutout, 8.0 mm to inner hull, 12.5 mm to roof!
-        const rInTop   = 224.1426 - slopeRate * ((162.0 + liftMm) - 122.7643);
-        const rHoleNew = (rInTop + 4.108) * millimeter;
-        const zHoleNew = ((cMid - (rInTop + 4.108)) / slopeRate) * millimeter;
+        // (R=136.000, Z=167.479) -> 8.0 mm solid wall to cutout & inner hull, concentric across all 4 quadrants!
+        const rHoleNew = 136.000 * millimeter;
+        const zHoleNew = ((cMid - 136.000) / slopeRate) * millimeter;
 
         fCylinder(context, id + "newM4Y", {
             "bottomCenter" : vector(xSign * rHoleNew, yStart - 1.5 * millimeter,      zHoleNew),
@@ -897,46 +890,49 @@ function buildAnchorWinchQuadrant(context is Context, id is Id, qAncora is Query
 
     if (useCompactWinchV2)
     {
-        // Floor plinth (u = 79..181.5, v = -41.5..+41.5, Z = 2..14 mm)
+        const winchLift = 25.0 * millimeter; // Raises winch Z_base 14 -> 39 mm for generous rope clearance over Well_Lid_V2
+        const winchBack = 35.0 * millimeter; // Shifts winch +35 mm outward so front clears R=70 well during dovetail slide-out
+
+        // Floor plinth (u = 114..216.5, v = -41.5..+41.5, Z = 2..39 mm)
         fCuboid(context, id + "rPlinth", {
-            "corner1" : vector(79.0 * millimeter, -41.5 * millimeter,  2.0 * millimeter),
-            "corner2" : vector(181.5 * millimeter, 41.5 * millimeter, 14.0 * millimeter)
+            "corner1" : vector(79.0 * millimeter + winchBack, -41.5 * millimeter,  2.0 * millimeter),
+            "corner2" : vector(181.5 * millimeter + winchBack, 41.5 * millimeter, 14.0 * millimeter + winchLift)
         });
-        // Rear 45.5 mm captive 22.6-deg self-supporting dovetail curbs (0.30 mm/side slip clearance to winch sled)
-        var rCurbP = makeExtrudedYZProfile(context, id + "rCurbP", 132.0 * millimeter, 178.0 * millimeter, [
-            vector(37.9, 13.5) * millimeter,
-            vector(41.5, 13.5) * millimeter,
-            vector(41.5, 21.5) * millimeter,
-            vector(35.3, 21.5) * millimeter,
-            vector(35.3, 20.2) * millimeter,
-            vector(37.9, 14.0) * millimeter,
-            vector(37.9, 13.5) * millimeter
+        // Rear 36 mm captive 22.6-deg self-supporting dovetail curbs (0.30 mm/side slip clearance; +8 mm clear of well at slide-out)
+        var rCurbP = makeExtrudedYZProfile(context, id + "rCurbP", 142.0 * millimeter + winchBack, 178.0 * millimeter + winchBack, [
+            vector(37.9 * millimeter, 13.5 * millimeter + winchLift),
+            vector(41.5 * millimeter, 13.5 * millimeter + winchLift),
+            vector(41.5 * millimeter, 21.5 * millimeter + winchLift),
+            vector(35.3 * millimeter, 21.5 * millimeter + winchLift),
+            vector(35.3 * millimeter, 20.2 * millimeter + winchLift),
+            vector(37.9 * millimeter, 14.0 * millimeter + winchLift),
+            vector(37.9 * millimeter, 13.5 * millimeter + winchLift)
         ]);
-        var rCurbN = makeExtrudedYZProfile(context, id + "rCurbN", 132.0 * millimeter, 178.0 * millimeter, [
-            vector(-41.5, 13.5) * millimeter,
-            vector(-37.9, 13.5) * millimeter,
-            vector(-37.9, 14.0) * millimeter,
-            vector(-35.3, 20.2) * millimeter,
-            vector(-35.3, 21.5) * millimeter,
-            vector(-41.5, 21.5) * millimeter,
-            vector(-41.5, 13.5) * millimeter
+        var rCurbN = makeExtrudedYZProfile(context, id + "rCurbN", 142.0 * millimeter + winchBack, 178.0 * millimeter + winchBack, [
+            vector(-41.5 * millimeter, 13.5 * millimeter + winchLift),
+            vector(-37.9 * millimeter, 13.5 * millimeter + winchLift),
+            vector(-37.9 * millimeter, 14.0 * millimeter + winchLift),
+            vector(-35.3 * millimeter, 20.2 * millimeter + winchLift),
+            vector(-35.3 * millimeter, 21.5 * millimeter + winchLift),
+            vector(-41.5 * millimeter, 21.5 * millimeter + winchLift),
+            vector(-41.5 * millimeter, 13.5 * millimeter + winchLift)
         ]);
-        // Rear end-stop wall (seats winch dead-solid at exact u_sp = 114.0 mm)
+        // Rear end-stop wall (seats winch dead-solid at exact u_sp = 149.0 mm)
         fCuboid(context, id + "rStop", {
-            "corner1" : vector(177.2 * millimeter, -41.5 * millimeter, 13.5 * millimeter),
-            "corner2" : vector(181.5 * millimeter,  41.5 * millimeter, 21.5 * millimeter)
+            "corner1" : vector(177.2 * millimeter + winchBack, -41.5 * millimeter, 13.5 * millimeter + winchLift),
+            "corner2" : vector(181.5 * millimeter + winchBack,  41.5 * millimeter, 21.5 * millimeter + winchLift)
         });
         var railBody = doUnion(context, id + "rAdd", [
             qCreatedBy(id + "rPlinth", EntityType.BODY), rCurbP, rCurbN, qCreatedBy(id + "rStop", EntityType.BODY)
         ]);
-        // 2x front top-accessible M3 self-tapping clamping bores (u = 85.0, v = +/-20.0 -> R = 87.3 mm!)
+        // 2x front top-accessible M3 self-tapping clamping bores (u = 120.0, v = +/-20.0)
         var rHoles = [];
         const clampV = [-20.0 * millimeter, 20.0 * millimeter];
         for (var i = 0; i < 2; i += 1)
         {
             fCylinder(context, id + ("rCl" ~ i), {
-                "bottomCenter" : vector(85.0 * millimeter, clampV[i],  4.0 * millimeter),
-                "topCenter"    : vector(85.0 * millimeter, clampV[i], 15.5 * millimeter),
+                "bottomCenter" : vector(85.0 * millimeter + winchBack, clampV[i],  4.0 * millimeter + winchLift),
+                "topCenter"    : vector(85.0 * millimeter + winchBack, clampV[i], 15.5 * millimeter + winchLift),
                 "radius"       : 1.50 * millimeter
             });
             rHoles = append(rHoles, qCreatedBy(id + ("rCl" ~ i), EntityType.BODY));
@@ -1036,13 +1032,13 @@ function buildElectronicsQuadrant(context is Context, id is Id, qPlaca is Query,
     const rIn = caseR + caseClear;
     const rOut = rIn + wall;
 
-    // Cradle Z levels (buoy floor inside surface is Z = 3.0 mm)
-    const zBaseOverlap = 2.0 * millimeter;
-    const zBedTop      = 7.0 * millimeter;  // 4 mm elevation above floor
-    const zWallTop     = 25.0 * millimeter; // 18 mm walls (clears all upper case cutouts >= 33.6 mm)
+    // Cradle local Z levels (z_local = 0 is the tilted bed plane; pedestal extends down to buoy floor Z=2 mm)
+    const zPedestalBot = -85.0 * millimeter;
+    const zBedTop      = 0.0 * millimeter;
+    const zWallTop     = 18.0 * millimeter;
 
     var outerBlock = makeRoundedBoxZ(context, id + "cradleOuter",
-        -outerHalf, outerHalf, -outerHalf, outerHalf, zBaseOverlap, zWallTop, rOut);
+        -outerHalf, outerHalf, -outerHalf, outerHalf, zPedestalBot, zWallTop, rOut);
 
     var innerPocket = makeRoundedBoxZ(context, id + "cradlePocket",
         -innerHalf, innerHalf, -innerHalf, innerHalf, zBedTop, zWallTop + 2.0 * millimeter, rIn);
@@ -1051,26 +1047,24 @@ function buildElectronicsQuadrant(context is Context, id is Id, qPlaca is Query,
     var fingerCut = makeRoundedBoxY(context, id + "fingerCut",
         -22.0 * millimeter, 22.0 * millimeter,
         -outerHalf - 2.0 * millimeter, outerHalf + 2.0 * millimeter,
-        11.0 * millimeter, zWallTop + 4.0 * millimeter,
+        4.0 * millimeter, zWallTop + 4.0 * millimeter,
         3.0 * millimeter);
 
     // +X radial outer wall notch for 05_Gaveta_Bateria ergonomic pinch-pull tabs
-    // Case is placed via Rz(135)*Rx(180): +X_case -> +X_cradle, Y_case[-86..-44] -> Y_cradle[-6..+36],
-    // Z_case[6.3..22.5] -> Z_cradle[16.5..32.7]; +1.5 mm Y and +2.0 mm Z clearance
     var drawerTabCut = makeRoundedBoxZ(context, id + "drawerTabCut",
         innerHalf - 1.0 * millimeter, outerHalf + 3.0 * millimeter,
         -7.5 * millimeter, 37.5 * millimeter,
-        14.5 * millimeter, zWallTop + 2.0 * millimeter,
+        7.5 * millimeter, zWallTop + 2.0 * millimeter,
         2.5 * millimeter);
 
     // 2x Velcro strap pass-through tunnels beneath bed (along local X and local Y)
     fCuboid(context, id + "strapX", {
-        "corner1" : vector(-outerHalf - 2.0 * millimeter, -11.0 * millimeter, 3.2 * millimeter),
-        "corner2" : vector(outerHalf + 2.0 * millimeter, 11.0 * millimeter, 6.2 * millimeter)
+        "corner1" : vector(-outerHalf - 2.0 * millimeter, -11.0 * millimeter, -3.8 * millimeter),
+        "corner2" : vector(outerHalf + 2.0 * millimeter, 11.0 * millimeter, -0.8 * millimeter)
     });
     fCuboid(context, id + "strapY", {
-        "corner1" : vector(-11.0 * millimeter, -outerHalf - 2.0 * millimeter, 3.2 * millimeter),
-        "corner2" : vector(11.0 * millimeter, outerHalf + 2.0 * millimeter, 6.2 * millimeter)
+        "corner1" : vector(-11.0 * millimeter, -outerHalf - 2.0 * millimeter, -3.8 * millimeter),
+        "corner2" : vector(11.0 * millimeter, outerHalf + 2.0 * millimeter, -0.8 * millimeter)
     });
 
     var cradle = doSubtract(context, id + "cradleCut", outerBlock, [
@@ -1086,7 +1080,71 @@ function buildElectronicsQuadrant(context is Context, id is Id, qPlaca is Query,
         "transform" : getElectronicsBoxTransform()
     });
 
-    return doUnion(context, id + "mergePlaca", [qPlaca, cradle]);
+    // Trim pedestal cleanly at buoy floor Z = 2.0 mm & cut vertical 45-deg arch tunnel (0% supports!)
+    fCuboid(context, id + "floorTrim", {
+        "corner1" : vector(-250.0 * millimeter, -250.0 * millimeter, -100.0 * millimeter),
+        "corner2" : vector(250.0 * millimeter, 250.0 * millimeter, 2.0 * millimeter)
+    });
+
+    const rCenter = 146.0 * millimeter;
+    const zAxis = line(vector(0, 0, 0) * millimeter, vector(0, 0, 1));
+    const archXform = transform(vector(rCenter * cos(45 * degree), rCenter * sin(45 * degree), 0 * millimeter))
+        * rotationAround(zAxis, 45 * degree);
+
+    var skUnder = newSketchOnPlane(context, id + "skUnder", {
+        "sketchPlane" : plane(vector(0 * millimeter, -outerHalf - 4.0 * millimeter, 0 * millimeter), vector(0, -1, 0), vector(1, 0, 0))
+    });
+    skPolyline(skUnder, "arch", {
+        "points" : [
+            vector(-30.0 * millimeter, 2.5 * millimeter),
+            vector(-30.0 * millimeter, 12.0 * millimeter),
+            vector(0.0 * millimeter, 42.0 * millimeter),
+            vector(30.0 * millimeter, 12.0 * millimeter),
+            vector(30.0 * millimeter, 2.5 * millimeter),
+            vector(-30.0 * millimeter, 2.5 * millimeter)
+        ]
+    });
+    skSolve(skUnder);
+    opExtrude(context, id + "extUnder", {
+        "entities" : qSketchRegion(id + "skUnder"),
+        "direction" : vector(0, 1, 0),
+        "endBound" : BoundingType.BLIND,
+        "endDepth" : 2 * outerHalf + 8.0 * millimeter
+    });
+    var underArch = qCreatedBy(id + "extUnder", EntityType.BODY);
+    opTransform(context, id + "placeArch", {
+        "bodies" : underArch,
+        "transform" : archXform
+    });
+
+    var cradleTrimmed = doSubtract(context, id + "trimCradle", cradle, [
+        qCreatedBy(id + "floorTrim", EntityType.BODY),
+        underArch
+    ]);
+
+    // Trim pedestal cleanly inside inner buoy hull envelope (bottom fillet + wall) so nothing protrudes outside
+    fCone(context, id + "hkBot", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, 1.5 * millimeter),
+        "topCenter"    : vector(0 * millimeter, 0 * millimeter, 24.0 * millimeter),
+        "bottomRadius" : 208.5 * millimeter,
+        "topRadius"    : 229.0 * millimeter
+    });
+    fCylinder(context, id + "hkMid", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, 23.5 * millimeter),
+        "topCenter"    : vector(0 * millimeter, 0 * millimeter, 110.5 * millimeter),
+        "radius"       : 229.5 * millimeter
+    });
+    var hullKeep = doUnion(context, id + "hkU", [
+        qCreatedBy(id + "hkBot", EntityType.BODY),
+        qCreatedBy(id + "hkMid", EntityType.BODY)
+    ]);
+    opBoolean(context, id + "hullTrim", {
+        "operationType" : BooleanOperationType.INTERSECTION,
+        "tools" : qUnion([cradleTrimmed, hullKeep])
+    });
+    var cradleFinal = qUnion([cradleTrimmed, qCreatedBy(id + "hullTrim", EntityType.BODY)]);
+
+    return doUnion(context, id + "mergePlaca", [qPlaca, cradleFinal]);
 }
 
 /* -------------------------------------------------------------------------
@@ -1101,11 +1159,15 @@ function buildMotorQuadrant(context is Context, id is Id, qMotorBase is Query,
 {
     var addParts = [qMotorBase];
 
-    // 1. Reinforced bottom boss (Z = 0..39.0 mm, Ø80 mm) matching original Sketch 11 + Extrude 12
+    // 1. Reinforced bottom boss (Z = 0..39.0 mm, Ø80 mm) with smooth 5 mm top fillet
     fCylinder(context, id + "botBoss", {
         "bottomCenter" : vector(xs, ys, 0.0 * millimeter),
         "topCenter" : vector(xs, ys, 39.0 * millimeter),
         "radius" : 40.0 * millimeter
+    });
+    opFillet(context, id + "botBossFil", {
+        "entities" : qClosestTo(qCreatedBy(id + "botBoss", EntityType.EDGE), vector(xs + 40.0 * millimeter, ys, 39.0 * millimeter)),
+        "radius" : 5.0 * millimeter
     });
     addParts = append(addParts, qCreatedBy(id + "botBoss", EntityType.BODY));
 
@@ -1124,58 +1186,98 @@ function buildMotorQuadrant(context is Context, id is Id, qMotorBase is Query,
     });
     addParts = append(addParts, qCreatedBy(id + "pipeSpigot", EntityType.BODY));
 
-    // 4 radial gusset ribs stiffening the standpipe onto the Ø80 mm boss (Z = 30..58 mm)
+    // 4 tapered radial gusset ribs stiffening the standpipe onto the Ø80 mm boss (Z = 30..58 mm, smooth 48-deg slope)
     const gussetAngles = [0 * degree, 90 * degree, 180 * degree, 270 * degree];
     const zAxisShaft = line(vector(xs, ys, 0 * millimeter), vector(0, 0, 1));
-    for (var i = 0; i < 4; i += 1)
-    {
-        fCuboid(context, id + ("gus" ~ i), {
-            "corner1" : vector(xs + 15.0 * millimeter, ys - 1.75 * millimeter, 30.0 * millimeter),
-            "corner2" : vector(xs + 34.0 * millimeter, ys + 1.75 * millimeter, 58.0 * millimeter)
-        });
-        var gBody = qCreatedBy(id + ("gus" ~ i), EntityType.BODY);
-        if (i > 0)
-        {
-            opTransform(context, id + ("gusRot" ~ i), {
-                "bodies" : gBody,
-                "transform" : rotationAround(zAxisShaft, gussetAngles[i])
-            });
-        }
-        addParts = append(addParts, gBody);
-    }
+    const plGus = plane(vector(xs, ys - 1.75 * millimeter, 0 * millimeter), vector(0, -1, 0), vector(1, 0, 0));
+    var skGus = newSketchOnPlane(context, id + "skGus", { "sketchPlane" : plGus });
+    skPolyline(skGus, "gPoly", {
+        "points" : [
+            vector(15.0, 30.0) * millimeter,
+            vector(34.0, 30.0) * millimeter,
+            vector(34.0, 39.0) * millimeter,
+            vector(17.0, 58.0) * millimeter,
+            vector(15.0, 58.0) * millimeter,
+            vector(15.0, 30.0) * millimeter
+        ]
+    });
+    skSolve(skGus);
+    opExtrude(context, id + "gus0", {
+        "entities" : qSketchRegion(id + "skGus"),
+        "direction" : vector(0, 1, 0),
+        "endBound" : BoundingType.BLIND,
+        "endDepth" : 3.5 * millimeter
+    });
+    opDeleteBodies(context, id + "delSkGus", { "entities" : qCreatedBy(id + "skGus", EntityType.BODY) });
+    var gBase = qCreatedBy(id + "gus0", EntityType.BODY);
+    opPattern(context, id + "gusPat", {
+        "entities" : gBase,
+        "transforms" : [
+            rotationAround(zAxisShaft, gussetAngles[1]),
+            rotationAround(zAxisShaft, gussetAngles[2]),
+            rotationAround(zAxisShaft, gussetAngles[3])
+        ],
+        "instanceNames" : ["g1", "g2", "g3"]
+    });
+    addParts = append(addParts, gBase);
+    addParts = append(addParts, qCreatedBy(id + "gusPat", EntityType.BODY));
 
-    // 3. Dual-Dovetail Sliding Rail Base + Open-Sky +u Clamping & Jacking Pedestal
+    // 3. Dual-Dovetail Sliding Rail Base + Open-Sky +u Clamping & Jacking Pedestal (R = 5 mm softened corners)
     const zBed = 63.5 * millimeter;
 
-    // 3a. +v rail tower (v = +10.8..+25.5, u = -18.5..+22.0) + support-free 22.6 deg captive dovetail curb
-    fCuboid(context, id + "towP", {
-        "corner1" : vector(-18.5 * millimeter, 10.8 * millimeter, 2.0 * millimeter),
-        "corner2" : vector(22.0 * millimeter, 25.5 * millimeter, zBed)
-    });
-    var curbP = makeExtrudedYZProfile(context, id + "curbP", -18.5 * millimeter, 22.0 * millimeter, [
+    // 3a. +v rail tower (v = +10.8..+25.5, u = -18.5..+22.0, R=5 mm corners) + chamfered 22.6 deg captive dovetail curb
+    var towP = makeRoundedBoxZ(context, id + "towP",
+        -18.5 * millimeter, 22.0 * millimeter,
+        10.8 * millimeter, 25.5 * millimeter,
+        2.0 * millimeter, zBed,
+        5.0 * millimeter);
+    var curbPRaw = makeExtrudedYZProfile(context, id + "curbP", -18.5 * millimeter, 22.0 * millimeter, [
         vector(22.0, 62.5) * millimeter,
         vector(25.5, 62.5) * millimeter,
-        vector(25.5, 71.0) * millimeter,
+        vector(25.5, 68.5) * millimeter,
+        vector(23.0, 71.0) * millimeter,
         vector(19.5, 71.0) * millimeter,
         vector(19.5, 69.8) * millimeter,
         vector(22.0, 63.8) * millimeter,
         vector(22.0, 62.5) * millimeter
     ]);
-
-    // 3b. -v rail tower (v = -45.5..-31.5, u = -18.5..+22.0) + symmetric 22.6 deg captive dovetail curb
-    fCuboid(context, id + "towN", {
-        "corner1" : vector(-18.5 * millimeter, -45.5 * millimeter, 2.0 * millimeter),
-        "corner2" : vector(22.0 * millimeter, -31.5 * millimeter, zBed)
+    var curbPMask = makeRoundedBoxZ(context, id + "curbPMask",
+        -18.5 * millimeter, 22.0 * millimeter,
+        10.8 * millimeter, 25.5 * millimeter,
+        62.0 * millimeter, 72.0 * millimeter,
+        5.0 * millimeter);
+    opBoolean(context, id + "curbPTrim", {
+        "operationType" : BooleanOperationType.INTERSECTION,
+        "tools" : qUnion([curbPRaw, curbPMask])
     });
-    var curbN = makeExtrudedYZProfile(context, id + "curbN", -18.5 * millimeter, 22.0 * millimeter, [
+    var curbP = qUnion([curbPRaw, qCreatedBy(id + "curbPTrim", EntityType.BODY)]);
+
+    // 3b. -v rail tower (v = -45.5..-31.5, u = -18.5..+22.0, R=5 mm corners) + chamfered 22.6 deg captive dovetail curb
+    var towN = makeRoundedBoxZ(context, id + "towN",
+        -18.5 * millimeter, 22.0 * millimeter,
+        -45.5 * millimeter, -31.5 * millimeter,
+        2.0 * millimeter, zBed,
+        5.0 * millimeter);
+    var curbNRaw = makeExtrudedYZProfile(context, id + "curbN", -18.5 * millimeter, 22.0 * millimeter, [
         vector(-45.5, 62.5) * millimeter,
         vector(-42.0, 62.5) * millimeter,
         vector(-42.0, 63.8) * millimeter,
         vector(-39.5, 69.8) * millimeter,
         vector(-39.5, 71.0) * millimeter,
-        vector(-45.5, 71.0) * millimeter,
+        vector(-43.0, 71.0) * millimeter,
+        vector(-45.5, 68.5) * millimeter,
         vector(-45.5, 62.5) * millimeter
     ]);
+    var curbNMask = makeRoundedBoxZ(context, id + "curbNMask",
+        -18.5 * millimeter, 22.0 * millimeter,
+        -45.5 * millimeter, -31.5 * millimeter,
+        62.0 * millimeter, 72.0 * millimeter,
+        5.0 * millimeter);
+    opBoolean(context, id + "curbNTrim", {
+        "operationType" : BooleanOperationType.INTERSECTION,
+        "tools" : qUnion([curbNRaw, curbNMask])
+    });
+    var curbN = qUnion([curbNRaw, qCreatedBy(id + "curbNTrim", EntityType.BODY)]);
 
     // 3c. Connecting rear tie-web between +v and -v towers (u = +18.0..+22.0, v = -32.5..+12.0, Z = 2..63.5)
     fCuboid(context, id + "towTie", {
@@ -1183,26 +1285,28 @@ function buildMotorQuadrant(context is Context, id is Id, qMotorBase is Query,
         "corner2" : vector(22.0 * millimeter, 12.0 * millimeter, zBed)
     });
 
-    // 3d. Open-sky +u clamping pedestal (u = +18.0..+53.5, v = -16.0..+16.0, Z = 2..63.5)
-    fCuboid(context, id + "clampPed", {
-        "corner1" : vector(18.0 * millimeter, -16.0 * millimeter, 2.0 * millimeter),
-        "corner2" : vector(53.5 * millimeter, 16.0 * millimeter, zBed)
-    });
+    // 3d. Open-sky +u clamping pedestal (u = +18.0..+53.5, v = -16.0..+16.0, Z = 2..63.5, R=5 mm corners)
+    var clampPed = makeRoundedBoxZ(context, id + "clampPed",
+        18.0 * millimeter, 53.5 * millimeter,
+        -16.0 * millimeter, 16.0 * millimeter,
+        2.0 * millimeter, zBed,
+        5.0 * millimeter);
 
-    // 3e. Central M3 jacking nut post rising through the open rear fork of the sled (u = +31.0..+40.0, v = -4.8..+4.8, Z = 62.5..72.0)
-    fCuboid(context, id + "jackPost", {
-        "corner1" : vector(31.0 * millimeter, -4.8 * millimeter, zBed - 1.0 * millimeter),
-        "corner2" : vector(40.0 * millimeter, 4.8 * millimeter, 72.0 * millimeter)
-    });
+    // 3e. Central M3 jacking nut post rising through the open rear fork of the sled (R=2 mm corners)
+    var jackPost = makeRoundedBoxZ(context, id + "jackPost",
+        31.0 * millimeter, 40.0 * millimeter,
+        -4.8 * millimeter, 4.8 * millimeter,
+        zBed - 1.0 * millimeter, 72.0 * millimeter,
+        2.0 * millimeter);
 
     var railAdd = doUnion(context, id + "railAdd", [
-        qCreatedBy(id + "towP", EntityType.BODY),
+        towP,
         curbP,
-        qCreatedBy(id + "towN", EntityType.BODY),
+        towN,
         curbN,
         qCreatedBy(id + "towTie", EntityType.BODY),
-        qCreatedBy(id + "clampPed", EntityType.BODY),
-        qCreatedBy(id + "jackPost", EntityType.BODY)
+        clampPed,
+        jackPost
     ]);
 
     // Rail-base subtractions in local frame
@@ -1215,9 +1319,11 @@ function buildMotorQuadrant(context is Context, id is Id, qMotorBase is Query,
         "corner1" : vector(-9.5 * millimeter, -38.3 * millimeter, 57.5 * millimeter),
         "corner2" : vector(9.5 * millimeter, -31.8 * millimeter, zBed + 1.0 * millimeter)
     });
-    fCuboid(context, id + "cableTun", {
-        "corner1" : vector(-8.0 * millimeter, -47.0 * millimeter, 38.0 * millimeter),
-        "corner2" : vector(8.0 * millimeter, -30.0 * millimeter, 54.0 * millimeter)
+    // Support-free circular Ø16 mm servo cable pass-through bore (replaces square window)
+    fCylinder(context, id + "cableTun", {
+        "bottomCenter" : vector(0.0 * millimeter, -47.0 * millimeter, 46.0 * millimeter),
+        "topCenter" : vector(0.0 * millimeter, -30.0 * millimeter, 46.0 * millimeter),
+        "radius" : 8.0 * millimeter
     });
     railCuts = append(railCuts, qCreatedBy(id + "relP", EntityType.BODY));
     railCuts = append(railCuts, qCreatedBy(id + "relN", EntityType.BODY));
@@ -1572,29 +1678,40 @@ function buildMotorSleeveCartridge(context is Context, id is Id,
 
 /* -------------------------------------------------------------------------
  * 6. 08_Trava_Engate_Rapido: Side-Entry Snap-Fit Keyed C-Coupler (+Y entry)
+ *    100% Support-Free: Print UPSIDE-DOWN flat on Z = zTop (108.38 mm)!
+ *    All features (bridge, tangs, pull-tab lip, U-slot, detents) grow vertically from Z = zTop.
  * ------------------------------------------------------------------------- */
 function buildQuickCoupler(context is Context, id is Id,
-                           xs is ValueWithUnits, ys is ValueWithUnits) returns Query
+                           xs is ValueWithUnits, ys is ValueWithUnits,
+                           couplerClr is ValueWithUnits) returns Query
 {
+    const c = couplerClr;
+    const zClr = c + 0.02 * millimeter; // 0.12 mm/side @ c=0.10 -> 0.24 mm total Z play (was 0.60 mm)
+    const zBot = 102.5 * millimeter + zClr;
+    const zTop = 108.5 * millimeter - zClr;
+
     var bridge = makeRoundedBoxZ(context, id + "bridge",
         xs - 21.0 * millimeter, xs + 21.0 * millimeter,
         ys - 13.5 * millimeter, ys + 22.0 * millimeter,
-        102.8 * millimeter, 108.2 * millimeter,
+        zBot, zTop,
         3.0 * millimeter);
 
+    // Drive tangs mating with 05_Engrenagem_26T_V2 slotL (xs-14.0) & slotR (xs+15.5)
     fCuboid(context, id + "tangL", {
-        "corner1" : vector(xs - 19.6 * millimeter, ys - 12.5 * millimeter, 96.3 * millimeter),
-        "corner2" : vector(xs - 14.4 * millimeter, ys + 12.5 * millimeter, 103.0 * millimeter)
+        "corner1" : vector(xs - 19.6 * millimeter, ys - 12.5 * millimeter, 96.2 * millimeter),
+        "corner2" : vector(xs - 14.0 * millimeter - c, ys + 12.5 * millimeter, zBot + 0.2 * millimeter)
     });
     fCuboid(context, id + "tangR", {
-        "corner1" : vector(xs + 15.9 * millimeter, ys - 12.5 * millimeter, 96.3 * millimeter),
-        "corner2" : vector(xs + 19.6 * millimeter, ys + 12.5 * millimeter, 103.0 * millimeter)
+        "corner1" : vector(xs + 15.5 * millimeter + c, ys - 12.5 * millimeter, 96.2 * millimeter),
+        "corner2" : vector(xs + 19.6 * millimeter, ys + 12.5 * millimeter, zBot + 0.2 * millimeter)
     });
 
+    // Support-free pull handle: 100% flush with bridge top (Z = zTop) + downward finger-grip lip
+    // (Y = ys+21.0..26.5 -> +1.0 mm clear of Ø40 clutch, Z = 98.5..zTop -> +5.5 mm clear above 26T gear)
     var handle = makeRoundedBoxZ(context, id + "handle",
         xs - 13.0 * millimeter, xs + 13.0 * millimeter,
-        ys + 16.5 * millimeter, ys + 23.5 * millimeter,
-        102.8 * millimeter, 111.5 * millimeter,
+        ys + 21.0 * millimeter, ys + 26.5 * millimeter,
+        98.5 * millimeter, zTop,
         2.5 * millimeter);
 
     var solid = doUnion(context, id + "cplAdd", [
@@ -1604,13 +1721,16 @@ function buildQuickCoupler(context is Context, id is Id,
         handle
     ]);
 
+    // U-slot mating with 07_Camisa_Berco_Motor neck (X = [xs-8.2, xs+7.2], Y = [ys-7.8, ys+9.0])
+    const slotXMin = xs - 8.2 * millimeter - c;
+    const slotXMax = xs + 7.2 * millimeter + c;
     fCuboid(context, id + "uSlot", {
-        "corner1" : vector(xs - 8.45 * millimeter, ys - 15.5 * millimeter, 101.5 * millimeter),
-        "corner2" : vector(xs + 7.45 * millimeter, ys + 9.25 * millimeter, 109.5 * millimeter)
+        "corner1" : vector(slotXMin, ys - 15.5 * millimeter, 101.5 * millimeter),
+        "corner2" : vector(slotXMax, ys + 9.0 * millimeter + c, 109.5 * millimeter)
     });
     fCuboid(context, id + "uFlare", {
         "corner1" : vector(xs - 9.9 * millimeter, ys - 15.5 * millimeter, 101.5 * millimeter),
-        "corner2" : vector(xs + 8.9 * millimeter, ys - 11.2 * millimeter, 109.5 * millimeter)
+        "corner2" : vector(xs + 8.9 * millimeter, ys - 10.5 * millimeter, 109.5 * millimeter)
     });
 
     var cplCut = doSubtract(context, id + "cplSlot", solid, [
@@ -1618,15 +1738,17 @@ function buildQuickCoupler(context is Context, id is Id,
         qCreatedBy(id + "uFlare", EntityType.BODY)
     ]);
 
+    // Tight snap-fit detents: back edge at ys - 7.95 mm (0.15 mm from neck -Y face @ ys - 7.80 mm),
+    // 0.30 mm radial snap interference per side @ c=0.10 (r=0.40 mm protruding into slot)
     fCylinder(context, id + "detL", {
-        "bottomCenter" : vector(xs - 8.45 * millimeter, ys - 9.4 * millimeter, 103.0 * millimeter),
-        "topCenter" : vector(xs - 8.45 * millimeter, ys - 9.4 * millimeter, 108.0 * millimeter),
-        "radius" : 0.45 * millimeter
+        "bottomCenter" : vector(slotXMin, ys - 8.35 * millimeter, zBot + 0.15 * millimeter),
+        "topCenter" : vector(slotXMin, ys - 8.35 * millimeter, zTop - 0.15 * millimeter),
+        "radius" : 0.40 * millimeter
     });
     fCylinder(context, id + "detR", {
-        "bottomCenter" : vector(xs + 7.45 * millimeter, ys - 9.4 * millimeter, 103.0 * millimeter),
-        "topCenter" : vector(xs + 7.45 * millimeter, ys - 9.4 * millimeter, 108.0 * millimeter),
-        "radius" : 0.45 * millimeter
+        "bottomCenter" : vector(slotXMax, ys - 8.35 * millimeter, zBot + 0.15 * millimeter),
+        "topCenter" : vector(slotXMax, ys - 8.35 * millimeter, zTop - 0.15 * millimeter),
+        "radius" : 0.40 * millimeter
     });
 
     return doUnion(context, id + "cplFinal", [
@@ -1644,13 +1766,13 @@ function buildReferenceHardware(context is Context, id is Id,
                                 servoFrame is Transform, servoSledFrame is Transform,
                                 meshOffset is ValueWithUnits, skipElectronicsBox is boolean)
 {
-    // 1. REF_Caixa_V1 (107.6 x 107.6 x 50.0 mm seated in electronics cradle at Z = 7..57 mm)
+    // 1. REF_Caixa_V1 (107.6 x 107.6 x 60.0 mm seated in tilted electronics cradle)
     if (!skipElectronicsBox)
     {
         var refBox = makeRoundedBoxZ(context, id + "box",
             -53.8 * millimeter, 53.8 * millimeter,
             -53.8 * millimeter, 53.8 * millimeter,
-            7.0 * millimeter, 57.0 * millimeter,
+            0.0 * millimeter, 60.0 * millimeter,
             4.5 * millimeter);
         opTransform(context, id + "placeBox", {
             "bodies" : refBox,

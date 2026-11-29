@@ -30,7 +30,7 @@ export const JOY_DIA_BOUNDS  = { (millimeter) : [16.0, 24.8, 32.0] } as LengthBo
 export const SMA_DIA_BOUNDS  = { (millimeter) : [5.0, 6.5, 10.0] } as LengthBoundSpec;
 export const SMA_FLAT_BOUNDS = { (millimeter) : [4.5, 5.8, 9.5] } as LengthBoundSpec;
 export const BOSS_BORE_BOUNDS = { (millimeter) : [2.5, 2.9, 4.5] } as LengthBoundSpec;
-export const BACK_DEPTH_BOUNDS = { (millimeter) : [21.0, 32.0, 50.0] } as LengthBoundSpec;
+export const BACK_DEPTH_BOUNDS = { (millimeter) : [21.0, 42.0, 55.0] } as LengthBoundSpec;
 export const SCREW_LEN_BOUNDS  = { (millimeter) : [8.0, 12.0, 35.0] } as LengthBoundSpec;
 export const DRAWER_OPEN_BOUNDS = { (millimeter) : [0.0, 0.0, 80.0] } as LengthBoundSpec;
 
@@ -160,9 +160,10 @@ export const windDragonsCarrierV1Case = defineFeature(function(context is Contex
             if (definition.includeBatteryDrawer)
             {
                 const dx = definition.drawerOpenOffset;
+                const zBatBot = zBackFloor - 21.7 * millimeter; // zFloorTop + 0.1 mm
                 fCuboid(context, id + "refBat", {
-                    "corner1" : vector(28.0 * millimeter + dx, -82.0 * millimeter, 8.0 * millimeter),
-                    "corner2" : vector(100.0 * millimeter + dx, -48.0 * millimeter, 27.0 * millimeter)
+                    "corner1" : vector(28.0 * millimeter + dx, -82.0 * millimeter, zBatBot),
+                    "corner2" : vector(100.0 * millimeter + dx, -48.0 * millimeter, zBatBot + 19.0 * millimeter)
                 });
                 nameAndColor(context, qCreatedBy(id + "refBat", EntityType.BODY), "REF_Bateria_2S_2200", color(0.15, 0.15, 0.18));
             }
@@ -389,10 +390,10 @@ function buildBackTray(context is Context, id is Id,
         cuts = append(cuts, qCreatedBy(id + ("cbore" ~ i), EntityType.BODY));
     }
 
+    const zSlotMin = zBackFloor - 23.7 * millimeter; // 15.5 mm at 42 mm depth (clears PCB Hall sensor & headers)
     if (includeBatteryDrawer)
     {
-        // +X side drawer opening (Z=[6.0..zBackFloor], Y=[-85.0..-45.0] clears M3 standoffs & GPS)
-        const zSlotMin = 6.0 * millimeter;
+        // +X side drawer opening (Z=[zSlotMin..zBackFloor], Y=[-85.0..-45.0] clears M3 standoffs & GPS)
         const ySlotMin = -85.0 * millimeter;
         const ySlotMax = -45.0 * millimeter;
 
@@ -441,8 +442,7 @@ function buildBackTray(context is Context, id is Id,
     }
 
     // Add internal drawer guide rails & rear spring abutment post on zBackFloor (0% supports!)
-    const railH = 19.0 * millimeter; // Z = [zBackFloor - 19.0 .. zBackFloor], e.g. [10.2 .. 29.2]
-    const zRailMin = zBackFloor - railH;
+    const zRailMin = zSlotMin + 1.0 * millimeter;
     var drwAddParts = [trayCut];
 
     // -Y and +Y longitudinal guide rails (clear of X=101 inner wall, X=[24.0..101.0])
@@ -458,9 +458,9 @@ function buildBackTray(context is Context, id is Id,
     });
     drwAddParts = append(drwAddParts, qCreatedBy(id + "railPos", EntityType.BODY));
 
-    // Central rear spring abutment post (+X face at X=19.0 mm; preloads compliant spring by 6 mm)
+    // Central rear spring abutment post (+X face at X=19.0 mm; preloads compliant spring by 3 mm)
     fCuboid(context, id + "sprPost", {
-        "corner1" : vector(15.0 * millimeter, -70.0 * millimeter, 8.0 * millimeter),
+        "corner1" : vector(15.0 * millimeter, -70.0 * millimeter, zSlotMin + 0.5 * millimeter),
         "corner2" : vector(19.0 * millimeter, -60.0 * millimeter, zBackFloor + 0.4 * millimeter)
     });
     drwAddParts = append(drwAddParts, qCreatedBy(id + "sprPost", EntityType.BODY));
@@ -468,16 +468,18 @@ function buildBackTray(context is Context, id is Id,
     var trayWithGuides = doUnion(context, id + "addDrwGuides", drwAddParts);
 
     // Re-cut latch pockets into the newly added guide rails
+    const zPktBot = zSlotMin + 4.0 * millimeter;
+    const zPktTop = zSlotMin + 17.0 * millimeter;
     var railPkts = [];
     fCuboid(context, id + "railPktNeg", {
-        "corner1" : vector(94.5 * millimeter, -86.6 * millimeter, 10.0 * millimeter),
-        "corner2" : vector(98.5 * millimeter, -84.8 * millimeter, 23.0 * millimeter)
+        "corner1" : vector(94.5 * millimeter, -86.6 * millimeter, zPktBot),
+        "corner2" : vector(98.5 * millimeter, -84.8 * millimeter, zPktTop)
     });
     railPkts = append(railPkts, qCreatedBy(id + "railPktNeg", EntityType.BODY));
 
     fCuboid(context, id + "railPktPos", {
-        "corner1" : vector(94.5 * millimeter, -45.2 * millimeter, 10.0 * millimeter),
-        "corner2" : vector(98.5 * millimeter, -43.4 * millimeter, 23.0 * millimeter)
+        "corner1" : vector(94.5 * millimeter, -45.2 * millimeter, zPktBot),
+        "corner2" : vector(98.5 * millimeter, -43.4 * millimeter, zPktTop)
     });
     railPkts = append(railPkts, qCreatedBy(id + "railPktPos", EntityType.BODY));
 
@@ -838,13 +840,13 @@ function buildBatteryDrawer(context is Context, id is Id,
                             drawerOpenOffset is ValueWithUnits) returns Query
 {
     const dx = drawerOpenOffset;
-    const zBot = 6.3 * millimeter;
-    const zFloorTop = 7.9 * millimeter;            // 1.6 mm floor; 20.2 mm clear to 28.1 mm for 19 mm LiPo
-    const zWallTop = zBackFloor - 0.8 * millimeter; // 28.4 mm at default 32 mm depth
-    const zFaceTop = zBackFloor - 0.4 * millimeter; // 28.8 mm
+    const zBot = zBackFloor - 23.4 * millimeter;     // 15.8 mm at 42 mm depth (0.3 mm above zSlotMin)
+    const zFloorTop = zBot + 1.6 * millimeter;       // 17.4 mm; 21.0 mm clear to 38.4 mm for 19 mm LiPo
+    const zWallTop = zBackFloor - 0.8 * millimeter;  // 38.4 mm at default 42 mm depth
+    const zFaceTop = zBackFloor - 0.4 * millimeter;  // 38.8 mm
 
-    const yMin = -84.6 * millimeter;
-    const yMax = -45.4 * millimeter;
+    const yMin = -84.85 * millimeter; // 0.15 mm/side snug sliding fit inside 40.0 mm slot/rails
+    const yMax = -45.15 * millimeter;
     const wallT = 2.0 * millimeter;
 
     const xRear = 24.0 * millimeter + dx;
@@ -899,8 +901,9 @@ function buildBatteryDrawer(context is Context, id is Id,
     // Cut arched finger-pinch relief notches at +/-Y ends of faceplate (arch prints cleanly without 90-deg overhang)
     const xPinchStart = xFaceIn - 0.5 * millimeter;
     const xPinchDepth = (xFaceOut + 0.5 * millimeter) - xPinchStart;
-    const zArchBase = 22.5 * millimeter;
-    const zArchTop  = 26.2 * millimeter;
+    const zArchBase = zBot + 16.2 * millimeter; // 32.0 mm at 42 mm depth
+    const zArchMid  = zArchBase + 2.6 * millimeter;
+    const zArchTop  = zArchBase + 3.7 * millimeter;
 
     var skPinch = newSketchOnPlane(context, id + "skPinch", {
         "sketchPlane" : plane(vector(xPinchStart, 0 * millimeter, 0 * millimeter), vector(1, 0, 0), vector(0, 1, 0))
@@ -912,7 +915,7 @@ function buildBatteryDrawer(context is Context, id is Id,
     });
     skArc(skPinch, "pnArc", {
         "start" : vector(yMin - 0.5 * millimeter, zArchTop),
-        "mid"   : vector(yMin + 2.1 * millimeter, 25.1 * millimeter),
+        "mid"   : vector(yMin + 2.1 * millimeter, zArchMid),
         "end"   : vector(yMin + 3.2 * millimeter, zArchBase)
     });
     skLineSegment(skPinch, "pnR", {
@@ -931,7 +934,7 @@ function buildBatteryDrawer(context is Context, id is Id,
     });
     skArc(skPinch, "ppArc", {
         "start" : vector(yMax + 0.5 * millimeter, zArchTop),
-        "mid"   : vector(yMax - 2.1 * millimeter, 25.1 * millimeter),
+        "mid"   : vector(yMax - 2.1 * millimeter, zArchMid),
         "end"   : vector(yMax - 3.2 * millimeter, zArchBase)
     });
     skLineSegment(skPinch, "ppL", {
@@ -958,8 +961,8 @@ function buildBatteryDrawer(context is Context, id is Id,
     //    arms sit on zBot (6.3 mm) for 0% support printing.
     var springParts = [bodyTrimmed];
     const armT = 1.3 * millimeter;
-    const zLatchTop = 22.5 * millimeter;
-    const zToothBot = 10.5 * millimeter;
+    const zLatchTop = zArchBase;
+    const zToothBot = zBot + 4.2 * millimeter;
 
     // -Y latch arm, +Y latch arm (1.3 mm flexure inside case), ergonomic rounded finger pads, & ramped teeth
     fCuboid(context, id + "armNeg", {
@@ -1065,11 +1068,11 @@ function buildBatteryDrawer(context is Context, id is Id,
     });
     springParts = append(springParts, qCreatedBy(id + "extTeeth", EntityType.BODY));
 
-    // 6. Rear wavy serpentine ejector spring (0.90 mm thin ribbon, Z = [6.3 .. 11.8] mm, 0% supports)
-    //    Bends in pure cantilever flexure rather than truss compression, suitable for ABS
-    const zSprTop = 11.8 * millimeter;
-    const xPadMin = 13.5 * millimeter + dx;
-    const xPadMax = 15.0 * millimeter + dx;
+    // 6. Rear wavy serpentine ejector spring (0.90 mm thin ribbon, Z = [zBot .. zBot + 5.5] mm, 0% supports)
+    //    3.0 mm preload/travel vs X = 19.0 mm post (low stress in ABS, crisp pop-out)
+    const zSprTop = zBot + 5.5 * millimeter;
+    const xPadMin = 16.0 * millimeter + dx;
+    const xPadMax = 17.5 * millimeter + dx;
 
     fCuboid(context, id + "sprPad", {
         "corner1" : vector(xPadMin, -70.0 * millimeter, zBot),
@@ -1078,37 +1081,100 @@ function buildBatteryDrawer(context is Context, id is Id,
     springParts = append(springParts, qCreatedBy(id + "sprPad", EntityType.BODY));
 
     const yCenter = -65.0 * millimeter;
-    const halfSprW = 0.45 * millimeter; // 0.90 mm total ribbon thickness
+    const hSpr = 0.45 * millimeter;  // 0.90 mm total ribbon thickness
+    const rSpr = 2.30 * millimeter;  // centerline bend radius (R_in = 1.85 mm, R_out = 2.75 mm)
+    const rOut = rSpr + hSpr;
+    const rIn  = rSpr - hSpr;
+    const s45  = 0.70710678;
+
     var skSpr = newSketchOnPlane(context, id + "skSpr", {
         "sketchPlane" : plane(vector(0 * millimeter, 0 * millimeter, zBot), vector(0, 0, 1), vector(1, 0, 0))
     });
     for (var sIdx = 0; sIdx < 2; sIdx += 1)
     {
-        const side = (sIdx == 0) ? -1 : 1;
-        const cPts = [
-            vector(xRear + 0.5 * millimeter,    yCenter + side * 17.0 * millimeter),
-            vector(xPadMax + 0.8 * millimeter,  yCenter + side * 13.5 * millimeter),
-            vector(xRear - 2.0 * millimeter,    yCenter + side * 8.5 * millimeter),
-            vector(xPadMax - 0.3 * millimeter,  yCenter + side * 3.5 * millimeter)
-        ];
-        var segN = [];
-        for (var k = 0; k < 3; k += 1)
-        {
-            const d = cPts[k + 1] - cPts[k];
-            segN = append(segN, normalize(vector(-d[1], d[0])) * halfSprW);
-        }
-        var polyPts = [
-            cPts[0] + segN[0],
-            cPts[1] + normalize(segN[0] + segN[1]) * halfSprW,
-            cPts[2] + normalize(segN[1] + segN[2]) * halfSprW,
-            cPts[3] + segN[2],
-            cPts[3] - segN[2],
-            cPts[2] - normalize(segN[1] + segN[2]) * halfSprW,
-            cPts[1] - normalize(segN[0] + segN[1]) * halfSprW,
-            cPts[0] - segN[0],
-            cPts[0] + segN[0]
-        ];
-        skPolyline(skSpr, "wave" ~ sIdx, { "points" : polyPts });
+        const s = (sIdx == 0) ? -1 : 1;
+        const p = "w" ~ sIdx ~ "_";
+        const x1 = 19.2 * millimeter + dx;
+        const x2 = 20.8 * millimeter + dx;
+        const x3 = 19.1 * millimeter + dx;
+
+        // Outer/top offset path from rear post to sprPad
+        skLineSegment(skSpr, p ~ "L1", {
+            "start" : vector(xRear + 0.5 * millimeter, yCenter + s * (17.0 * millimeter + hSpr)),
+            "end"   : vector(x1, yCenter + s * (17.0 * millimeter + hSpr))
+        });
+        skArc(skSpr, p ~ "A1", {
+            "start" : vector(x1, yCenter + s * (17.0 * millimeter + hSpr)),
+            "mid"   : vector(x1 - rOut, yCenter + s * 14.7 * millimeter),
+            "end"   : vector(x1, yCenter + s * (12.4 * millimeter - hSpr))
+        });
+        skLineSegment(skSpr, p ~ "L2", {
+            "start" : vector(x1, yCenter + s * (12.4 * millimeter - hSpr)),
+            "end"   : vector(x2, yCenter + s * (12.4 * millimeter - hSpr))
+        });
+        skArc(skSpr, p ~ "A2", {
+            "start" : vector(x2, yCenter + s * (12.4 * millimeter - hSpr)),
+            "mid"   : vector(x2 + rIn, yCenter + s * 10.1 * millimeter),
+            "end"   : vector(x2, yCenter + s * (7.8 * millimeter + hSpr))
+        });
+        skLineSegment(skSpr, p ~ "L3", {
+            "start" : vector(x2, yCenter + s * (7.8 * millimeter + hSpr)),
+            "end"   : vector(x3, yCenter + s * (7.8 * millimeter + hSpr))
+        });
+        skArc(skSpr, p ~ "A3", {
+            "start" : vector(x3, yCenter + s * (7.8 * millimeter + hSpr)),
+            "mid"   : vector(x3 - rOut * s45, yCenter + s * (5.5 * millimeter + rOut * s45)),
+            "end"   : vector(x3 - rOut, yCenter + s * 5.5 * millimeter)
+        });
+        skLineSegment(skSpr, p ~ "L4", {
+            "start" : vector(x3 - rOut, yCenter + s * 5.5 * millimeter),
+            "end"   : vector(x3 - rOut, yCenter + s * 3.5 * millimeter)
+        });
+
+        // Cap at sprPad
+        skLineSegment(skSpr, p ~ "C1", {
+            "start" : vector(x3 - rOut, yCenter + s * 3.5 * millimeter),
+            "end"   : vector(x3 - rIn, yCenter + s * 3.5 * millimeter)
+        });
+
+        // Inner/bottom offset path back to rear post
+        skLineSegment(skSpr, p ~ "L5", {
+            "start" : vector(x3 - rIn, yCenter + s * 3.5 * millimeter),
+            "end"   : vector(x3 - rIn, yCenter + s * 5.5 * millimeter)
+        });
+        skArc(skSpr, p ~ "A4", {
+            "start" : vector(x3 - rIn, yCenter + s * 5.5 * millimeter),
+            "mid"   : vector(x3 - rIn * s45, yCenter + s * (5.5 * millimeter + rIn * s45)),
+            "end"   : vector(x3, yCenter + s * (7.8 * millimeter - hSpr))
+        });
+        skLineSegment(skSpr, p ~ "L6", {
+            "start" : vector(x3, yCenter + s * (7.8 * millimeter - hSpr)),
+            "end"   : vector(x2, yCenter + s * (7.8 * millimeter - hSpr))
+        });
+        skArc(skSpr, p ~ "A5", {
+            "start" : vector(x2, yCenter + s * (7.8 * millimeter - hSpr)),
+            "mid"   : vector(x2 + rOut, yCenter + s * 10.1 * millimeter),
+            "end"   : vector(x2, yCenter + s * (12.4 * millimeter + hSpr))
+        });
+        skLineSegment(skSpr, p ~ "L7", {
+            "start" : vector(x2, yCenter + s * (12.4 * millimeter + hSpr)),
+            "end"   : vector(x1, yCenter + s * (12.4 * millimeter + hSpr))
+        });
+        skArc(skSpr, p ~ "A6", {
+            "start" : vector(x1, yCenter + s * (12.4 * millimeter + hSpr)),
+            "mid"   : vector(x1 - rIn, yCenter + s * 14.7 * millimeter),
+            "end"   : vector(x1, yCenter + s * (17.0 * millimeter - hSpr))
+        });
+        skLineSegment(skSpr, p ~ "L8", {
+            "start" : vector(x1, yCenter + s * (17.0 * millimeter - hSpr)),
+            "end"   : vector(xRear + 0.5 * millimeter, yCenter + s * (17.0 * millimeter - hSpr))
+        });
+
+        // Cap at rear post
+        skLineSegment(skSpr, p ~ "C2", {
+            "start" : vector(xRear + 0.5 * millimeter, yCenter + s * (17.0 * millimeter - hSpr)),
+            "end"   : vector(xRear + 0.5 * millimeter, yCenter + s * (17.0 * millimeter + hSpr))
+        });
     }
     skSolve(skSpr);
 

@@ -1666,16 +1666,16 @@ void loop() {
                    depth = 0, ancSt = 0;
           long lat7 = 0, lng7 = 0, hallPulses = -1;
           float batA = 0.0f, spd = 0.0f, head = 0.0f, rssi = 0.0f, snr = 0.0f;
-          int rud = 0, thr = 0, winch = 0, rack = 0;
+          int rud = 0, thr = 0, winch = 0, rack = 0, topLimit = -1;
           char rfSt[32] = "OK";
 
           int parsed =
               sscanf(rxBuf + 5,
                      "%u:%u:%f:%u:%ld:%ld:%f:%f:%u:%u:%u:%d:%d:%d:%d:%"
-                     "u:%31[^:]:%f:%f:%u:%ld",
+                     "u:%31[^:]:%f:%f:%u:%ld:%d",
                      &seq, &batMv, &batA, &batPct, &lat7, &lng7, &spd, &head,
                      &sats, &fix, &motSt, &rud, &thr, &winch, &rack, &depth,
-                     rfSt, &rssi, &snr, &ancSt, &hallPulses);
+                     rfSt, &rssi, &snr, &ancSt, &hallPulses, &topLimit);
           if (parsed >= 10) {
             battery.setValues(batMv, batA, (uint8_t)batPct);
             if (!gps.isHardwareLocked() && !gps.hasFix()) {
@@ -1690,14 +1690,15 @@ void loop() {
             int8_t effThr = joyActive ? actuators.getThrottle() : (int8_t)thr;
             int8_t effRud = joyActive ? actuators.getRudder() : (int8_t)rud;
             actuators.setValues(effThr, effRud, winch, rack > 0, (uint8_t)ancSt,
-                                (uint16_t)depth, hallPulses);
+                                (uint16_t)depth, hallPulses, (int8_t)topLimit);
             currentMotorStatus = (uint8_t)motSt;
             currentLoraRssi = (int16_t)rssi;
             currentLoraSnr = snr;
             strncpy(loraStatusStr, rfSt, sizeof(loraStatusStr) - 1);
             printLog("[LAFVIN ROVER] <<< PONG #%u: Bat=%.2fV / %.2fA (%u%%) | "
-                     "LoRa=%s (RSSI=%.1f) | Fix=%u Sats=%u\n",
-                     seq, batMv / 1000.0f, batA, batPct, rfSt, rssi, fix, sats);
+                     "LoRa=%s (RSSI=%.1f) | Fix=%u Sats=%u | Lim=%d(p=%d)\n",
+                     seq, batMv / 1000.0f, batA, batPct, rfSt, rssi, fix, sats,
+                     topLimit, parsed);
           }
         } else if (strncmp(rxBuf, "LORA_STAT:", 10) == 0) {
           lastUartRxTime = now;
@@ -1808,6 +1809,7 @@ void loop() {
 
   // 5b. Atualizar LED NeoPixel onboard (GPIO 8) conforme modo e intensidade C6
   static uint32_t lastLafvinLedHash = 0xFFFFFFFFUL;
+  static uint32_t lastLafvinLedPushMs = 0;
   uint8_t c6Brt = roverConfig.getC6LedBrightness();
   uint8_t mIdx = (currentMotorStatus < 7) ? currentMotorStatus : 0;
   bool blinkOff =
@@ -1818,8 +1820,9 @@ void loop() {
                          : 0;
   uint32_t curLedHash = ((uint32_t)mIdx << 28) ^ ((uint32_t)c6Brt << 20) ^
                         ((uint32_t)(blinkOff ? 1 : 0) << 19) ^ mHexNum;
-  if (curLedHash != lastLafvinLedHash) {
+  if (curLedHash != lastLafvinLedHash || (now - lastLafvinLedPushMs >= 500)) {
     lastLafvinLedHash = curLedHash;
+    lastLafvinLedPushMs = now;
     if (c6Brt == 0 || blinkOff) {
       setRgbColor(0, 0, 0);
     } else {

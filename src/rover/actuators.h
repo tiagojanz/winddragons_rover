@@ -507,6 +507,8 @@ public:
   bool isWinchRunning() const { return (currentWinchPulseUs > 0); }
 
   bool isAnchorAtTopLimit() const {
+    if (useRemoteValues)
+      return remoteTopLimit;
     if (PIN_ANCHOR_DETECTOR < 0)
       return false;
     return (digitalRead(PIN_ANCHOR_DETECTOR) == LOW);
@@ -753,7 +755,12 @@ public:
   bool isDriverReady() const { return pwmAvailable; }
 
   void setValues(int8_t thr, int8_t rud, int winchUs, bool rackLifted,
-                 uint8_t anchorSt, uint16_t depth, long hallPulses = -1) {
+                 uint8_t anchorSt, uint16_t depth, long hallPulses = -1,
+                 int8_t topLimit = -1) {
+    useRemoteValues = true;
+    if (topLimit >= 0) {
+      remoteTopLimit = (topLimit != 0);
+    }
     currentThrottle = thr;
     currentRudder = rud;
     currentWinchPulseUs = winchUs;
@@ -818,6 +825,8 @@ private:
   uint32_t lastAlarmToggleMs;
   bool alarmStrobeState;
   bool pwmAvailable;
+  bool useRemoteValues = false;
+  bool remoteTopLimit = false;
   bool _isInitialized;
   bool _throttleApplied;
   bool _rudderApplied;

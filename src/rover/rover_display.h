@@ -2577,6 +2577,8 @@ private:
   void renderActuatorsPage(ActuatorController &actuators, uint8_t motorStatus,
                            int16_t lastRssi, bool failsafeActive) {
     (void)motorStatus;
+    (void)lastRssi;
+    (void)failsafeActive;
     int cardY = 26;
     int cardH = 122;
 
@@ -2637,16 +2639,12 @@ private:
     canvas->setTextColor(UI_LIGHTGREY);
     canvas->setTextSize(1);
     canvas->setCursor(168, cardY + 82);
-    canvas->print("LINK LORA 433MHZ:");
+    canvas->print("LIMITE (FIM CURSO):");
     canvas->setCursor(168, cardY + 94);
     canvas->setTextSize(2);
-    if (failsafeActive) {
-      canvas->setTextColor(UI_RED);
-      canvas->print("FAILSAFE");
-    } else {
-      canvas->setTextColor(UI_GREEN);
-      canvas->printf("%d dBm", lastRssi);
-    }
+    bool atTopLimit = actuators.isAnchorAtTopLimit();
+    canvas->setTextColor(atTopLimit ? UI_GREEN : UI_ORANGE);
+    canvas->print(atTopLimit ? "NO TOPO" : "LIVRE");
 
     renderHoldBootExitModalOrFooter("SAIR DE ATUADORES?");
   }

@@ -63,15 +63,18 @@ export const windDragonsTopClampLid = defineFeature(function(context is Context,
         definition.includeMast is boolean;
     }
     {
-        // Shared mating interface constants (shifted +collarLift = +30.0 mm for raised buoy collar Z = 165..217 mm)
+        // Shared mating interface constants (shifted +collarLift = +20.0 mm for continuous-slope collar Z = 196.06/197.70..207.0 mm)
         const lift       = definition.collarLift;
-        const zDeckOut   = 165.0 * millimeter + lift; // 195.0 mm (cinta grips top 22 mm of raised collar Z=195..217)
-        const zCollarTop = 187.0 * millimeter + lift; // 217.0 mm
-        const zCintaTop  = 191.5 * millimeter + lift; // 221.5 mm (+10.0 mm clear above raised 04_Tampa_IMU at 211.5!)
-        const zLidBot    = 167.5 * millimeter + lift; // 197.5 mm
-        const zLidTop    = 196.5 * millimeter + lift; // 226.5 mm
-        const zTowerTop  = 228.5 * millimeter + lift; // 258.5 mm
-        const zRodBot    = 193.5 * millimeter + lift; // 223.5 mm (250 mm rod top = 473.5 mm -> GPS base at 463.5 mm!)
+        const zInLegBot  = 176.5 * millimeter + lift; // 196.5 mm (+0.44 mm clear of inner cone @ R=110, 10.75 mm vertical bond)
+        const zOutLegIn  = 177.8 * millimeter + lift; // 197.8 mm (+0.26 mm epoxy gap above outer cone @ R=113.25)
+        const zOutLegOut = 175.7 * millimeter + lift; // 195.7 mm (+0.25 mm epoxy gap above outer cone @ R=116.50, exact 32.7-deg bevel!)
+        const zStopBot   = 175.5 * millimeter + lift; // 195.5 mm (+2.43 mm clear above outer cone @ R=120.20)
+        const zCollarTop = 187.0 * millimeter + lift; // 207.0 mm
+        const zCintaTop  = 191.5 * millimeter + lift; // 211.5 mm (+10.0 mm clear above raised 04_Tampa_IMU at 201.5!)
+        const zLidBot    = 174.5 * millimeter + lift; // 194.5 mm (+1.68..4.89 mm clear above continuous 32.7-deg hull cone!)
+        const zLidTop    = 196.5 * millimeter + lift; // 216.5 mm
+        const zTowerTop  = 228.5 * millimeter + lift; // 248.5 mm
+        const zRodBot    = 193.5 * millimeter + lift; // 213.5 mm (250 mm rod top = 463.5 mm -> GPS base at 453.5 mm!)
 
         const rCollarIn   = 110.0 * millimeter;
         const rCollarOut  = 113.0 * millimeter;
@@ -83,10 +86,10 @@ export const windDragonsTopClampLid = defineFeature(function(context is Context,
         const rLidIn      = 120.60 * millimeter;            // +0.40 mm radial clearance over hooks
         const rLidOut     = 124.60 * millimeter;            // Ø 249.2 mm skirt (Ø 251.2 mm over grip ribs -> fits X1C!)
 
-        const zPinLocked  = 175.5 * millimeter + lift; // 205.5 mm
+        const zPinLocked  = 178.5 * millimeter + lift; // 198.5 mm (raised +3.0 mm to clear continuous 32.7-deg cone)
         const rPin        = definition.pinDia / 2;
-        const zHookFlat   = zPinLocked + rPin + 0.20 * millimeter; // 178.2 mm
-        const zHookEntry  = zHookFlat + 2.00 * millimeter;         // 180.2 mm (2.0 mm helical clamp stroke)
+        const zHookFlat   = zPinLocked + rPin + 0.20 * millimeter; // 201.2 mm (10.3 mm solid hook below 211.5 mm top)
+        const zHookEntry  = zHookFlat + 2.00 * millimeter;         // 203.2 mm (2.0 mm helical clamp stroke)
 
         // Kinematic transform for lid assembly (twist + slight lift as pins ride out of helical ramp)
         const zAxis = line(vector(0, 0, 0) * millimeter, vector(0, 0, 1));
@@ -100,7 +103,7 @@ export const windDragonsTopClampLid = defineFeature(function(context is Context,
 
         // 1. Upper Quadrant Clamping Ring (01_Cinta_Superior_Quadrantes)
         var cinta = buildClampingCinta(context, id + "cinta",
-            zDeckOut, zCollarTop, zCintaTop,
+            zInLegBot, zOutLegIn, zOutLegOut, zStopBot, zCollarTop, zCintaTop,
             rInWallIn, rInWallOut, rOutWallIn, rOutWallOut, rHookOut,
             zHookFlat, zHookEntry, definition.fitClr);
         nameAndColor(context, cinta, "01_Cinta_Superior_Quadrantes", color(0.18, 0.22, 0.27));
@@ -181,7 +184,9 @@ function nameAndColor(context is Context, bodyQ is Query, partName is string, co
  * and 4x outer helical bayonet hooks with tactile locking detents & end stops.
  */
 function buildClampingCinta(context is Context, id is Id,
-                            zDeckOut is ValueWithUnits, zCollarTop is ValueWithUnits, zCintaTop is ValueWithUnits,
+                            zInLegBot is ValueWithUnits, zOutLegIn is ValueWithUnits,
+                            zOutLegOut is ValueWithUnits, zStopBot is ValueWithUnits,
+                            zCollarTop is ValueWithUnits, zCintaTop is ValueWithUnits,
                             rInWallIn is ValueWithUnits, rInWallOut is ValueWithUnits,
                             rOutWallIn is ValueWithUnits, rOutWallOut is ValueWithUnits,
                             rHookOut is ValueWithUnits,
@@ -191,26 +196,26 @@ function buildClampingCinta(context is Context, id is Id,
     const zAxis = line(vector(0, 0, 0) * millimeter, vector(0, 0, 1));
     const xzPlane = plane(vector(0, 0, 0) * millimeter, vector(0, -1, 0), vector(1, 0, 0));
 
-    // 1. Main 360-deg inverted-U clamping collar with top O-ring groove, 45-deg entry chamfers & internal glue-lock V-grooves
-    const zSlotTop  = zCollarTop + fitClr; // 187.25 mm
-    const zOringBot = zCintaTop - 2.10 * millimeter; // 189.40 mm (compresses Ø3.0 mm O-ring by 0.9 mm = 30%)
+    // 1. Main 360-deg inverted-U clamping collar with top O-ring groove, 32.7-deg beveled outer seat & internal glue-lock V-grooves
+    const zSlotTop  = zCollarTop + fitClr; // 207.25 mm
+    const zOringBot = zCintaTop - 2.10 * millimeter; // 209.40 mm (compresses Ø3.0 mm O-ring by 0.9 mm = 30%)
     const rOringIn  = 110.50 * millimeter;
     const rOringOut = 113.80 * millimeter; // 3.30 mm wide gland
-    const zGlueMid  = zDeckOut + 11.00 * millimeter; // 45-deg V-grooves on both inner U-channel faces for epoxy lock
+    const zGlueMid  = 0.5 * (zOutLegIn + zSlotTop); // 202.525 mm (45-deg V-grooves on both inner U-channel faces for epoxy lock)
 
     var skRing = newSketchOnPlane(context, id + "skRing", { "sketchPlane" : xzPlane });
     skPolyline(skRing, "uProfile", {
         "points" : [
-            vector(rOutWallOut, zDeckOut),
+            vector(rOutWallOut, zOutLegOut),
             vector(rOutWallOut, zCintaTop),
             vector(rOringOut,   zCintaTop),
             vector(rOringOut,   zOringBot),
             vector(rOringIn,    zOringBot),
             vector(rOringIn,    zCintaTop),
             vector(rInWallIn,   zCintaTop),
-            vector(rInWallIn,   zDeckOut),
-            vector(rInWallOut - 1.2 * millimeter, zDeckOut),
-            vector(rInWallOut,  zDeckOut + 1.5 * millimeter),
+            vector(rInWallIn,   zInLegBot),
+            vector(rInWallOut - 1.0 * millimeter, zInLegBot),
+            vector(rInWallOut,  zInLegBot + 1.2 * millimeter),
             vector(rInWallOut,  zGlueMid - 0.7 * millimeter),
             vector(rInWallOut - 0.5 * millimeter, zGlueMid),
             vector(rInWallOut,  zGlueMid + 0.7 * millimeter),
@@ -219,9 +224,8 @@ function buildClampingCinta(context is Context, id is Id,
             vector(rOutWallIn,  zGlueMid + 0.7 * millimeter),
             vector(rOutWallIn + 0.5 * millimeter, zGlueMid),
             vector(rOutWallIn,  zGlueMid - 0.7 * millimeter),
-            vector(rOutWallIn,  zDeckOut + 1.5 * millimeter),
-            vector(rOutWallIn + 1.2 * millimeter, zDeckOut),
-            vector(rOutWallOut, zDeckOut)
+            vector(rOutWallIn,  zOutLegIn),
+            vector(rOutWallOut, zOutLegOut)
         ]
     });
     skSolve(skRing);
@@ -267,7 +271,7 @@ function buildClampingCinta(context is Context, id is Id,
         "entities" : qCreatedBy(id + "skHook", EntityType.BODY)
     });
 
-    // Vertical physical end-stop block (13 deg -> 9 deg, Z = zDeckOut + 5..zCintaTop)
+    // Vertical physical end-stop block (13 deg -> 9 deg, Z = zStopBot..zCintaTop)
     const aStop = 13.0 * degree;
     const rad13 = vector(cos(aStop), sin(aStop), 0);
     const cw13  = vector(sin(aStop), -cos(aStop), 0);
@@ -276,11 +280,11 @@ function buildClampingCinta(context is Context, id is Id,
     var skStop = newSketchOnPlane(context, id + "skStop", { "sketchPlane" : pl13 });
     skPolyline(skStop, "sRect", {
         "points" : [
-            vector(rHookIn,  zDeckOut + 5.0 * millimeter),
-            vector(rHookOut, zDeckOut + 5.0 * millimeter),
+            vector(rHookIn,  zStopBot),
+            vector(rHookOut, zStopBot),
             vector(rHookOut, zCintaTop),
             vector(rHookIn,  zCintaTop),
-            vector(rHookIn,  zDeckOut + 5.0 * millimeter)
+            vector(rHookIn,  zStopBot)
         ]
     });
     skSolve(skStop);
@@ -464,15 +468,15 @@ function buildPinLockLid(context is Context, id is Id,
         parts = append(parts, qCreatedBy(id + ("intPin" ~ k), EntityType.BODY));
         parts = append(parts, qCreatedBy(id + ("intTip" ~ k), EntityType.BODY));
 
-        // Lower root reinforcement gusset (-Z side of pin, completely clear of upper bayonet hook!)
+        // Lower root reinforcement gusset (-Z side of pin, completely clear of upper bayonet hook & zLidBot!)
         const plGus = plane(-gusHalfT * n, n, rad);
         var skPg = newSketchOnPlane(context, id + ("skPg" ~ k), { "sketchPlane" : plGus });
         skPolyline(skPg, "pg", {
             "points" : [
                 vector(117.8 * millimeter, zPinLocked),
                 vector(rLidIn + 1.5 * millimeter, zPinLocked),
-                vector(rLidIn + 1.5 * millimeter, zPinLocked - 5.5 * millimeter),
-                vector(rLidIn - 0.2 * millimeter, zPinLocked - 5.5 * millimeter),
+                vector(rLidIn + 1.5 * millimeter, zPinLocked - 3.6 * millimeter),
+                vector(rLidIn - 0.2 * millimeter, zPinLocked - 3.6 * millimeter),
                 vector(117.8 * millimeter, zPinLocked)
             ]
         });

@@ -240,6 +240,7 @@ uint32_t parseHexColor24(const char *str, uint32_t fallback) {
 
 void updateC6StatusLed(uint32_t now) {
   static uint32_t lastC6LedRender = 0;
+  static uint32_t lastRgbPushMs = 0;
   static uint32_t lastRenderedPacked = 0xFFFFFFFFUL;
   static uint8_t lastRenderedPct = 255;
 
@@ -265,9 +266,11 @@ void updateC6StatusLed(uint32_t now) {
     }
   }
 
-  if (c6LedForceRefresh || activeRgb != lastRenderedPacked ||
-      pct != lastRenderedPct) {
+  bool periodicRefresh = (now - lastRgbPushMs >= 500);
+  if (c6LedForceRefresh || periodicRefresh ||
+      activeRgb != lastRenderedPacked || pct != lastRenderedPct) {
     c6LedForceRefresh = false;
+    lastRgbPushMs = now;
     lastRenderedPacked = activeRgb;
     lastRenderedPct = pct;
     if (pct == 0 || activeRgb == 0) {
@@ -2073,12 +2076,12 @@ void loop() {
           }
 
           // Resposta rica de telemetria para o Lafvin Master:
-          // PONG:<seq>:<batMv>:<batA>:<batPct>:<lat7>:<lng7>:<spd>:<head>:<sats>:<fix>:<motSt>:<rud>:<thr>:<winch>:<rack>:<depth>:<loraSt>:<rssi>:<snr>:<ancSt>:<pulses>
+          // PONG:<seq>:<batMv>:<batA>:<batPct>:<lat7>:<lng7>:<spd>:<head>:<sats>:<fix>:<motSt>:<rud>:<thr>:<winch>:<rack>:<depth>:<loraSt>:<rssi>:<snr>:<ancSt>:<pulses>:<topLimit>
           char pong[256];
           snprintf(pong, sizeof(pong),
                    "PONG:%u:%u:%.2f:%u:%ld:%ld:%.1f:%.1f:%u:%u:%u:%"
                    "d:%d:%d:%d:%"
-                   "u:%s:%.1f:%.1f:%u:%ld\n",
+                   "u:%s:%.1f:%.1f:%u:%ld:%d\n",
                    seq, battery.getVoltageMv(), battery.getCurrentAmps(),
                    battery.getPercentage(), (long)gps.getLatDeg7(),
                    (long)gps.getLngDeg7(), gps.getSpeedKnots(),
@@ -2088,7 +2091,8 @@ void loop() {
                    actuators.isRackReleased() ? 1 : 0,
                    actuators.getAnchorDepthCm(), loraReady ? "RF_OK" : "RF_ERR",
                    lastRssi, lastSnr, actuators.getAnchorStatus(),
-                   actuators.getAnchorHallPulses());
+                   actuators.getAnchorHallPulses(),
+                   actuators.isAnchorAtTopLimit() ? 1 : 0);
           interSerial.print(pong);
           sendLoraStatToMaster();
           sendCompassStatToMaster();

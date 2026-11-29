@@ -1330,6 +1330,7 @@ void loop() {
   // 9. Atualizar LED NeoPixel conforme o estado operacional da Base e
   // configuração C6 LED
   static uint32_t lastLedSyncHash = 0xFFFFFFFF;
+  static uint32_t lastLedPushMs = 0;
   BaseOperationState curOp = fleet.getOperationState();
   uint8_t brt = fleet.getC6LedBrightness();
   String curHex = fleet.getC6ModeColor(static_cast<uint8_t>(curOp));
@@ -1338,8 +1339,9 @@ void loop() {
                         : 0;
   uint32_t curHash = (static_cast<uint32_t>(curOp) << 28) ^
                      (static_cast<uint32_t>(brt) << 20) ^ hexNum;
-  if (curHash != lastLedSyncHash) {
+  if (curHash != lastLedSyncHash || (now - lastLedPushMs >= 500)) {
     lastLedSyncHash = curHash;
+    lastLedPushMs = now;
     uint8_t r = 0, g = 0, b = 0;
     fleet.getScaledModeColorRgb(static_cast<uint8_t>(curOp), r, g, b);
     setRgbColor(r, g, b);
