@@ -5,6 +5,9 @@
 #include <Adafruit_PWMServoDriver.h>
 #include <Arduino.h>
 #include <Wire.h>
+#include <driver/gpio.h>
+#include <esp_timer.h>
+#include <stdarg.h>
 
 // Direct LEDC PWM Configuration for ESP32-C6 (50 Hz, 14-bit resolution:
 // 0..16383)
@@ -18,19 +21,31 @@ static inline uint32_t actUsToDuty(int us) {
 
 // Static ISR variables for DRV5032 Hall Effect Sensor (Drum rotation counter)
 static volatile long _anchorHallPulseCount = 0;
+static volatile long _anchorHallEdgeCount = 0;
 static volatile uint32_t _lastHallPulseTimeMs = 0;
+static volatile uint32_t _lastHallEdgeTimeMs = 0;
+static volatile uint8_t _lastHallPinLevel = 1;
 
 static void IRAM_ATTR isrAnchorHallPulse() {
-  uint32_t now = millis();
-  if (now - _lastHallPulseTimeMs >=
-      10) { // 10ms debounce (permite ate 100 rot/seg)
-    _lastHallPulseTimeMs = now;
-    _anchorHallPulseCount = _anchorHallPulseCount + 1;
+#if defined(PIN_ANCHOR_HALL) && (PIN_ANCHOR_HALL >= 0)
+  uint32_t nowMs = (uint32_t)(esp_timer_get_time() / 1000ULL);
+  uint8_t level = (uint8_t)gpio_get_level((gpio_num_t)PIN_ANCHOR_HALL);
+  if (level != _lastHallPinLevel && (nowMs - _lastHallEdgeTimeMs >= 2)) {
+    _lastHallPinLevel = level;
+    _lastHallEdgeTimeMs = nowMs;
+    _anchorHallEdgeCount = _anchorHallEdgeCount + 1;
+    if (level == 0 && (nowMs - _lastHallPulseTimeMs >= 10)) { // 10ms debounce (permite ate 100 rot/seg)
+      _lastHallPulseTimeMs = nowMs;
+      _anchorHallPulseCount = _anchorHallPulseCount + 1;
+    }
   }
+#endif
 }
 
 class ActuatorController {
 public:
+  typedef void (*AnchorLogCallback)(const char *msg);
+
   ActuatorController()
       : pwm(PCA9685_I2C_ADDR, Wire), currentThrottle(0), currentRudder(0),
         winchNeutralUs(1500), currentWinchPulseUs(0),
@@ -42,15 +57,20 @@ public:
         rackInverted(RACK_SERVO_INVERTED_DEFAULT), motorInverted(false),
         currentRackAngle(RACK_POS_ENGAGED), anchorDrumDiamMm(30.0f),
         anchorPulsesPerRev(1), anchorHallPulses(0), anchorRevolutions(0.0f),
-        _lastProcessedHallPulseCount(0), _anchorDropStartMs(0),
-        _anchorDropLastPulseMs(0), _anchorDropLastIntervalMs(0),
-        _anchorDropStartDepthCm(0.0f), _anchorDropHadPulses(false),
-        alarmActive(false), alarmEndTimeMs(0),
+        _lastProcessedHallPulseCount(0), _lastProcessedHallEdgeCount(0),
+        _anchorDropStartMs(0), _anchorDropLastActivityMs(0),
+        _anchorDropLastIntervalMs(0), _anchorDropMaxIntervalMs(0),
+        _anchorDropStartDepthCm(0.0f), _anchorDropHadMotion(false),
+        _anchorDropPulses(0), _anchorDropEdges(0), _pollHallPinLevel(-1),
+        _anchorDropStartedAtTop(false), _anchorDropLeftTop(false),
+        _anchorLogCb(nullptr), alarmActive(false), alarmEndTimeMs(0),
         lastAlarmToggleMs(0), alarmStrobeState(false), pwmAvailable(false),
         _isInitialized(false), _throttleApplied(false), _rudderApplied(false),
         _rackApplied(false), _lastRackPulseUs(0), _rackMoveTimeMs(0),
         _rackRelaxed(false), _ledMode("OFF"), _ledR(255), _ledG(255),
         _ledB(255), _ledBrightness(100), _ledCount(NUM_STROBE_LEDS) {}
+
+  void setAnchorLogCallback(AnchorLogCallback cb) { _anchorLogCb = cb; }
 
   int rackAngleToPulseUs(uint8_t angle) const {
     if (angle > 180)
@@ -112,10 +132,13 @@ public:
 // Inicializa o sensor Hall de contagem de voltas do tambor (DRV5032)
 #if defined(PIN_ANCHOR_HALL) && (PIN_ANCHOR_HALL >= 0)
     pinMode(PIN_ANCHOR_HALL, INPUT_PULLUP);
+    _lastHallPinLevel = (uint8_t)gpio_get_level((gpio_num_t)PIN_ANCHOR_HALL);
+    _lastHallEdgeTimeMs = (uint32_t)(esp_timer_get_time() / 1000ULL);
+    _lastHallPulseTimeMs = _lastHallEdgeTimeMs;
     attachInterrupt(digitalPinToInterrupt(PIN_ANCHOR_HALL), isrAnchorHallPulse,
-                    FALLING);
+                    CHANGE);
     Serial.printf(
-        "[ACT-ANCORA] Sensor Hall DRV5032 ativo no GPIO %d (INPUT_PULLUP)\n",
+        "[ACT-ANCORA] Sensor Hall DRV5032 ativo no GPIO %d (INPUT_PULLUP, CHANGE)\n",
         PIN_ANCHOR_HALL);
 #endif
 
@@ -149,7 +172,7 @@ public:
   // Comando "Libertar": apenas liberta a cremalheira sem monitorizar o sensor
   // para auto-trancar
   void releaseRack() {
-    _anchorDropHadPulses = false;
+    _anchorDropHadMotion = false;
     if (anchorState == ANCHOR_DEPLOYING) {
       anchorState =
           (currentDepthCm > 10.0f) ? ANCHOR_DEPLOYED : ANCHOR_RETRACTED;
@@ -166,7 +189,7 @@ public:
   // Baixa a cremalheira travando/engatando o carretel para travar a
   // profundidade ou recolher
   void engageRack() {
-    _anchorDropHadPulses = false;
+    _anchorDropHadMotion = false;
     if (anchorState == ANCHOR_DEPLOYING) {
       anchorState =
           (currentDepthCm > 10.0f) ? ANCHOR_DEPLOYED : ANCHOR_RETRACTED;
@@ -532,21 +555,25 @@ public:
     }
     uint32_t now = millis();
     _anchorDropStartMs = now;
-    _anchorDropLastPulseMs = now;
+    _anchorDropLastActivityMs = now;
     _anchorDropLastIntervalMs = 0;
+    _anchorDropMaxIntervalMs = 0;
     _anchorDropStartDepthCm = currentDepthCm;
-    _anchorDropHadPulses = false;
+    _anchorDropHadMotion = false;
+    _anchorDropPulses = 0;
+    _anchorDropEdges = 0;
     _lastProcessedHallPulseCount = _anchorHallPulseCount;
-    if (pwmAvailable) {
-      pwm.writeMicroseconds(PCA_CH_WINCH, PWM_PULSE_MID);
-    }
-    liftRack(); // Levanta a cremalheira para soltar o carretel
+    _lastProcessedHallEdgeCount = _anchorHallEdgeCount;
+    _pollHallPinLevel = readHallPinLevel();
+    _anchorDropStartedAtTop = isAnchorAtTopLimit();
+    _anchorDropLeftTop = false;
+    releaseWinch(); // Garante guincho em neutro ativo (LEDC + PCA9685) sem alterar anchorState
+    liftRack();     // Levanta a cremalheira para soltar o carretel
     anchorState = ANCHOR_DEPLOYING;
     lastWinchUpdate = now;
-    Serial.printf("[ACT-ANCORA] DROP ANCHOR (ATENTO AO SENSOR) -> Alvo: %u cm (0=Auto-Stop Sensor) | Cremalheira ABERTA no GPIO %d\n",
-                  targetDepthCm, PIN_C6_SERVO_RACK);
-    Serial0.printf("[ACT-ANCORA] DROP ANCHOR (ATENTO AO SENSOR) -> Alvo: %u cm (0=Auto-Stop Sensor) | Cremalheira ABERTA no GPIO %d\n",
-                   targetDepthCm, PIN_C6_SERVO_RACK);
+    logAnchorEvent("[ACT-ANCORA] DROP INICIADO -> Alvo=%u cm (0=Sensor) | Hall=%d | TopLim=%d | Rack=%u deg",
+                   targetDepthCm, _pollHallPinLevel,
+                   _anchorDropStartedAtTop ? 1 : 0, rackAngleReleased);
   }
 
   // Recolhe a âncora: engata a cremalheira e enrola o cabo
@@ -584,6 +611,7 @@ public:
 
     // 1. Processamento de pulsos reais do sensor Hall DRV5032 no tambor da
     // âncora
+    bool hallActivityDetected = false;
     if (_anchorHallPulseCount != _lastProcessedHallPulseCount) {
       long diff = _anchorHallPulseCount - _lastProcessedHallPulseCount;
       _lastProcessedHallPulseCount = _anchorHallPulseCount;
@@ -612,18 +640,50 @@ public:
           (float)(anchorPulsesPerRev > 0 ? anchorPulsesPerRev : 1);
 
       if (anchorState == ANCHOR_DEPLOYING) {
-        if (_anchorDropHadPulses) {
-          uint32_t interval = now - _anchorDropLastPulseMs;
-          if (diff > 1) {
-            interval /= (uint32_t)diff;
-          }
-          _anchorDropLastIntervalMs = interval;
-        }
-        _anchorDropHadPulses = true;
-        _anchorDropLastPulseMs = now;
+        _anchorDropPulses += diff;
+        hallActivityDetected = true;
       } else if (anchorState == ANCHOR_RETRACTED && currentDepthCm > 5.0f) {
         anchorState = ANCHOR_DEPLOYED;
       }
+    }
+
+    if (_anchorHallEdgeCount != _lastProcessedHallEdgeCount) {
+      long edgeDiff = _anchorHallEdgeCount - _lastProcessedHallEdgeCount;
+      _lastProcessedHallEdgeCount = _anchorHallEdgeCount;
+      if (anchorState == ANCHOR_DEPLOYING) {
+        _anchorDropEdges += edgeDiff;
+        hallActivityDetected = true;
+      }
+    }
+
+    int curHallLvl = readHallPinLevel();
+    if (curHallLvl >= 0) {
+      if (_pollHallPinLevel < 0) {
+        _pollHallPinLevel = curHallLvl;
+      } else if (curHallLvl != _pollHallPinLevel) {
+        _pollHallPinLevel = curHallLvl;
+        if (anchorState == ANCHOR_DEPLOYING) {
+          hallActivityDetected = true;
+        }
+      }
+    }
+
+    if (anchorState == ANCHOR_DEPLOYING && hallActivityDetected) {
+      uint32_t gapMs = now - _anchorDropLastActivityMs;
+      if (_anchorDropHadMotion && gapMs > _anchorDropMaxIntervalMs &&
+          gapMs < 6000UL) {
+        _anchorDropMaxIntervalMs = gapMs;
+      }
+      _anchorDropLastIntervalMs = gapMs;
+      _anchorDropHadMotion = true;
+      _anchorDropLastActivityMs = now;
+    }
+
+    if (anchorState == ANCHOR_DEPLOYING && _anchorDropStartedAtTop &&
+        !_anchorDropLeftTop && !isAnchorAtTopLimit()) {
+      _anchorDropLeftTop = true;
+      _anchorDropLastActivityMs = now;
+      logAnchorEvent("[ACT-ANCORA] Ancora saiu do fim de curso superior (queda iniciada)");
     }
 
     // Queda por gravidade com monitorização ativa do sensor Hall (Lançar Âncora)
@@ -633,42 +693,40 @@ public:
           ((currentDepthCm - _anchorDropStartDepthCm) >= (float)targetDepthCm);
 
       // Deteção de paragem do tambor pelo sensor Hall:
-      // Assim que o tambor tiver rodado (_anchorDropHadPulses) e os pulsos pararem,
-      // tranca a cremalheira (tolerância adaptativa para rotações lentas).
+      // Nunca encolhe abaixo de 3.5s durante rotação rápida (evita falsos locks
+      // por batimentos/saltos do DRV5032 a 20Hz) e adapta para cima se houver gaps maiores.
+      uint32_t observedGapMs = (_anchorDropMaxIntervalMs > _anchorDropLastIntervalMs)
+                                   ? _anchorDropMaxIntervalMs
+                                   : _anchorDropLastIntervalMs;
       uint32_t stopTimeoutMs =
-          (_anchorDropLastIntervalMs > 0)
-              ? constrain(_anchorDropLastIntervalMs * 2UL + 500UL, 1500UL, 3500UL)
-              : 2500UL;
+          (observedGapMs > 0)
+              ? constrain(observedGapMs * 2UL + 1000UL, 3500UL, 6000UL)
+              : 4000UL;
+      uint32_t silenceMs = now - _anchorDropLastActivityMs;
       bool sensorStoppedAfterSpin =
-          _anchorDropHadPulses &&
-          ((now - _anchorDropLastPulseMs) >= stopTimeoutMs);
+          _anchorDropHadMotion && (silenceMs >= stopTimeoutMs);
 
       // Timeout de segurança caso o tambor nunca chegue a rodar (ex: âncora já no fundo ou presa)
       bool noSpinTimeout =
-          !_anchorDropHadPulses && ((now - _anchorDropStartMs) >= 8000UL);
+          !_anchorDropHadMotion && (silenceMs >= 12000UL);
 
       if (sensorStoppedAfterSpin || reachedTargetDepth || noSpinTimeout) {
+        float dropDurSec = (now - _anchorDropStartMs) / 1000.0f;
         if (sensorStoppedAfterSpin) {
-          Serial.printf(
-              "[ACT-ANCORA] ★ SENSOR PAROU -> Tambor imobilizado (%ld pulsos, "
-              "%.1f cm). A TRANCAR cremalheira imediatamente!\n",
-              anchorHallPulses, currentDepthCm);
-          Serial0.printf(
-              "[ACT-ANCORA] ★ SENSOR PAROU -> Tambor imobilizado (%ld pulsos, "
-              "%.1f cm). A TRANCAR cremalheira imediatamente!\n",
-              anchorHallPulses, currentDepthCm);
+          logAnchorEvent(
+              "[ACT-ANCORA] TRANCADO (SENSOR PAROU) -> pulsos=%ld edges=%ld silencio=%lums (lim=%lums maxGap=%lums) dur=%.1fs prof=%.1fcm",
+              _anchorDropPulses, _anchorDropEdges,
+              (unsigned long)silenceMs, (unsigned long)stopTimeoutMs,
+              (unsigned long)_anchorDropMaxIntervalMs, dropDurSec,
+              currentDepthCm);
         } else if (reachedTargetDepth) {
-          Serial.printf("[ACT-ANCORA] DROP CONCLUIDO -> Profundidade alvo %u cm "
-                        "atingida. A trancar cremalheira.\n",
-                        targetDepthCm);
-          Serial0.printf("[ACT-ANCORA] DROP CONCLUIDO -> Profundidade alvo %u cm "
-                         "atingida. A trancar cremalheira.\n",
-                         targetDepthCm);
+          logAnchorEvent(
+              "[ACT-ANCORA] TRANCADO (ALVO %u cm) -> pulsos=%ld prof=%.1fcm dur=%.1fs",
+              targetDepthCm, _anchorDropPulses, currentDepthCm, dropDurSec);
         } else {
-          Serial.printf("[ACT-ANCORA] DROP TIMEOUT SEM ROTACAO -> Nenhum pulso "
-                        "no sensor Hall em 8s. A trancar cremalheira.\n");
-          Serial0.printf("[ACT-ANCORA] DROP TIMEOUT SEM ROTACAO -> Nenhum pulso "
-                         "no sensor Hall em 8s. A trancar cremalheira.\n");
+          logAnchorEvent(
+              "[ACT-ANCORA] TRANCADO (TIMEOUT SEM ROTACAO) -> 0 eventos Hall em %.1fs (Hall=%d TopLim=%d)",
+              dropDurSec, readHallPinLevel(), isAnchorAtTopLimit() ? 1 : 0);
         }
         engageRack(); // Baixa e tranca a cremalheira imediatamente
         stopWinch();
@@ -722,7 +780,9 @@ public:
 
   void zeroAnchorCounter() {
     _anchorHallPulseCount = 0;
+    _anchorHallEdgeCount = 0;
     _lastProcessedHallPulseCount = 0;
+    _lastProcessedHallEdgeCount = 0;
     anchorHallPulses = 0;
     anchorRevolutions = 0.0f;
     currentDepthCm = 0.0f;
@@ -789,6 +849,27 @@ public:
   }
 
 private:
+  int readHallPinLevel() const {
+#if defined(PIN_ANCHOR_HALL) && (PIN_ANCHOR_HALL >= 0)
+    return gpio_get_level((gpio_num_t)PIN_ANCHOR_HALL);
+#else
+    return -1;
+#endif
+  }
+
+  void logAnchorEvent(const char *fmt, ...) {
+    char buf[220];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, args);
+    va_end(args);
+    Serial.println(buf);
+    Serial0.println(buf);
+    if (_isInitialized && _anchorLogCb) {
+      _anchorLogCb(buf);
+    }
+  }
+
   Adafruit_PWMServoDriver pwm;
 
   int8_t currentThrottle;
@@ -814,11 +895,19 @@ private:
   long anchorHallPulses;
   float anchorRevolutions;
   long _lastProcessedHallPulseCount;
+  long _lastProcessedHallEdgeCount;
   uint32_t _anchorDropStartMs;
-  uint32_t _anchorDropLastPulseMs;
+  uint32_t _anchorDropLastActivityMs;
   uint32_t _anchorDropLastIntervalMs;
+  uint32_t _anchorDropMaxIntervalMs;
   float _anchorDropStartDepthCm;
-  bool _anchorDropHadPulses;
+  bool _anchorDropHadMotion;
+  long _anchorDropPulses;
+  long _anchorDropEdges;
+  int _pollHallPinLevel;
+  bool _anchorDropStartedAtTop;
+  bool _anchorDropLeftTop;
+  AnchorLogCallback _anchorLogCb;
 
   bool alarmActive;
   uint32_t alarmEndTimeMs;

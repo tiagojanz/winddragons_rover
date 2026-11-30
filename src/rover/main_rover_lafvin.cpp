@@ -534,9 +534,6 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
         currentMotorStatus = MOTOR_ANCHORED;
         interSerial.println("CMD:DROP_ANCHOR");
         interSerial.flush();
-        strncpy(queuedWebCommand, "CMD:DROP_ANCHOR",
-                sizeof(queuedWebCommand) - 1);
-        queuedWebCommand[sizeof(queuedWebCommand) - 1] = '\0';
         roverDisplay.showFeedback("A LANCAR (AUTO-LOCK)!", 1800);
         printLog("[UI] ★ Ancora -> LANCAR ANCORA (auto-trancar por sensor)\n");
       } else if (aIdx == 1) {
@@ -544,9 +541,6 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
         actuators.releaseRack();
         interSerial.println("CMD:RACK:RELEASE");
         interSerial.flush();
-        strncpy(queuedWebCommand, "CMD:RACK:RELEASE",
-                sizeof(queuedWebCommand) - 1);
-        queuedWebCommand[sizeof(queuedWebCommand) - 1] = '\0';
         roverDisplay.showFeedback("CREMALHEIRA LIBERTADA!", 1800);
         printLog("[UI] ★ Ancora -> LIBERTAR (sem sensor)\n");
       } else if (aIdx == 2) {
@@ -554,9 +548,6 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
         actuators.engageRack();
         interSerial.println("CMD:RACK:ENGAGE");
         interSerial.flush();
-        strncpy(queuedWebCommand, "CMD:RACK:ENGAGE",
-                sizeof(queuedWebCommand) - 1);
-        queuedWebCommand[sizeof(queuedWebCommand) - 1] = '\0';
         roverDisplay.showFeedback("CREMALHEIRA TRANCADA!", 1800);
         printLog("[UI] ★ Ancora -> TRANCAR CREMALHEIRA\n");
       } else if (aIdx == 3) {
@@ -565,9 +556,6 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
         currentMotorStatus = MOTOR_IDLE;
         interSerial.println("CMD:RETRACT_ANCHOR");
         interSerial.flush();
-        strncpy(queuedWebCommand, "CMD:RETRACT_ANCHOR",
-                sizeof(queuedWebCommand) - 1);
-        queuedWebCommand[sizeof(queuedWebCommand) - 1] = '\0';
         roverDisplay.showFeedback("A RECOLHER ANCORA...", 1800);
         printLog("[UI] ★ Ancora -> RECOLHER ANCORA\n");
       } else {
@@ -575,9 +563,6 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
         actuators.stopWinch();
         interSerial.println("CMD:STOP_ANCHOR");
         interSerial.flush();
-        strncpy(queuedWebCommand, "CMD:STOP_ANCHOR",
-                sizeof(queuedWebCommand) - 1);
-        queuedWebCommand[sizeof(queuedWebCommand) - 1] = '\0';
         roverDisplay.showFeedback("GUINCHO PARADO!", 1800);
         printLog("[UI] ★ Ancora -> PARAR GUINCHO\n");
       }

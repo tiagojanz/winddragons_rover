@@ -1284,6 +1284,11 @@ void setup() {
   actuators.setRackConfig(rckEng, rckRel, rckInv, false);
   actuators.setMotorInverted(motInv);
   actuators.begin();
+  actuators.setAnchorLogCallback([](const char *msg) {
+    if (msg && msg[0] != '\0') {
+      interSerial.println(msg);
+    }
+  });
   actuators.setAnchorCalibration(ancDiam, ancPulses);
   Serial.printf("[ACT ] Atuadores inicializados (ESC=GPIO%d, Leme=GPIO%d, "
                 "Guincho=GPIO%d, Rack=GPIO%d [Encosto=%u°, Livre=%u°, "
