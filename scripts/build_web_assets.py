@@ -4108,7 +4108,7 @@ CONFIG_CONTENT = """
        ondrop="event.preventDefault();this.style.borderColor='var(--card-border)';if(event.dataTransfer.files.length)onOtaFileSelected(event.dataTransfer.files[0]);">
     <i class="fa-solid fa-file-zipper" style="font-size:2.8rem;color:var(--primary);margin-bottom:12px;display:inline-block;"></i>
     <div style="font-size:1.05rem;font-weight:600;margin-bottom:6px;">Arraste o pacote <code>rover_firmware.zip</code> para aqui</div>
-    <div style="font-size:0.85rem;color:var(--muted);margin-bottom:16px;">Ou clique abaixo para selecionar o ficheiro (.zip com c6.bin + lafvin.bin)</div>
+    <div style="font-size:0.85rem;color:var(--muted);margin-bottom:16px;">O Master Waveshare gere autonomamente a extração no MicroSD, validação SHA-256, gravação do C6 e atualização final (.zip, c6.bin ou lafvin.bin)</div>
     <input type="file" id="otaFileInput" accept=".zip,.bin" style="display:none;" onchange="if(this.files.length)onOtaFileSelected(this.files[0])">
     <button type="button" class="btn btn-secondary" onclick="document.getElementById('otaFileInput').click()" style="padding:10px 20px;">
       <i class="fa-solid fa-folder-open"></i> Escolher Ficheiro de Firmware
@@ -4126,8 +4126,13 @@ CONFIG_CONTENT = """
     <div style="background:#1e293b;border-radius:6px;height:12px;overflow:hidden;margin-bottom:12px;">
       <div id="otaProgressBar" style="width:0%;height:100%;background:linear-gradient(90deg, #06b6d4, #10b981);transition:width 0.3s ease;"></div>
     </div>
-    <div id="otaLogConsole" style="background:#030712;padding:12px;border-radius:6px;font-family:monospace;font-size:0.75rem;max-height:140px;overflow-y:auto;color:#94a3b8;line-height:1.5;">
+    <div id="otaLogConsole" style="background:#030712;padding:12px;border-radius:6px;font-family:monospace;font-size:0.75rem;max-height:180px;overflow-y:auto;color:#94a3b8;line-height:1.5;">
       <div>[OTA] À espera de comando...</div>
+    </div>
+    <div style="margin-top:12px;display:flex;justify-content:flex-end;">
+      <button type="button" id="btnCancelOta" class="btn btn-danger" onclick="cancelRoverOta()" style="padding:7px 14px;font-size:0.8rem;">
+        <i class="fa-solid fa-xmark"></i> Cancelar OTA e Restaurar Ecrã
+      </button>
     </div>
   </div>
 </div>
@@ -4697,7 +4702,7 @@ function pollCompassDebug() {
     .then(r => r.json())
     .then(d => {
       if (!d || !d.gps) return;
-      if (d.actuators && d.actuators.motor_status !== undefined) {
+      if (typeof updateC6ActiveModeUI === 'function' && d.actuators && d.actuators.motor_status !== undefined) {
         updateC6ActiveModeUI(d.actuators.motor_status, d.actuators.motor_status_str || 'IDLE');
       }
       const g = d.gps;
@@ -4884,7 +4889,7 @@ function loadConfig() {
       }
       if (data.joystick_enabled !== undefined && document.getElementById('cfg_joystick_enabled')) {
         document.getElementById('cfg_joystick_enabled').checked = !!data.joystick_enabled;
-        updateJoyCfgBadge(!!data.joystick_enabled);
+        if (typeof updateJoyCfgBadge === 'function') updateJoyCfgBadge(!!data.joystick_enabled);
       }
       if (data.rack_angle_engaged !== undefined && document.getElementById('cfg_rack_engaged')) {
         document.getElementById('cfg_rack_engaged').value = data.rack_angle_engaged;
@@ -4896,7 +4901,7 @@ function loadConfig() {
       }
       if (data.rack_inverted !== undefined && document.getElementById('cfg_rack_inverted')) {
         document.getElementById('cfg_rack_inverted').checked = !!data.rack_inverted;
-        updateRackBadge(!!data.rack_inverted);
+        if (typeof updateRackBadge === 'function') updateRackBadge(!!data.rack_inverted);
         const ang = data.rack_angle_engaged ?? 0;
         const eff = data.rack_inverted ? (180 - ang) : ang;
         const us = Math.round(1000 + (eff / 180.0) * 1000);
@@ -4905,7 +4910,7 @@ function loadConfig() {
       }
       if (data.anchor_drum_diam_mm !== undefined && document.getElementById('cfg_drum_diam')) {
         document.getElementById('cfg_drum_diam').value = data.anchor_drum_diam_mm;
-        updateDrumPreview();
+        if (typeof updateDrumPreview === 'function') updateDrumPreview();
       }
       if (data.anchor_pulses_per_rev !== undefined && document.getElementById('cfg_pulses_per_rev')) {
         document.getElementById('cfg_pulses_per_rev').value = data.anchor_pulses_per_rev;
@@ -4918,7 +4923,7 @@ function loadConfig() {
         const lbv = document.getElementById('ledBrightVal');
         if (lbv) lbv.innerText = data.led_brightness + '%';
       }
-      if (data.led_mode) {
+      if (data.led_mode && typeof updateLedBadge === 'function') {
         updateLedBadge(data.led_mode, data.led_mode === 'OFF' ? '#1e293b' : '#581c87', data.led_mode === 'OFF' ? 'var(--muted)' : '#f3e8ff');
       }
       if (data.c6_led_brightness !== undefined && document.getElementById('cfg_c6_led_bright')) {
@@ -4928,16 +4933,16 @@ function loadConfig() {
         const c6bb = document.getElementById('c6LedBrtBadge');
         if (c6bb) c6bb.innerText = 'INTENSIDADE: ' + data.c6_led_brightness + '%';
       }
-      if (Array.isArray(data.c6_mode_colors)) {
+      if (Array.isArray(data.c6_mode_colors) && typeof updateC6ModeRowUI === 'function') {
         data.c6_mode_colors.forEach((c, idx) => updateC6ModeRowUI(idx, c));
       }
-      if (Array.isArray(data.led_mode_anims) && data.led_mode_anims.length === 7) {
+      if (Array.isArray(data.led_mode_anims) && data.led_mode_anims.length === 7 && typeof currentLedModeAnims !== 'undefined' && typeof renderLedModeAnimsUI === 'function') {
         for (let i = 0; i < 7; i++) {
           currentLedModeAnims[i] = parseInt(data.led_mode_anims[i], 10) & 0x7F;
         }
         renderLedModeAnimsUI();
       }
-      if (data.motor_status !== undefined) {
+      if (data.motor_status !== undefined && typeof updateC6ActiveModeUI === 'function') {
         updateC6ActiveModeUI(data.motor_status, data.motor_status_str || 'IDLE');
       }
       if (document.getElementById('summaryId')) document.getElementById('summaryId').innerText = 'Rover-' + (data.rover_id || 1);
@@ -4965,9 +4970,9 @@ function saveAllConfig(e) {
   if (document.getElementById('cfg_led_bright')) payload.led_brightness = parseInt(document.getElementById('cfg_led_bright').value);
   if (document.getElementById('cfg_c6_led_bright')) {
     payload.c6_led_brightness = parseInt(document.getElementById('cfg_c6_led_bright').value);
-    payload.c6_mode_colors = getC6ModeColorsFromUI();
+    if (typeof getC6ModeColorsFromUI === 'function') payload.c6_mode_colors = getC6ModeColorsFromUI();
   }
-  if (document.getElementById('ledModeAnimsGrid')) {
+  if (document.getElementById('ledModeAnimsGrid') && typeof currentLedModeAnims !== 'undefined') {
     payload.led_mode_anims = currentLedModeAnims;
   }
 
@@ -5012,339 +5017,197 @@ function setOtaProgress(pct, title, isSpin = true) {
   }
 }
 
-async function parseZipBuffer(arrayBuffer) {
-  const view = new DataView(arrayBuffer);
-  let offset = 0;
-  const files = {};
-  while (offset + 30 <= arrayBuffer.byteLength) {
-    const sig = view.getUint32(offset, true);
-    if (sig !== 0x04034b50) break;
-    const method = view.getUint16(offset + 8, true);
-    const compSize = view.getUint32(offset + 18, true);
-    const uncompSize = view.getUint32(offset + 22, true);
-    const nameLen = view.getUint16(offset + 26, true);
-    const extraLen = view.getUint16(offset + 28, true);
-    const name = new TextDecoder().decode(new Uint8Array(arrayBuffer, offset + 30, nameLen));
-    const compData = new Uint8Array(arrayBuffer, offset + 30 + nameLen + extraLen, compSize);
-    
-    let data;
-    if (method === 0) {
-      data = compData;
-    } else if (method === 8) {
-      const ds = new DecompressionStream('deflate-raw');
-      const decompressed = new Response(new Blob([compData]).stream().pipeThrough(ds));
-      const resBuf = await decompressed.arrayBuffer();
-      data = new Uint8Array(resBuf);
-    }
-    if (data) {
-      files[name.toLowerCase()] = { name: name, data: data, size: data.byteLength };
-    }
-    offset += 30 + nameLen + extraLen + compSize;
+let otaPollTimer = null;
+let otaLastLogId = 0;
+
+function stopOtaPolling() {
+  if (otaPollTimer) {
+    clearInterval(otaPollTimer);
+    otaPollTimer = null;
   }
-  return files;
+}
+
+async function cancelRoverOta() {
+  stopOtaPolling();
+  otaLog('A solicitar cancelamento de OTA e restauro do ecrã LCD...', '#f59e0b');
+  try {
+    await fetch('/api/ota/cancel', { method: 'POST' });
+    otaLog('✔ OTA cancelado e ecrã restaurado.', '#10b981');
+  } catch (e) {
+    otaLog('Aviso ao cancelar OTA: ' + e.message, '#f59e0b');
+  }
+  window.otaInProgress = false;
+  setOtaProgress(0, 'OTA Cancelado.', false);
+}
+
+function uploadFileXhr(url, file, onProgress) {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url, true);
+    xhr.timeout = 120000;
+    xhr.upload.onprogress = function(e) {
+      if (e.lengthComputable && e.total > 0 && onProgress) {
+        onProgress(e.loaded, e.total);
+      }
+    };
+    xhr.onload = function() {
+      resolve({ status: xhr.status, responseText: xhr.responseText });
+    };
+    xhr.onerror = function() {
+      resolve({ status: 0, responseText: 'Falha de rede no envio do ficheiro' });
+    };
+    xhr.ontimeout = function() {
+      resolve({ status: 408, responseText: 'Timeout no envio do ficheiro' });
+    };
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    xhr.send(formData);
+  });
+}
+
+function startOtaRebootCountdown() {
+  let count = 6;
+  setOtaProgress(100, '✔ Concluído! A reiniciar Rover... (' + count + 's)', false);
+  const timer = setInterval(() => {
+    count--;
+    if (count > 0) {
+      setOtaProgress(100, 'A reiniciar Rover... (' + count + 's)', false);
+    } else {
+      clearInterval(timer);
+      window.location.reload();
+    }
+  }, 1000);
+}
+
+function applyOtaStatus(s) {
+  if (!s) return;
+  if (Array.isArray(s.logs)) {
+    const colors = ['#94a3b8', '#10b981', '#f59e0b', '#ef4444'];
+    for (const entry of s.logs) {
+      if (entry.id > otaLastLogId) {
+        otaLastLogId = entry.id;
+        otaLog(entry.msg, colors[entry.level] || '#94a3b8');
+      }
+    }
+  }
+  if (typeof s.last_log_id === 'number' && s.last_log_id > otaLastLogId) {
+    otaLastLogId = s.last_log_id;
+  }
+
+  const pct = (typeof s.progress === 'number') ? Math.max(20, s.progress) : 20;
+  const title = s.step || s.detail || 'A processar OTA no Waveshare...';
+  const isSpin = (s.state !== 'DONE' && s.state !== 'ERROR' && s.state !== 'IDLE');
+  setOtaProgress(pct, title, isSpin);
+
+  if (s.state === 'DONE') {
+    stopOtaPolling();
+    window.otaInProgress = false;
+    if (s.rebooting) {
+      startOtaRebootCountdown();
+    } else {
+      setOtaProgress(100, '✔ Atualização concluída com sucesso!', false);
+    }
+  } else if (s.state === 'ERROR') {
+    stopOtaPolling();
+    window.otaInProgress = false;
+    setOtaProgress(pct, '✖ ' + (s.error || 'Erro no OTA'), false);
+  }
+}
+
+function startOtaStatusPolling() {
+  stopOtaPolling();
+  const pollOnce = async () => {
+    try {
+      const res = await fetch('/api/ota/status?since=' + otaLastLogId);
+      if (!res.ok) return;
+      const json = await res.json();
+      applyOtaStatus(json);
+    } catch (e) {}
+  };
+  pollOnce();
+  otaPollTimer = setInterval(pollOnce, 800);
 }
 
 async function onOtaFileSelected(file) {
   if (!file) return;
+  stopOtaPolling();
+  otaLastLogId = 0;
   window.otaInProgress = true;
+
   const panel = document.getElementById('otaProgressPanel');
-  panel.style.display = 'block';
-  document.getElementById('otaLogConsole').innerHTML = '';
-  setOtaProgress(5, 'A analisar pacote ' + file.name + '...');
-  otaLog('Ficheiro selecionado: ' + file.name + ' (' + Math.round(file.size/1024) + ' KB)');
+  if (panel) panel.style.display = 'block';
+  const consoleEl = document.getElementById('otaLogConsole');
+  if (consoleEl) consoleEl.innerHTML = '';
 
-  let c6Blob = null;
-  let lafvinBlob = null;
-  const webFiles = [];
+  const kb = Math.round(file.size / 1024);
+  setOtaProgress(2, 'A enviar ' + file.name + ' para o Master Waveshare...');
+  otaLog('Ficheiro selecionado: ' + file.name + ' (' + kb + ' KB)');
+  otaLog('A transferir pacote único diretamente para o MicroSD do Waveshare...', '#06b6d4');
 
-  try {
-    if (file.name.toLowerCase().endsWith('.zip')) {
-      otaLog('A descompactar arquivo ZIP no navegador...');
-      const buf = await file.arrayBuffer();
-      const files = await parseZipBuffer(buf);
-      
-      for (const k in files) {
-        const item = files[k];
-        if (k.endsWith('c6.bin') || (k.includes('c6') && k.endsWith('.bin'))) {
-          c6Blob = new Blob([item.data], { type: 'application/octet-stream' });
-          otaLog('  -> Firmware C6: ' + item.name + ' (' + Math.round(item.size/1024) + ' KB)');
-        } else if (k.endsWith('lafvin.bin') || ((k.includes('lafvin') || k.includes('master')) && k.endsWith('.bin'))) {
-          lafvinBlob = new Blob([item.data], { type: 'application/octet-stream' });
-          otaLog('  -> Firmware Master Lafvin: ' + item.name + ' (' + Math.round(item.size/1024) + ' KB)');
-        } else if (k.startsWith('www/') || k.startsWith('system/')) {
-          webFiles.push({ path: item.name, data: item.data, size: item.size });
-        }
-      }
-      if (webFiles.length > 0) {
-        otaLog('  -> Ficheiros Web & Sistema detetados no ZIP: ' + webFiles.length + ' ficheiros', '#06b6d4');
-      }
-    } else if (file.name.toLowerCase().endsWith('.bin')) {
-      if (file.name.toLowerCase().includes('c6')) {
-        c6Blob = file;
-      } else {
-        lafvinBlob = file;
-      }
-    }
-  } catch (err) {
-    otaLog('ERRO ao descompactar ZIP: ' + err.message, '#ef4444');
-    setOtaProgress(0, 'Falha ao processar ficheiro', false);
-    window.otaInProgress = false;
+  const res = await uploadFileXhr('/api/ota/package', file, (loaded, total) => {
+    const pct = Math.max(2, Math.round((loaded / total) * 20));
+    setOtaProgress(pct, 'A enviar para o Waveshare (' + Math.round(loaded / 1024) + '/' + Math.round(total / 1024) + ' KB)...');
+  });
+
+  if (res.status === 200) {
+    otaLog('✔ Ficheiro recebido pelo Waveshare! A acompanhar execução autónoma...', '#10b981');
+    startOtaStatusPolling();
     return;
   }
 
-  if (!c6Blob && !lafvinBlob && webFiles.length === 0) {
-    otaLog('ERRO: Nenhum firmware ou ficheiro web compatível encontrado no pacote!', '#ef4444');
-    setOtaProgress(0, 'Nenhum item compatível detetado', false);
+  // Fallback de arranque único se o Master ainda estiver em firmware antigo (sem /api/ota/package)
+  if (res.status === 404) {
+    const lname = file.name.toLowerCase();
+    if (lname.endsWith('.bin') && !lname.includes('c6')) {
+      otaLog('Firmware antigo detetado no Master — a usar endpoint legado /api/ota/lafvin para atualizar o Master...', '#f59e0b');
+      const legacy = await uploadFileXhr('/api/ota/lafvin', file, (loaded, total) => {
+        const pct = 10 + Math.round((loaded / total) * 85);
+        setOtaProgress(pct, 'A gravar Master Lafvin (' + Math.round(loaded / 1024) + '/' + Math.round(total / 1024) + ' KB)...');
+      });
+      if (legacy.status === 200) {
+        window.otaInProgress = false;
+        otaLog('★ Master atualizado! Depois de reiniciar já pode enviar o .zip completo.', '#10b981');
+        startOtaRebootCountdown();
+      } else {
+        window.otaInProgress = false;
+        otaLog('ERRO na atualização do Master: ' + legacy.responseText, '#ef4444');
+        setOtaProgress(0, 'Falha na atualização', false);
+      }
+      return;
+    }
     window.otaInProgress = false;
+    otaLog('ERRO: O firmware atual no Master Waveshare ainda não suporta OTA autónomo (/api/ota/package).', '#ef4444');
+    otaLog('Solução (1x): Atualize o Master primeiro enviando apenas o ficheiro lafvin.bin (ou via USB) e depois envie o rover_firmware.zip.', '#f59e0b');
+    setOtaProgress(0, 'Atualize o Master Lafvin primeiro (1x)', false);
     return;
   }
 
+  window.otaInProgress = false;
+  let errMsg = res.responseText || ('HTTP ' + res.status);
   try {
-    // PASSO 1: Atualização dos ficheiros Web no Cartão MicroSD (se presentes)
-    if (webFiles.length > 0) {
-      setOtaProgress(5, 'A atualizar frontend no Cartão SD (0/' + webFiles.length + ')...');
-      otaLog('★ [Passo 1] A atualizar ' + webFiles.length + ' ficheiros web no Cartão MicroSD...', '#06b6d4');
-      let okCount = 0;
-      const createdDirs = new Set(['/', '/www']);
-      for (let i = 0; i < webFiles.length; i++) {
-        const wf = webFiles[i];
-        const parts = wf.path.split('/');
-        const fileName = parts.pop();
-        const dirPath = '/' + parts.join('/');
-        
-        // Assegura recursivamente a existência da pasta de destino no SD
-        if (dirPath && dirPath !== '/' && !createdDirs.has(dirPath)) {
-          const segs = dirPath.split('/').filter(Boolean);
-          let curr = '';
-          for (const s of segs) {
-            curr += '/' + s;
-            if (!createdDirs.has(curr)) {
-              try {
-                await fetch('/api/sd/mkdir', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ dir: curr, path: curr })
-                });
-                createdDirs.add(curr);
-              } catch(e) {}
-            }
-          }
-        }
-        
-        const pct = 5 + Math.round((i / webFiles.length) * 15); // 5% a 20%
-        setOtaProgress(pct, 'A gravar /' + wf.path + ' (' + (i + 1) + '/' + webFiles.length + ')...');
-        
-        const blob = new Blob([wf.data], { type: 'application/octet-stream' });
-        const formData = new FormData();
-        formData.append('file', blob, fileName);
-        try {
-          const uploadUrl = '/api/sd/upload?dir=' + encodeURIComponent(dirPath) + '&ajax=1';
-          const res = await fetch(uploadUrl, { method: 'POST', body: formData });
-          const resJson = await res.json();
-          if (resJson && resJson.success) {
-            okCount++;
-          } else {
-            otaLog('  ⚠ Falha ao gravar /' + wf.path, '#f59e0b');
-          }
-        } catch (err) {
-          otaLog('  ⚠ Erro de rede em /' + wf.path + ': ' + err.message, '#f59e0b');
-        }
-      }
-      otaLog('✔ ' + okCount + '/' + webFiles.length + ' ficheiros web atualizados com sucesso no MicroSD!', '#10b981');
-      // Pausa breve para libertar sockets TCP/lwIP antes de iniciar o upload pesado do binário
-      await new Promise(r => setTimeout(r, 1000));
-    }
-
-    // PASSO 2: Atualização do Coprocessador C6
-    if (c6Blob) {
-      const ok = await performC6Ota(c6Blob);
-      if (!ok) {
-        otaLog('Processo interrompido devido a erro no C6.', '#ef4444');
-        return;
-      }
-    }
-
-    // PASSO 3: Atualização do Master Lafvin
-    if (lafvinBlob) {
-      await performLafvinOta(lafvinBlob);
-    } else {
-      setOtaProgress(100, 'Atualização concluída com sucesso!', false);
-      otaLog('★ Todas as operações de atualização foram concluídas!', '#10b981');
-    }
-  } finally {
-    window.otaInProgress = false;
-  }
+    const j = JSON.parse(res.responseText);
+    if (j && j.error) errMsg = j.error;
+  } catch (e) {}
+  otaLog('ERRO ao enviar pacote: ' + errMsg, '#ef4444');
+  setOtaProgress(0, 'Falha no envio do pacote', false);
 }
 
-function uploadC6BlobOnce(blob) {
-  return new Promise((resolve) => {
-    let maxLoadedRatio = 0;
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/ota/c6', true);
-    xhr.timeout = 60000;
-
-    xhr.upload.onprogress = function(e) {
-      if (e.lengthComputable && e.total > 0) {
-        maxLoadedRatio = e.loaded / e.total;
-        const pct = 20 + Math.round(maxLoadedRatio * 15); // 20% a 35%
-        setOtaProgress(pct, '[Passo 2] A enviar c6.bin (' + Math.round(e.loaded / 1024) + '/' + Math.round(e.total / 1024) + ' KB)...');
+document.addEventListener('DOMContentLoaded', async () => {
+  const panel = document.getElementById('otaProgressPanel');
+  if (!panel) return;
+  try {
+    const r = await fetch('/api/ota/status?since=0');
+    if (r.ok) {
+      const s = await r.json();
+      if (s && s.active) {
+        panel.style.display = 'block';
+        window.otaInProgress = true;
+        applyOtaStatus(s);
+        startOtaStatusPolling();
       }
-    };
-
-    xhr.onload = function() {
-      if (xhr.status === 200) {
-        try {
-          const json = JSON.parse(xhr.responseText);
-          resolve({ ok: !!json.success, error: json.error || null, ratio: 1 });
-        } catch (err) {
-          resolve({ ok: true, error: null, ratio: 1 });
-        }
-      } else {
-        resolve({ ok: false, error: 'HTTP ' + xhr.status, ratio: maxLoadedRatio });
-      }
-    };
-
-    xhr.onerror = function() {
-      resolve({ ok: false, error: 'Failed to fetch / corte de ligação no fim do envio', ratio: maxLoadedRatio });
-    };
-
-    xhr.ontimeout = function() {
-      resolve({ ok: false, error: 'Timeout no envio de c6.bin', ratio: maxLoadedRatio });
-    };
-
-    const formData = new FormData();
-    formData.append('file', blob, 'c6.bin');
-    xhr.send(formData);
-  });
-}
-
-async function performC6Ota(blob) {
-  const kb = Math.round(blob.size / 1024);
-  setOtaProgress(20, '[Passo 2] A enviar c6.bin para o Master...');
-  otaLog('A enviar binário C6 (' + kb + ' KB) para o cartão SD...');
-
-  let uploadSuccess = false;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    if (attempt > 1) {
-      otaLog('  ↻ Tentativa ' + attempt + '/3 de envio do c6.bin após pausa de recuperação...', '#f59e0b');
-      await new Promise(r => setTimeout(r, 2000));
     }
-
-    const res = await uploadC6BlobOnce(blob);
-    if (res.ok) {
-      uploadSuccess = true;
-      otaLog('✔ c6.bin gravado no SD! Comando de atualização transmitido ao Coprocessador C6.', '#10b981');
-      break;
-    }
-
-    // Se a ligação caiu perto do fim (>= 85% enviado), o Master pode já ter recebido o ficheiro
-    // e iniciado a transferência Wi-Fi para o C6 antes de fechar a resposta HTTP
-    if (res.ratio >= 0.85) {
-      otaLog('  ℹ Ligação interrompida a ' + Math.round(res.ratio * 100) + '%. A verificar se o Master já iniciou o OTA do C6...', '#06b6d4');
-      await new Promise(r => setTimeout(r, 1500));
-      try {
-        const sRes = await fetch('/api/ota/c6/status');
-        const sJson = await sRes.json();
-        if (sJson && ['SAVED', 'STARTING', 'WIFI_CONNECTING', 'DOWNLOADING', 'FLASHING', 'SUCCESS'].includes(sJson.state)) {
-          uploadSuccess = true;
-          otaLog('✔ Confirmado: Master recebeu c6.bin (Estado C6: ' + sJson.state + '). A continuar...', '#10b981');
-          break;
-        }
-      } catch (e) {}
-    }
-
-    otaLog('  ⚠ Aviso no envio de c6.bin (tentativa ' + attempt + '/3): ' + res.error, '#f59e0b');
-  }
-
-  if (!uploadSuccess) {
-    otaLog('ERRO ao enviar c6.bin após 3 tentativas.', '#ef4444');
-    setOtaProgress(20, 'Falha no envio do C6', false);
-    return false;
-  }
-
-  // Polling do estado do C6
-  setOtaProgress(35, '[Passo 2] Coprocessador C6 a gravar Flash...');
-  otaLog('A aguardar confirmação de gravação do Coprocessador C6...');
-
-  let lastState = '';
-  for (let i = 0; i < 40; i++) {
-    await new Promise(r => setTimeout(r, 1000));
-    try {
-      const sRes = await fetch('/api/ota/c6/status');
-      const sJson = await sRes.json();
-      const stateKey = sJson.state + ':' + (sJson.detail || '') + ':' + (sJson.progress || 0);
-      if (stateKey !== lastState) {
-        lastState = stateKey;
-        otaLog('  -> C6 Status: ' + sJson.state + (sJson.detail ? ' (' + sJson.detail + ')' : ''));
-      }
-      if (sJson.progress !== undefined && sJson.progress > 0) {
-        const pct = 35 + Math.round(sJson.progress * 0.20); // 35% -> 55%
-        setOtaProgress(pct, '[Passo 2] Coprocessador C6 a gravar Flash (' + sJson.progress + '%)...');
-      }
-      if (sJson.state === 'SUCCESS') {
-        setOtaProgress(55, '[Passo 2] Coprocessador C6 atualizado com sucesso!', false);
-        otaLog('✔ Coprocessador C6 gravado e reiniciado com sucesso!', '#10b981');
-        await new Promise(r => setTimeout(r, 2000));
-        return true;
-      } else if (sJson.state && sJson.state.startsWith('FAIL')) {
-        otaLog('Falha no Coprocessador C6: ' + sJson.state + (sJson.detail ? ' (' + sJson.detail + ')' : ''), '#ef4444');
-        setOtaProgress(35, 'Falha na gravação do C6', false);
-        return false;
-      }
-    } catch (e) {}
-  }
-  otaLog('Aviso: Timeout à espera de resposta do C6. A prosseguir com o Master...', '#f59e0b');
-  return true;
-}
-
-function performLafvinOta(blob) {
-  return new Promise((resolve) => {
-    setOtaProgress(55, '[Passo 2/2] A gravar Master Lafvin...');
-    otaLog('A enviar e gravar lafvin.bin na partição OTA do Master (' + Math.round(blob.size/1024) + ' KB)...');
-
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/ota/lafvin', true);
-
-    xhr.upload.onprogress = function(e) {
-      if (e.lengthComputable) {
-        const pct = 55 + (e.loaded / e.total) * 40; // 55% a 95%
-        setOtaProgress(pct, '[Passo 2/2] A gravar Master Lafvin (' + Math.round(e.loaded/1024) + '/' + Math.round(e.total/1024) + ' KB)...');
-      }
-    };
-
-    xhr.onload = function() {
-      if (xhr.status === 200) {
-        setOtaProgress(100, '✔ Atualização concluída com sucesso! A reiniciar Rover...', false);
-        otaLog('★ Firmware do Master gravado com 100% de sucesso!', '#10b981');
-        otaLog('O Rover está a reiniciar. A recarregar página em 6 segundos...', '#06b6d4');
-        let count = 6;
-        const timer = setInterval(() => {
-          count--;
-          if (count > 0) {
-            setOtaProgress(100, 'A reiniciar... (' + count + 's)', false);
-          } else {
-            clearInterval(timer);
-            window.location.reload();
-          }
-        }, 1000);
-        resolve(true);
-      } else {
-        otaLog('ERRO na gravação do Master Lafvin: ' + xhr.responseText, '#ef4444');
-        setOtaProgress(55, 'Falha no Master Lafvin', false);
-        resolve(false);
-      }
-    };
-
-    xhr.onerror = function() {
-      otaLog('Falha de rede ao gravar Master Lafvin.', '#ef4444');
-      resolve(false);
-    };
-
-    const formData = new FormData();
-    formData.append('file', blob, 'lafvin.bin');
-    xhr.send(formData);
-  });
-}
+  } catch (e) {}
+});
 
 // ----------------- Painéis Colapsáveis (Configurações do Rover) -----------------
 const CFG_COLLAPSE_STORAGE_KEY = 'wd_rover_cfg_collapsed_v1';

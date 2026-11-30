@@ -1274,17 +1274,11 @@ void setup() {
                               roverConfig.getLedBrightness());
   webServer.setCommandQueueCallback([](const char *cmd) {
     if (cmd && strlen(cmd) > 0) {
+      interSerial.println(cmd);
+      interSerial.flush();
       if (strncmp(cmd, "CMD:OTA:", 8) == 0) {
-        // Envio imediato repetido para máxima fiabilidade no início do OTA
-        for (int i = 0; i < 3; i++) {
-          interSerial.println(cmd);
-          interSerial.flush();
-          delay(25);
-        }
-        printLog("[LAFVIN] >>> DISPARO OTA DIRETO UART C6 (x3): %s\n", cmd);
+        printLog("[LAFVIN] >>> DISPARO OTA DIRETO UART C6: %s\n", cmd);
       } else {
-        interSerial.println(cmd);
-        interSerial.flush();
         printLog("[LAFVIN] >>> COMANDO UART DIRETO: %s\n", cmd);
       }
     }
@@ -1401,7 +1395,9 @@ void loop() {
   joystick.setInvertX(roverConfig.isJoystickInvertX());
   joystick.setInvertY(roverConfig.isJoystickInvertY());
   bool forceDisplay = false;
-  handleRoverMenuInputs(now, forceDisplay);
+  if (!webServer.isOtaActive()) {
+    handleRoverMenuInputs(now, forceDisplay);
+  }
 
   // 3. Leitura do Joystick Analógico com Curso Completo (100% no fim mecânico)
   static uint32_t lastJoyReadTime = 0;
@@ -1449,8 +1445,8 @@ void loop() {
   // Apenas lê o joystick local para os atuadores se estiver na página Atuadores
   // (ou se precisar limpar joyActive ao sair) e o hardware físico estiver
   // ligado
-  if ((inActuatorsPage || joyActive) && joyHwConnected &&
-      (now - lastJoyReadTime >= 50)) {
+  if (!webServer.isOtaActive() && (inActuatorsPage || joyActive) &&
+      joyHwConnected && (now - lastJoyReadTime >= 50)) {
     lastJoyReadTime = now;
     int rawX = analogRead(PIN_JOYSTICK_X);
     int rawY = analogRead(PIN_JOYSTICK_Y);
@@ -1557,7 +1553,7 @@ void loop() {
 
   // Consulta periódica da versão do Coprocessador C6 até obter resposta
   static uint32_t lastVerCheck = 0;
-  if (strcmp(queuedWebCommand, "NONE") == 0 &&
+  if (!webServer.isOtaActive() && strcmp(queuedWebCommand, "NONE") == 0 &&
       strcmp(roverDisplay.getC6Version(), "--") == 0) {
     if (now - lastVerCheck >= 2000) {
       lastVerCheck = now;
@@ -1566,10 +1562,11 @@ void loop() {
   }
 
   // 4. Comunicação Inter-ESP UART (Ping periódico a cada 200ms ou rápido a cada
-  // 50ms se houver comando pendente)
+  // 50ms se houver comando pendente) — suspensa durante OTA para canal limpo
   bool hasPendingCmd = (strcmp(queuedWebCommand, "NONE") != 0);
-  if ((now - lastUartPingTime >= 200) ||
-      (hasPendingCmd && (now - lastUartPingTime >= 50))) {
+  if (!webServer.isOtaActive() &&
+      ((now - lastUartPingTime >= 200) ||
+       (hasPendingCmd && (now - lastUartPingTime >= 50)))) {
     lastUartPingTime = now;
     uartSeq++;
 

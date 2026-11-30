@@ -3451,7 +3451,6 @@ public:
       return;
     _otaActive = true;
 
-    pinMode(PIN_SD_CS, OUTPUT);
     digitalWrite(PIN_SD_CS, HIGH);
 
     canvas->fillScreen(UI_BLACK);

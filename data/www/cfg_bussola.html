@@ -270,7 +270,7 @@ function pollCompassDebug() {
     .then(r => r.json())
     .then(d => {
       if (!d || !d.gps) return;
-      if (d.actuators && d.actuators.motor_status !== undefined) {
+      if (typeof updateC6ActiveModeUI === 'function' && d.actuators && d.actuators.motor_status !== undefined) {
         updateC6ActiveModeUI(d.actuators.motor_status, d.actuators.motor_status_str || 'IDLE');
       }
       const g = d.gps;

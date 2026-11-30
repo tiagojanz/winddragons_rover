@@ -7,6 +7,7 @@
 #include "qrcode_helper.h"
 #include "rover_config_manager.h"
 #include "rover_display.h"
+#include "rover_ota_manager.h"
 #include "rover_version.h"
 #include "sd_card_manager.h"
 #include "web_console.h"
@@ -36,7 +37,8 @@ public:
       : _server(80), _wifi(wifiMgr), _gps(gps), _battery(battery),
         _actuators(actuators), _motorStatus(motorStatus),
         _lastControlTime(lastControlTime), _config(configMgr),
-        _roverId(configMgr.getRoverId()), _sd(sdCard), _display(display) {}
+        _roverId(configMgr.getRoverId()), _sd(sdCard), _display(display),
+        _otaMgr(_sd, _wifi, _display, _roverId) {}
 
   void begin() {
     setupRoutes();
@@ -46,6 +48,7 @@ public:
 
   void handleClient() {
     _server.handleClient();
+    _otaMgr.loop();
     if (_webMotorTestStopAtMs > 0 && millis() >= _webMotorTestStopAtMs) {
       _webMotorTestStopAtMs = 0;
       _actuators.stopMotor();
@@ -66,6 +69,11 @@ public:
     _c6OtaTimestamp = millis();
     Serial.printf("[ROVER HTTP] C6 OTA Estado: %s\n", status);
 
+    if (_otaMgr.isActive()) {
+      _otaMgr.onC6Status(status);
+      return;
+    }
+
     if (strncmp(status, "PROGRESS:", 9) == 0) {
       int pct = atoi(status + 9);
       _c6OtaProgress = pct;
@@ -73,7 +81,7 @@ public:
       char detail[48];
       snprintf(detail, sizeof(detail), "A gravar Flash C6 (%d%%)...", pct);
       _c6OtaDetail = String(detail);
-      if (_display) {
+      if (_display && !_otaMgr.isStreamingC6()) {
         _display->showOtaScreen("COPROCESSADOR C6", "PASSO 1/2: A GRAVAR FLASH",
                                 pct, detail, UI_BLUE);
       }
@@ -81,7 +89,7 @@ public:
       _c6OtaState = "STARTING";
       _c6OtaProgress = 20;
       _c6OtaDetail = "C6 a inicializar modo OTA...";
-      if (_display) {
+      if (_display && !_otaMgr.isStreamingC6()) {
         _display->showOtaScreen("COPROCESSADOR C6", "PASSO 1/2: PREPARACAO C6",
                                 20, _c6OtaDetail.c_str(), UI_MAGENTA);
       }
@@ -89,7 +97,7 @@ public:
       _c6OtaState = "WIFI_CONNECTING";
       _c6OtaProgress = 25;
       _c6OtaDetail = "C6 a ligar ao WiFi...";
-      if (_display) {
+      if (_display && !_otaMgr.isStreamingC6()) {
         _display->showOtaScreen("COPROCESSADOR C6", "PASSO 1/2: LIGAR AO WIFI",
                                 25, _c6OtaDetail.c_str(), UI_ORANGE);
       }
@@ -98,7 +106,7 @@ public:
       _c6OtaState = "DOWNLOADING";
       _c6OtaProgress = 30;
       _c6OtaDetail = "C6 a descarregar e a gravar Flash...";
-      if (_display) {
+      if (_display && !_otaMgr.isStreamingC6()) {
         _display->showOtaScreen("COPROCESSADOR C6", "PASSO 1/2: A DESCARREGAR",
                                 30, _c6OtaDetail.c_str(), UI_CYAN);
       }
@@ -106,20 +114,20 @@ public:
       _c6OtaState = "SUCCESS";
       _c6OtaProgress = 100;
       _c6OtaDetail = "Coprocessador C6 atualizado com 100% de sucesso!";
-      if (_display) {
+      if (_display && !_otaMgr.isStreamingC6()) {
         _display->showOtaScreen("COPROCESSADOR C6", "PASSO 1/2: SUCESSO!", 100,
                                 "C6 OK! A aguardar Master Lafvin...", UI_GREEN);
       }
     } else if (strncmp(status, "FAIL", 4) == 0) {
       _c6OtaState = String(status);
       _c6OtaDetail = "Falha na gravacao do Coprocessador C6";
-      if (_display) {
+      if (_display && !_otaMgr.isStreamingC6()) {
         _display->showOtaScreen("COPROCESSADOR C6", "PASSO 1/2: FALHA NO C6", 0,
                                 status, UI_RED);
       }
     } else {
       _c6OtaState = String(status);
-      if (_display) {
+      if (_display && !_otaMgr.isStreamingC6()) {
         _display->showOtaScreen("COPROCESSADOR C6", "PASSO 1/2: ESTADO",
                                 _c6OtaProgress, status, UI_CYAN);
       }
@@ -139,15 +147,20 @@ public:
   typedef std::function<void(const char *)> CommandQueueCallback;
   void setCommandQueueCallback(CommandQueueCallback cb) {
     _commandQueueCb = cb;
+    _otaMgr.setCommandCallback(cb);
   }
 
-  void setDisplay(RoverDisplay *display) { _display = display; }
+  void setDisplay(RoverDisplay *display) {
+    _display = display;
+    _otaMgr.setDisplay(display);
+  }
 
   void setLoraDiagnosticsPtr(const RoverLoraDiagnostics *diag) {
     _loraDiag = diag;
   }
 
-  bool isBusy() const { return _isBusy; }
+  bool isBusy() const { return _isBusy || _otaMgr.isActive(); }
+  bool isOtaActive() const { return _otaMgr.isActive(); }
 
 private:
   WebServer _server;
@@ -163,6 +176,7 @@ private:
   uint8_t _roverId;
   SDCardManager &_sd;
   RoverDisplay *_display;
+  RoverOtaManager _otaMgr;
   File _uploadFile;
   bool _isBusy = false;
   bool _uploadSuccess = false;
@@ -546,23 +560,28 @@ private:
         "/api/sd/upload", HTTP_POST, [this]() { handleApiSdUploadFinish(); },
         [this]() { handleApiSdUploadData(); });
 
-    // Servir o binario para o C6 descarregar via HTTPUpdate
-    _server.on("/firmware/c6.bin", HTTP_GET, [this]() {
-      if (_sd.isReady() && _sd.fileExists("/firmware/c6.bin")) {
-        File f = _sd.openFile("/firmware/c6.bin", FILE_READ);
-        if (f) {
-          _server.sendHeader("Access-Control-Allow-Origin", "*");
-          _server.client().setTimeout(30000);
-          _server.streamFile(f, "application/octet-stream");
-          f.close();
-          return;
-        }
+    // Servir o binario para o C6 descarregar via HTTPUpdate (com Content-Length, x-MD5 e seguranca SPI)
+    _server.on("/firmware/c6.bin", HTTP_GET,
+               [this]() { _otaMgr.handleServeC6Binary(_server); });
+
+    // Endpoints de OTA gerido autonomamente pelo Master Waveshare
+    _server.on(
+        "/api/ota/package", HTTP_POST,
+        [this]() { _otaMgr.handleUploadFinish(_server); },
+        [this]() { _otaMgr.handleUploadData(_server); });
+    _server.on("/api/ota/status", HTTP_GET, [this]() {
+      uint32_t since = 0;
+      if (_server.hasArg("since")) {
+        since = (uint32_t)_server.arg("since").toInt();
       }
-      _server.send(404, "text/plain",
-                   "Firmware c6.bin nao encontrado no cartao SD");
+      _server.send(200, "application/json", _otaMgr.buildStatusJson(since));
+    });
+    _server.on("/api/ota/cancel", HTTP_ANY, [this]() {
+      _otaMgr.cancel();
+      _server.send(200, "application/json", "{\"success\":true}");
     });
 
-    // Endpoints de atualizacao OTA do Rover (Dual-Core C6 + Lafvin)
+    // Endpoints legados de atualizacao OTA do Rover (Dual-Core C6 + Lafvin)
     _server.on(
         "/api/ota/c6", HTTP_POST, [this]() { handleOtaC6UploadFinish(); },
         [this]() { handleOtaC6UploadData(); });
@@ -5077,13 +5096,19 @@ private:
 
       if (_sd.isReady()) {
         _sd.ensureDir("/firmware");
+        if (_sd.fileExists("/firmware/c6.bin")) {
+          _sd.deleteFile("/firmware/c6.bin", false);
+        }
         _uploadFile = _sd.openFile("/firmware/c6.bin", FILE_WRITE);
       }
     } else if (upload.status == UPLOAD_FILE_WRITE) {
       yield();
       if (_uploadFile) {
         _sd.prepareBus();
-        _uploadFile.write(upload.buf, upload.currentSize);
+        size_t w = _uploadFile.write(upload.buf, upload.currentSize);
+        if (w != upload.currentSize) {
+          _uploadFile.close();
+        }
       }
     } else if (upload.status == UPLOAD_FILE_END) {
       if (_uploadFile) {

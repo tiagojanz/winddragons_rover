@@ -3,6 +3,7 @@
 #include <RadioLib.h>
 #include <SPI.h>
 #include <esp_private/gpio.h>
+#include <esp_task_wdt.h>
 
 #include <HTTPClient.h>
 #include <HTTPUpdate.h>
@@ -1012,6 +1013,10 @@ void updateAutonomousNavigation() {
 }
 
 void performHttpOta(const char *ssid, const char *pass, const char *url) {
+  while (interSerial.available()) {
+    interSerial.read();
+  }
+
   printLog("\n[OTA] ==========================================\n");
   printLog("[OTA] Inicio de Atualizacao OTA no Coprocessador C6!\n");
   printLog("[OTA] Versao Atual: %s\n", ROVER_C6_VERSION);
@@ -1044,13 +1049,15 @@ void performHttpOta(const char *ssid, const char *pass, const char *url) {
   interSerial.flush();
 
   WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
   WiFi.disconnect(false);
   delay(100);
   WiFi.begin(ssid, (pass && strlen(pass) > 0) ? pass : nullptr);
 
   uint32_t startConn = millis();
   bool connected = false;
-  while (millis() - startConn < 10000) {
+  while (millis() - startConn < 12000) {
+    esp_task_wdt_reset();
     if (WiFi.status() == WL_CONNECTED) {
       connected = true;
       break;
@@ -1067,6 +1074,9 @@ void performHttpOta(const char *ssid, const char *pass, const char *url) {
     interSerial.flush();
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
+    while (interSerial.available()) {
+      interSerial.read();
+    }
     if (loraReady)
       radio.startReceive();
     return;
@@ -1086,6 +1096,9 @@ void performHttpOta(const char *ssid, const char *pass, const char *url) {
   httpUpdate.rebootOnUpdate(false); // Manter controlo para confirmar ao Master
                                     // antes de reiniciar
 
+  int lastPct = -1;
+  bool blink = false;
+
   // Registar callbacks para cada fase do processo
   httpUpdate.onStart([&]() {
     printLog("[OTA] Download e gravacao da Flash iniciados!\n");
@@ -1097,8 +1110,7 @@ void performHttpOta(const char *ssid, const char *pass, const char *url) {
   });
 
   httpUpdate.onProgress([&](int current, int total) {
-    static int lastPct = -1;
-    static bool blink = false;
+    esp_task_wdt_reset();
     int pct = (total > 0) ? (current * 100 / total) : 0;
     if (pct != lastPct && (pct % 5 == 0 || pct == 100)) {
       lastPct = pct;
@@ -1149,15 +1161,29 @@ void performHttpOta(const char *ssid, const char *pass, const char *url) {
   } else {
     int errCode = httpUpdate.getLastError();
     String errStr = httpUpdate.getLastErrorString();
+    errStr.replace("\r", " ");
+    errStr.replace("\n", " ");
+    errStr.trim();
+    if (errStr.length() > 40) {
+      errStr = errStr.substring(0, 40);
+    }
     printLog("[OTA] Falha na gravacao OTA: (%d) %s\n", errCode, errStr.c_str());
     // PASSO ERRO: VERMELHO INTENSO (80, 0, 0)
     setRgbColor(80, 0, 0);
-    char failMsg[64];
-    snprintf(failMsg, sizeof(failMsg), "PONG:OTA:FAIL:%d", errCode);
+    char failMsg[96];
+    if (errStr.length() > 0) {
+      snprintf(failMsg, sizeof(failMsg), "PONG:OTA:FAIL:%d:%s", errCode,
+               errStr.c_str());
+    } else {
+      snprintf(failMsg, sizeof(failMsg), "PONG:OTA:FAIL:%d", errCode);
+    }
     interSerial.println(failMsg);
     interSerial.flush();
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
+    while (interSerial.available()) {
+      interSerial.read();
+    }
     if (loraReady)
       radio.startReceive();
   }

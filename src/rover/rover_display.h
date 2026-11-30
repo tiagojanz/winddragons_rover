@@ -1605,7 +1605,6 @@ public:
   void showSdFormattingScreen(uint64_t cardSizeMB = 0) {
     if (!canvas)
       return;
-    pinMode(PIN_SD_CS, OUTPUT);
     digitalWrite(PIN_SD_CS, HIGH);
 
     canvas->fillScreen(UI_BLACK);
@@ -1660,7 +1659,6 @@ public:
       return;
     _otaActive = true;
 
-    pinMode(PIN_SD_CS, OUTPUT);
     digitalWrite(PIN_SD_CS, HIGH);
 
     canvas->fillScreen(UI_BLACK);

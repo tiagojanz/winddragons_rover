@@ -759,7 +759,7 @@ function loadConfig() {
       }
       if (data.joystick_enabled !== undefined && document.getElementById('cfg_joystick_enabled')) {
         document.getElementById('cfg_joystick_enabled').checked = !!data.joystick_enabled;
-        updateJoyCfgBadge(!!data.joystick_enabled);
+        if (typeof updateJoyCfgBadge === 'function') updateJoyCfgBadge(!!data.joystick_enabled);
       }
       if (data.rack_angle_engaged !== undefined && document.getElementById('cfg_rack_engaged')) {
         document.getElementById('cfg_rack_engaged').value = data.rack_angle_engaged;
@@ -771,7 +771,7 @@ function loadConfig() {
       }
       if (data.rack_inverted !== undefined && document.getElementById('cfg_rack_inverted')) {
         document.getElementById('cfg_rack_inverted').checked = !!data.rack_inverted;
-        updateRackBadge(!!data.rack_inverted);
+        if (typeof updateRackBadge === 'function') updateRackBadge(!!data.rack_inverted);
         const ang = data.rack_angle_engaged ?? 0;
         const eff = data.rack_inverted ? (180 - ang) : ang;
         const us = Math.round(1000 + (eff / 180.0) * 1000);
@@ -780,7 +780,7 @@ function loadConfig() {
       }
       if (data.anchor_drum_diam_mm !== undefined && document.getElementById('cfg_drum_diam')) {
         document.getElementById('cfg_drum_diam').value = data.anchor_drum_diam_mm;
-        updateDrumPreview();
+        if (typeof updateDrumPreview === 'function') updateDrumPreview();
       }
       if (data.anchor_pulses_per_rev !== undefined && document.getElementById('cfg_pulses_per_rev')) {
         document.getElementById('cfg_pulses_per_rev').value = data.anchor_pulses_per_rev;
@@ -793,7 +793,7 @@ function loadConfig() {
         const lbv = document.getElementById('ledBrightVal');
         if (lbv) lbv.innerText = data.led_brightness + '%';
       }
-      if (data.led_mode) {
+      if (data.led_mode && typeof updateLedBadge === 'function') {
         updateLedBadge(data.led_mode, data.led_mode === 'OFF' ? '#1e293b' : '#581c87', data.led_mode === 'OFF' ? 'var(--muted)' : '#f3e8ff');
       }
       if (data.c6_led_brightness !== undefined && document.getElementById('cfg_c6_led_bright')) {
@@ -803,16 +803,16 @@ function loadConfig() {
         const c6bb = document.getElementById('c6LedBrtBadge');
         if (c6bb) c6bb.innerText = 'INTENSIDADE: ' + data.c6_led_brightness + '%';
       }
-      if (Array.isArray(data.c6_mode_colors)) {
+      if (Array.isArray(data.c6_mode_colors) && typeof updateC6ModeRowUI === 'function') {
         data.c6_mode_colors.forEach((c, idx) => updateC6ModeRowUI(idx, c));
       }
-      if (Array.isArray(data.led_mode_anims) && data.led_mode_anims.length === 7) {
+      if (Array.isArray(data.led_mode_anims) && data.led_mode_anims.length === 7 && typeof currentLedModeAnims !== 'undefined' && typeof renderLedModeAnimsUI === 'function') {
         for (let i = 0; i < 7; i++) {
           currentLedModeAnims[i] = parseInt(data.led_mode_anims[i], 10) & 0x7F;
         }
         renderLedModeAnimsUI();
       }
-      if (data.motor_status !== undefined) {
+      if (data.motor_status !== undefined && typeof updateC6ActiveModeUI === 'function') {
         updateC6ActiveModeUI(data.motor_status, data.motor_status_str || 'IDLE');
       }
       if (document.getElementById('summaryId')) document.getElementById('summaryId').innerText = 'Rover-' + (data.rover_id || 1);
@@ -840,9 +840,9 @@ function saveAllConfig(e) {
   if (document.getElementById('cfg_led_bright')) payload.led_brightness = parseInt(document.getElementById('cfg_led_bright').value);
   if (document.getElementById('cfg_c6_led_bright')) {
     payload.c6_led_brightness = parseInt(document.getElementById('cfg_c6_led_bright').value);
-    payload.c6_mode_colors = getC6ModeColorsFromUI();
+    if (typeof getC6ModeColorsFromUI === 'function') payload.c6_mode_colors = getC6ModeColorsFromUI();
   }
-  if (document.getElementById('ledModeAnimsGrid')) {
+  if (document.getElementById('ledModeAnimsGrid') && typeof currentLedModeAnims !== 'undefined') {
     payload.led_mode_anims = currentLedModeAnims;
   }
 
