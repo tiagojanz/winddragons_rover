@@ -81,13 +81,12 @@ public:
     }
 
     /**
-     * Garante que os pinos de CS e SPI estão devidamente configurados como GPIO Output
-     * antes de qualquer operação no cartão MicroSD.
+     * Garante que o LCD está deselecionado antes de qualquer operação no cartão MicroSD.
+     * Evita chamar pinMode(_csPin, OUTPUT) repetidamente após SD.begin() para não
+     * perturbar o registo SD_SS do Peripheral Manager (periman) do Arduino-ESP32 3.x.
      */
     inline void prepareBus() {
-        pinMode(PIN_LCD_CS, OUTPUT);
         digitalWrite(PIN_LCD_CS, HIGH); // Garante que o LCD não escuta o barramento
-        pinMode(_csPin, OUTPUT);
     }
 
     /**
@@ -516,7 +515,8 @@ public:
     }
 
     /**
-     * Verifica se um directório existe
+     * Verifica se um directório existe via FatFs direto (f_opendir), evitando
+     * a falha de VFSFileImpl/stat em diretórios raiz ou FAT16/FAT32 no Arduino-ESP32 3.x.
      */
     bool dirExists(const char* path) {
         if (!_initialized || !path || strlen(path) == 0) return false;
@@ -528,10 +528,11 @@ public:
         if (p == "/") return true;
 
         prepareBus();
-        File f = SD.open(p.c_str());
-        bool exists = (f && f.isDirectory());
-        if (f) f.close();
-        digitalWrite(_csPin, HIGH);
+        FF_DIR dp;
+        bool exists = openFatDir(p, dp);
+        if (exists) {
+            f_closedir(&dp);
+        }
         return exists;
     }
 
@@ -580,7 +581,6 @@ public:
         } else {
             ok = SD.rmdir(p.c_str());
         }
-        digitalWrite(_csPin, HIGH);
         if (ok) refreshStorageInfo();
         return ok;
     }
@@ -593,48 +593,34 @@ public:
             out.println("[SD] Erro: Cartao SD nao montado!");
             return;
         }
-        prepareBus();
+        String targetDir = (dirPath && strlen(dirPath) > 0) ? String(dirPath) : String("/");
+        if (!targetDir.startsWith("/")) targetDir = "/" + targetDir;
+        while (targetDir.length() > 1 && targetDir.endsWith("/")) {
+            targetDir = targetDir.substring(0, targetDir.length() - 1);
+        }
 
-        File root = SD.open(dirPath);
-        if (!root || !root.isDirectory()) {
-            out.printf("[SD] Nao foi possivel abrir o diretorio: %s\n", dirPath);
-            if (root) root.close();
-            digitalWrite(_csPin, HIGH);
+        if (!dirExists(targetDir.c_str())) {
+            out.printf("[SD] Nao foi possivel abrir o diretorio: %s\n", targetDir.c_str());
             return;
         }
 
         out.printf("\n--- Conteudo de '%s' (Cartao: %s | %llu MB) ---\n", 
-                   dirPath, getCardTypeStr(), getCardSizeMB());
-        printDirInternal(root, 0, maxDepth, out);
+                   targetDir.c_str(), getCardTypeStr(), getCardSizeMB());
+        printDirInternal(targetDir.c_str(), 0, maxDepth, out);
         out.println("-------------------------------------------------");
-        root.close();
-        digitalWrite(_csPin, HIGH);
     }
 
     /**
-     * Retorna uma lista com os caminhos dos ficheiros presentes na directoria raiz
+     * Retorna uma lista com os nomes dos ficheiros presentes no directório
      */
     std::vector<String> listFiles(const char* dirPath = "/") {
         std::vector<String> results;
-        if (!_initialized) return results;
-        prepareBus();
-
-        File root = SD.open(dirPath);
-        if (!root || !root.isDirectory()) {
-            if (root) root.close();
-            digitalWrite(_csPin, HIGH);
-            return results;
-        }
-
-        File file = root.openNextFile();
-        while (file) {
-            if (!file.isDirectory()) {
-                results.push_back(String(file.name()));
+        auto entries = listEntries(dirPath);
+        for (const auto &e : entries) {
+            if (!e.isDirectory) {
+                results.push_back(e.name);
             }
-            file = root.openNextFile();
         }
-        root.close();
-        digitalWrite(_csPin, HIGH);
         return results;
     }
 
@@ -646,7 +632,9 @@ public:
     };
 
     /**
-     * Retorna uma lista detalhada de ficheiros e pastas com tamanhos
+     * Retorna uma lista detalhada de ficheiros e pastas com tamanhos via FatFs nativo (f_opendir/f_readdir).
+     * Contorna o bug do VFSFileImpl::openNextFile() / SD.open("/") no Arduino-ESP32 3.x e evita
+     * abrir individualmente cada ficheiro com fopen() apenas para listar o directório.
      */
     std::vector<SDFileEntry> listEntries(const char* dirPath = "/") {
         std::vector<SDFileEntry> results;
@@ -656,45 +644,38 @@ public:
 
         String targetDir = (dirPath && strlen(dirPath) > 0) ? String(dirPath) : String("/");
         if (!targetDir.startsWith("/")) targetDir = "/" + targetDir;
+        while (targetDir.length() > 1 && targetDir.endsWith("/")) {
+            targetDir = targetDir.substring(0, targetDir.length() - 1);
+        }
 
-        File root = SD.open(targetDir.c_str());
-        if (!root || !root.isDirectory()) {
-            if (root) root.close();
-            digitalWrite(_csPin, HIGH);
+        FF_DIR dp;
+        if (!openFatDir(targetDir, dp)) {
             return results;
         }
 
-        root.rewindDirectory();
+        FILINFO fno;
+        while (true) {
+            memset(&fno, 0, sizeof(fno));
+            FRESULT res = f_readdir(&dp, &fno);
+            if (res != FR_OK || fno.fname[0] == 0) {
+                break;
+            }
+            if (strcmp(fno.fname, ".") == 0 || strcmp(fno.fname, "..") == 0) {
+                continue;
+            }
+            if (fno.fattrib & 0x08) { // Ignorar entrada de Volume Label FAT
+                continue;
+            }
 
-        // Itera sobre ficheiros e subpastas no diretório
-        File file = root.openNextFile();
-        while (file) {
             SDFileEntry entry;
-            const char* fn = file.name();
-            entry.name = String(fn ? fn : "");
-            // Se o nome vier com caminho absoluto, extrair apenas o basename
-            int lastSlash = entry.name.lastIndexOf('/');
-            if (lastSlash >= 0) {
-                entry.name = entry.name.substring(lastSlash + 1);
-            }
-
-            entry.isDirectory = file.isDirectory();
-            entry.size = entry.isDirectory ? 0 : file.size();
-
-            const char* fp = file.path();
-            if (fp && strlen(fp) > 0) {
-                entry.path = String(fp);
-            } else {
-                entry.path = targetDir.endsWith("/") ? (targetDir + entry.name) : (targetDir + "/" + entry.name);
-            }
-
-            file.close(); // Fecha imediatamente o descritor para libertar recursos FatFS
+            entry.name = String(fno.fname);
+            entry.isDirectory = (fno.fattrib & AM_DIR) != 0;
+            entry.size = entry.isDirectory ? 0 : (size_t)fno.fsize;
+            entry.path = (targetDir == "/") ? ("/" + entry.name) : (targetDir + "/" + entry.name);
             results.push_back(entry);
-            file = root.openNextFile();
         }
 
-        root.close();
-        digitalWrite(_csPin, HIGH);
+        f_closedir(&dp);
         return results;
     }
 
@@ -736,49 +717,29 @@ private:
     uint64_t _usedBytes;
     uint64_t _freeBytes;
 
+    bool openFatDir(const String &cleanDir, FF_DIR &dp) {
+        for (uint8_t drvIdx = 0; drvIdx < FF_VOLUMES; ++drvIdx) {
+            String fatPath = String((char)('0' + drvIdx)) + ":" + cleanDir;
+            FRESULT res = f_opendir(&dp, fatPath.c_str());
+            if (res == FR_OK) {
+                return true;
+            }
+            if (res == FR_NO_PATH) {
+                return false;
+            }
+        }
+        return false;
+    }
+
     bool removeDirRecursive(const char* dirPath) {
-        File dir = SD.open(dirPath);
-        if (!dir) return false;
-        if (!dir.isDirectory()) {
-            dir.close();
+        if (!dirExists(dirPath)) {
             return SD.remove(dirPath);
         }
 
-        struct EntryItem {
-            String path;
-            bool isDir;
-        };
-        std::vector<EntryItem> entries;
-
-        String baseDir = String(dirPath);
-        if (!baseDir.startsWith("/")) baseDir = "/" + baseDir;
-        while (baseDir.length() > 1 && baseDir.endsWith("/")) {
-            baseDir = baseDir.substring(0, baseDir.length() - 1);
-        }
-
-        File child = dir.openNextFile();
-        while (child) {
-            EntryItem item;
-            item.isDir = child.isDirectory();
-            const char* ep = child.path();
-            if (ep && strlen(ep) > 0) {
-                item.path = String(ep);
-            } else {
-                const char* fn = child.name();
-                String fname = String(fn ? fn : "");
-                int lastSlash = fname.lastIndexOf('/');
-                if (lastSlash >= 0) fname = fname.substring(lastSlash + 1);
-                item.path = baseDir + "/" + fname;
-            }
-            entries.push_back(item);
-            child.close();
-            child = dir.openNextFile();
-        }
-        dir.close();
-
+        auto entries = listEntries(dirPath);
         bool allOk = true;
         for (const auto& item : entries) {
-            if (item.isDir) {
+            if (item.isDirectory) {
                 if (!removeDirRecursive(item.path.c_str())) {
                     allOk = false;
                 }
@@ -796,23 +757,22 @@ private:
         return allOk;
     }
 
-    void printDirInternal(File &dir, uint8_t currentDepth, uint8_t maxDepth, Stream &out) {
+    void printDirInternal(const char* dirPath, uint8_t currentDepth, uint8_t maxDepth, Stream &out) {
         if (currentDepth > maxDepth) return;
 
-        File file = dir.openNextFile();
-        while (file) {
+        auto entries = listEntries(dirPath);
+        for (const auto &e : entries) {
             for (uint8_t i = 0; i < currentDepth; i++) {
                 out.print("  ");
             }
-            if (file.isDirectory()) {
-                out.printf("[DIR]  %s\n", file.name());
+            if (e.isDirectory) {
+                out.printf("[DIR]  %s\n", e.name.c_str());
                 if (currentDepth < maxDepth) {
-                    printDirInternal(file, currentDepth + 1, maxDepth, out);
+                    printDirInternal(e.path.c_str(), currentDepth + 1, maxDepth, out);
                 }
             } else {
-                out.printf("[FILE] %-20s %u bytes\n", file.name(), (unsigned int)file.size());
+                out.printf("[FILE] %-20s %u bytes\n", e.name.c_str(), (unsigned int)e.size);
             }
-            file = dir.openNextFile();
         }
     }
 };

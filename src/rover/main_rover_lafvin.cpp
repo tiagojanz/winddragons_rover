@@ -1637,8 +1637,12 @@ void loop() {
                              roverConfig.isRackInverted() ? 1 : 0);
           interSerial.printf("CMD:MOTOR_INV:%d\n",
                              roverConfig.isMotorInverted() ? 1 : 0);
-          interSerial.printf("CMD:JOY_EN:%d\n",
-                             roverConfig.isJoystickEnabled() ? 1 : 0);
+          interSerial.printf(
+              "CMD:JOY_EN:%d\n",
+              (roverConfig.isJoystickEnabled() ||
+               roverDisplay.getCurrentPage() == ROVER_PAGE_ACTUATORS)
+                  ? 1
+                  : 0);
           interSerial.printf("CMD:LED:CFG:%u:%u\n", roverConfig.getLedCount(),
                              roverConfig.getLedBrightness());
           interSerial.println(roverConfig.buildLedModeAnimsCommand());

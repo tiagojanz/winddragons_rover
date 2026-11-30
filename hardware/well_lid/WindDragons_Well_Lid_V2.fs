@@ -57,6 +57,9 @@ export const windDragonsWellLidV2 = defineFeature(function(context is Context, i
         annotation { "Name" : "Include IMU Splash Cover (04_Tampa_IMU)", "Default" : true }
         definition.includeImuCover is boolean;
 
+        annotation { "Name" : "Flip IMU Opening to Back (-X instead of +X)", "Default" : false }
+        definition.flipImuOpening is boolean;
+
         annotation { "Name" : "Include Anchor Stop Arm (05_Batente_Ancora)", "Default" : true }
         definition.includeStopArm is boolean;
 
@@ -104,7 +107,7 @@ export const windDragonsWellLidV2 = defineFeature(function(context is Context, i
         const hingeX = 56.0 * millimeter; // Tucked inward to fuse solidly into R=44..49.5 mm conical top deck
         const hingeZ = 91.0 * millimeter;
 
-        const imuCx    = -15.0 * millimeter;
+        const imuCx    = -12.0 * millimeter; // Centered symmetrically over closed [-30.5..+6.5] splash-proof tower!
         const imuFloor = 154.5 * millimeter; // Z_world = 194.5 mm (+7.5 mm clear below Top_Clamp_Lid; clears teardrop roof)
 
         // 1. Main Well Lid Cap (01_Well_Lid_Base)
@@ -114,10 +117,10 @@ export const windDragonsWellLidV2 = defineFeature(function(context is Context, i
             lugPts, towerBolts, hingeX, hingeZ);
         nameAndColor(context, lidBase, "01_Well_Lid_Base", color(0.92, 0.45, 0.12));
 
-        // 2. Bolt-On Pulley Tower + Integrated Rope Guide + Elevated GY-BNO055 Cradle (02_Torre_Poleia_IMU)
+        // 2. Bolt-On Pulley Tower + Integrated Rope Guide + Elevated 90-deg Rotated GY-BNO055 Cradle (02_Torre_Poleia_IMU)
         var tower = buildPulleyImuTower(context, id + "tower",
             zTopDeck, towerBolts, definition.includeChamuca,
-            imuCx, imuFloor, definition.imuLen, definition.imuWid);
+            imuCx, imuFloor, definition.imuLen, definition.imuWid, definition.flipImuOpening);
         nameAndColor(context, tower, "02_Torre_Poleia_IMU", color(0.20, 0.24, 0.29));
 
         // 3. Support-Free Winch Rope Pulley (03_Poleia_Guincho — Ø 4.3 mm bore w/ Chamucas, or Ø 5.0 mm without)
@@ -135,11 +138,11 @@ export const windDragonsWellLidV2 = defineFeature(function(context is Context, i
             nameAndColor(context, chamucas.right, "03C_Chamuca_Poleia_Dir", color(0.86, 0.28, 0.24));
         }
 
-        // 4. Snap-On IMU Splash Cover (04_Tampa_IMU)
+        // 4. Snap-On 90-deg Rotated IMU Splash Cover (04_Tampa_IMU)
         if (definition.includeImuCover)
         {
             var imuCap = buildImuCover(context, id + "imuCap",
-                imuCx, imuFloor, definition.imuLen, definition.imuWid);
+                imuCx, imuFloor, definition.imuLen, definition.imuWid, definition.flipImuOpening);
             nameAndColor(context, imuCap, "04_Tampa_IMU", color(0.88, 0.90, 0.93));
         }
 
@@ -230,6 +233,27 @@ function makeRoundedBoxZ(context is Context, id is Id,
         parts = append(parts, qCreatedBy(id + ("c" ~ i), EntityType.BODY));
     }
     return doUnion(context, id + "u", parts);
+}
+
+function sketchRoundedRect(sk is Sketch,
+                           xMin is ValueWithUnits, xMax is ValueWithUnits,
+                           yMin is ValueWithUnits, yMax is ValueWithUnits,
+                           r is ValueWithUnits)
+{
+    const k45 = r * 0.7071067811865476;
+    const xL  = xMin + r;
+    const xR  = xMax - r;
+    const yB  = yMin + r;
+    const yT  = yMax - r;
+
+    skLineSegment(sk, "s1", { "start" : vector(xL,   yMin), "end" : vector(xR,   yMin) });
+    skArc(sk, "a1",         { "start" : vector(xR,   yMin), "mid" : vector(xR + k45, yB - k45), "end" : vector(xMax, yB) });
+    skLineSegment(sk, "s2", { "start" : vector(xMax, yB),   "end" : vector(xMax, yT) });
+    skArc(sk, "a2",         { "start" : vector(xMax, yT),   "mid" : vector(xR + k45, yT + k45), "end" : vector(xR,   yMax) });
+    skLineSegment(sk, "s3", { "start" : vector(xR,   yMax), "end" : vector(xL,   yMax) });
+    skArc(sk, "a3",         { "start" : vector(xL,   yMax), "mid" : vector(xL - k45, yT + k45), "end" : vector(xMin, yT) });
+    skLineSegment(sk, "s4", { "start" : vector(xMin, yT),   "end" : vector(xMin, yB) });
+    skArc(sk, "a4",         { "start" : vector(xMin, yB),   "mid" : vector(xL - k45, yB - k45), "end" : vector(xL,   yMin) });
 }
 
 /*
@@ -590,10 +614,12 @@ function buildPulleyImuTower(context is Context, id is Id,
                              zTopDeck is ValueWithUnits, towerBolts is array,
                              useChamuca is boolean,
                              imuCx is ValueWithUnits, imuFloor is ValueWithUnits,
-                             imuLen is ValueWithUnits, imuWid is ValueWithUnits) returns Query
+                             imuLen is ValueWithUnits, imuWid is ValueWithUnits,
+                             flipImuOpening is boolean) returns Query
 {
-    const zBridgeBot = 145.5 * millimeter; // Teardrop arch rises from Z = 145.5 to 151.8 mm (0% supports!)
-    const rimH = 2.5 * millimeter;         // 2.5 mm tall IMU containment rim (Z = 152..154.5)
+    const zSlotLow  = 141.5 * millimeter; // Rope entry/exit arch base (clears winch rope & pulley flanks!)
+    const zBridgeBot = 145.5 * millimeter; // Central pulley dome arch base (rises to 151.8 mm apex, 0% supports!)
+    const rimH = 2.5 * millimeter;         // 2.5 mm tall IMU containment rim
     const rimW = 1.8 * millimeter;
 
     // 1. Flanged base sitting on 01_Well_Lid_Base top deck (Z = 100..104 mm)
@@ -613,17 +639,51 @@ function buildPulleyImuTower(context is Context, id is Id,
         "corner2" : vector(1.0 * millimeter, 4.5 * millimeter, zTopDeck + 15.0 * millimeter)
     });
 
-    // 3. Pulley clevis tower body (flush with elevated IMU deck — 0.0 mm overhang!)
-    const platHalfX = imuLen / 2 + rimW + 3.0 * millimeter;
-    const platHalfY = imuWid / 2 + rimW + 3.5 * millimeter;
-    var towerBody = makeRoundedBoxZ(context, id + "body",
-        imuCx - platHalfX, imuCx + platHalfX,
-        -platHalfY, platHalfY,
-        zTopDeck, imuFloor, 2.0 * millimeter);
+    // 3. Fully-enclosed +X splash-shield pulley tower body (X = -30.5..+6.5 mm, Y = -12..+12 mm: closes +X rope & pulley spray!)
+    //    Leaves all 4x M3 base bolts at (-29, +/-15.5) and (+4.5, +/-17.0) 100% accessible outside Y = +/-12.0 mm!
+    const xTowerMin   = -30.5 * millimeter;
+    const xTowerMax   =   6.5 * millimeter;
+    const clevisHalfY =  12.0 * millimeter;
+    const zCrownBot   = imuFloor - 5.0 * millimeter; // 149.5 mm
+    const zCrownTop   = imuFloor - 0.8 * millimeter; // 153.7 mm (4.2 mm height for 3.5 mm Y-flare = 39.8 deg -> 0% supports!)
 
-    // 4. Elevated IMU containment rim (Z = 152..154.5 mm)
-    const rimHalfX = imuLen / 2 + rimW;
-    const rimHalfY = imuWid / 2 + rimW;
+    var towerBody = makeRoundedBoxZ(context, id + "body",
+        xTowerMin, xTowerMax,
+        -clevisHalfY, clevisHalfY,
+        zTopDeck, zCrownBot + 0.2 * millimeter, 2.0 * millimeter);
+
+    // 3B. Smooth R=2.0 mm lofted crown transitioning to 90-deg rotated IMU deck (24 x 31 mm) + vertical top collar
+    const rimHalfX   = imuWid / 2 + rimW;               // 8.5 mm (short side along X)
+    const rimHalfY   = imuLen / 2 + rimW;               // 12.5 mm (long side along Y)
+    const crownHalfX = rimHalfX + 3.5 * millimeter;     // 12.0 mm -> 24.0 mm along X
+    const crownHalfY = rimHalfY + 3.0 * millimeter;     // 15.5 mm -> 31.0 mm along Y
+
+    var skLoftBot = newSketchOnPlane(context, id + "skLoftBot", {
+        "sketchPlane" : plane(vector(0 * millimeter, 0 * millimeter, zCrownBot), vector(0, 0, 1), vector(1, 0, 0))
+    });
+    sketchRoundedRect(skLoftBot, xTowerMin, xTowerMax, -clevisHalfY, clevisHalfY, 2.0 * millimeter);
+    skSolve(skLoftBot);
+
+    var skLoftTop = newSketchOnPlane(context, id + "skLoftTop", {
+        "sketchPlane" : plane(vector(0 * millimeter, 0 * millimeter, zCrownTop), vector(0, 0, 1), vector(1, 0, 0))
+    });
+    sketchRoundedRect(skLoftTop, imuCx - crownHalfX, imuCx + crownHalfX, -crownHalfY, crownHalfY, 2.0 * millimeter);
+    skSolve(skLoftTop);
+
+    opLoft(context, id + "crownLoft", {
+        "profileSubqueries" : [qSketchRegion(id + "skLoftBot"), qSketchRegion(id + "skLoftTop")],
+        "bodyType" : ToolBodyType.SOLID
+    });
+    opDeleteBodies(context, id + "delSkLoft", {
+        "entities" : qUnion([qCreatedBy(id + "skLoftBot", EntityType.BODY), qCreatedBy(id + "skLoftTop", EntityType.BODY)])
+    });
+
+    var crownCollar = makeRoundedBoxZ(context, id + "crownCollar",
+        imuCx - crownHalfX, imuCx + crownHalfX,
+        -crownHalfY, crownHalfY,
+        zCrownTop - 0.2 * millimeter, imuFloor, 2.0 * millimeter);
+
+    // 4. Elevated 90-deg rotated IMU containment rim (imuWid along X, imuLen along Y)
     var imuRim = makeRoundedBoxZ(context, id + "imuRim",
         imuCx - rimHalfX, imuCx + rimHalfX,
         -rimHalfY, rimHalfY,
@@ -634,14 +694,16 @@ function buildPulleyImuTower(context is Context, id is Id,
         qCreatedBy(id + "ropeBoss", EntityType.BODY),
         qCreatedBy(id + "ropeGusset", EntityType.BODY),
         towerBody,
+        qCreatedBy(id + "crownLoft", EntityType.BODY),
+        crownCollar,
         imuRim
     ];
 
     // 5. 45-deg self-supporting coaxial bearing bosses on +/-Y cheeks (Y = +/-14.40 mm) to house full 8.2 mm Chamuca barrel!
     if (useChamuca)
     {
-        const yBossOut = max(platHalfY + 0.5 * millimeter, 14.40 * millimeter);
-        const yBossIn  = platHalfY - 0.5 * millimeter;
+        const yBossOut = max(clevisHalfY + 0.5 * millimeter, 14.40 * millimeter);
+        const yBossIn  = clevisHalfY - 0.5 * millimeter;
         const dyBoss   = yBossOut - yBossIn;
         const rTip     = 8.0 * millimeter;
         const rBase    = rTip + dyBoss; // Exact 45.0-deg slope -> <=45 deg overhang everywhere when printed upright!
@@ -666,21 +728,45 @@ function buildPulleyImuTower(context is Context, id is Id,
 
     var cuts = [];
 
-    // 1. Pulley internal slot (13.4 mm wide, open -X for rope exit, clearing Ø30 pulley X=[-28..+2], Z=[115..145])
+    // 1. Pulley internal slot: open ONLY on -X (toward winch + water tray!), 100% CLOSED on +X (2.9 mm solid splash wall X=3.6..6.5!)
     fCuboid(context, id + "pulleySlotBack", {
         "corner1" : vector(-32.0 * millimeter, -6.7 * millimeter, zTopDeck + 4.0 * millimeter),
-        "corner2" : vector(-4.8 * millimeter, 6.7 * millimeter, zBridgeBot)
+        "corner2" : vector(-4.8 * millimeter,   6.7 * millimeter, zSlotLow)
     });
     cuts = append(cuts, qCreatedBy(id + "pulleySlotBack", EntityType.BODY));
 
     fCuboid(context, id + "pulleySlotFront", {
         "corner1" : vector(-6.0 * millimeter, -6.7 * millimeter, zTopDeck + 15.0 * millimeter),
-        "corner2" : vector(2.0 * millimeter, 6.7 * millimeter, zBridgeBot)
+        "corner2" : vector( 3.6 * millimeter,  6.7 * millimeter, zSlotLow)
     });
     cuts = append(cuts, qCreatedBy(id + "pulleySlotFront", EntityType.BODY));
 
-    // Teardrop / 45-deg gothic arch roof above pulley slot (Z = 145.5 -> 151.8 mm apex, 0% supports!)
-    const tdPlane = plane(vector(-32.0 * millimeter, 0 * millimeter, 0 * millimeter), vector(1, 0, 0), vector(0, 1, 0));
+    fCuboid(context, id + "pulleyWheelDome", {
+        "corner1" : vector(-24.0 * millimeter, -6.7 * millimeter, zSlotLow - 1.0 * millimeter),
+        "corner2" : vector( -0.5 * millimeter,  6.7 * millimeter, zBridgeBot)
+    });
+    cuts = append(cuts, qCreatedBy(id + "pulleyWheelDome", EntityType.BODY));
+
+    // Teardrop roof over internal chamber (X = -32.0..+3.6 mm -> stops inside 2.9 mm solid +X splash wall, 0% supports!)
+    const tdLowPl = plane(vector(-32.0 * millimeter, 0 * millimeter, 0 * millimeter), vector(1, 0, 0), vector(0, 1, 0));
+    var skTdLow = newSketchOnPlane(context, id + "skTdLow", { "sketchPlane" : tdLowPl });
+    skLineSegment(skTdLow, "tdL",  { "start" : vector(-6.7 * millimeter, zSlotLow - 0.5 * millimeter), "end" : vector(-6.7 * millimeter, zSlotLow) });
+    skArc(skTdLow, "tdArcL",       { "start" : vector(-6.7 * millimeter, zSlotLow), "mid" : vector(-4.2 * millimeter, zSlotLow + 3.7 * millimeter), "end" : vector(0.0 * millimeter, zSlotLow + 6.3 * millimeter) });
+    skArc(skTdLow, "tdArcR",       { "start" : vector(0.0 * millimeter, zSlotLow + 6.3 * millimeter), "mid" : vector(4.2 * millimeter, zSlotLow + 3.7 * millimeter), "end" : vector(6.7 * millimeter, zSlotLow) });
+    skLineSegment(skTdLow, "tdR",  { "start" : vector(6.7 * millimeter, zSlotLow), "end" : vector(6.7 * millimeter, zSlotLow - 0.5 * millimeter) });
+    skLineSegment(skTdLow, "tdB",  { "start" : vector(6.7 * millimeter, zSlotLow - 0.5 * millimeter), "end" : vector(-6.7 * millimeter, zSlotLow - 0.5 * millimeter) });
+    skSolve(skTdLow);
+    opExtrude(context, id + "extTdLow", {
+        "entities" : qSketchRegion(id + "skTdLow"),
+        "direction" : vector(1, 0, 0),
+        "endBound" : BoundingType.BLIND,
+        "endDepth" : 35.6 * millimeter
+    });
+    opDeleteBodies(context, id + "delSkTdLow", { "entities" : qCreatedBy(id + "skTdLow", EntityType.BODY) });
+    cuts = append(cuts, qCreatedBy(id + "extTdLow", EntityType.BODY));
+
+    // Teardrop roof over central pulley wheel dome (X = -24.0..-0.5, Z = 145.5 -> 151.8 mm apex, >=2.9 mm wall to tapered crown!)
+    const tdPlane = plane(vector(-24.0 * millimeter, 0 * millimeter, 0 * millimeter), vector(1, 0, 0), vector(0, 1, 0));
     var skTd = newSketchOnPlane(context, id + "skTd", { "sketchPlane" : tdPlane });
     skLineSegment(skTd, "tdL", {
         "start" : vector(-6.7 * millimeter, zBridgeBot - 0.5 * millimeter),
@@ -709,8 +795,9 @@ function buildPulleyImuTower(context is Context, id is Id,
         "entities" : qSketchRegion(id + "skTd"),
         "direction" : vector(1, 0, 0),
         "endBound" : BoundingType.BLIND,
-        "endDepth" : 34.0 * millimeter
+        "endDepth" : 23.5 * millimeter
     });
+    opDeleteBodies(context, id + "delSkTd", { "entities" : qCreatedBy(id + "skTd", EntityType.BODY) });
     cuts = append(cuts, qCreatedBy(id + "extTd", EntityType.BODY));
 
     // 2. Pulley axle / Chamuca bushing bores along Y at X = -13.0, Z = 130.0 mm
@@ -774,15 +861,17 @@ function buildPulleyImuTower(context is Context, id is Id,
         cuts = append(cuts, qCreatedBy(id + ("mb" ~ i), EntityType.BODY));
     }
 
-    // 5. GY-BNO055 PCB alignment pocket (21.4 x 13.4 mm) + -Y cable exit notch (points straight to Dual_ESP_Carrier)
+    // 5. 90-deg Rotated GY-BNO055 PCB alignment pocket (13.4 mm along X x 21.4 mm along Y) + +X (or -X) cable exit notch
     cuts = append(cuts, makeRoundedBoxZ(context, id + "imuPocket",
-        imuCx - imuLen / 2, imuCx + imuLen / 2,
-        -imuWid / 2, imuWid / 2,
+        imuCx - imuWid / 2, imuCx + imuWid / 2,
+        -imuLen / 2, imuLen / 2,
         imuFloor, imuFloor + rimH + 2.0 * millimeter, 0.5 * millimeter));
 
+    const notchXMin = flipImuOpening ? (imuCx - crownHalfX - 2.0 * millimeter) : (imuCx + imuWid / 2 - 1.0 * millimeter);
+    const notchXMax = flipImuOpening ? (imuCx - imuWid / 2 + 1.0 * millimeter) : (imuCx + crownHalfX + 2.0 * millimeter);
     fCuboid(context, id + "imuWireNotch", {
-        "corner1" : vector(imuCx - 7.0 * millimeter, -platHalfY - 2.0 * millimeter, imuFloor),
-        "corner2" : vector(imuCx + 7.0 * millimeter, -imuWid / 2 + 1.0 * millimeter, imuFloor + rimH + 2.0 * millimeter)
+        "corner1" : vector(notchXMin, -7.0 * millimeter, imuFloor),
+        "corner2" : vector(notchXMax,  7.0 * millimeter, imuFloor + rimH + 2.0 * millimeter)
     });
     cuts = append(cuts, qCreatedBy(id + "imuWireNotch", EntityType.BODY));
 
@@ -894,24 +983,27 @@ function buildPulleyChamucas(context is Context, id is Id) returns map
 }
 
 /*
- * Part 04: 04_Tampa_IMU (Print UPSIDE-DOWN with Z = 161.5 mm flat on bed — 0% supports)
- * Snap-on splash cover over elevated GY-BNO055 cradle (top at Z_world = 181.5 mm, 5.5 mm below buoy rim).
+ * Part 04: 04_Tampa_IMU (Print UPSIDE-DOWN with Z = 164.0 mm flat on bed — 0% supports)
+ * 90-deg Rotated snap-on splash cover over elevated GY-BNO055 cradle (imuWid along X, imuLen along Y).
  */
 function buildImuCover(context is Context, id is Id,
                        imuCx is ValueWithUnits, imuFloor is ValueWithUnits,
-                       imuLen is ValueWithUnits, imuWid is ValueWithUnits) returns Query
+                       imuLen is ValueWithUnits, imuWid is ValueWithUnits,
+                       flipImuOpening is boolean) returns Query
 {
     const rimW = 1.8 * millimeter;
     const snapClr = 0.15 * millimeter;
-    const platHalfX = imuLen / 2 + rimW + 3.0 * millimeter;
-    const platHalfY = imuWid / 2 + rimW + 3.5 * millimeter;
-    const cavHalfX  = imuLen / 2 + rimW + snapClr;
-    const cavHalfY  = imuWid / 2 + rimW + snapClr;
-    const zCapTop   = imuFloor + 9.5 * millimeter; // Z_local = 161.5 mm -> Z_world = 181.5 mm
+    const rimHalfX   = imuWid / 2 + rimW;
+    const rimHalfY   = imuLen / 2 + rimW;
+    const crownHalfX = rimHalfX + 3.5 * millimeter;
+    const crownHalfY = rimHalfY + 3.0 * millimeter;
+    const cavHalfX   = rimHalfX + snapClr;
+    const cavHalfY   = rimHalfY + snapClr;
+    const zCapTop    = imuFloor + 9.5 * millimeter;
 
     var outer = makeRoundedBoxZ(context, id + "outer",
-        imuCx - platHalfX, imuCx + platHalfX,
-        -platHalfY, platHalfY,
+        imuCx - crownHalfX, imuCx + crownHalfX,
+        -crownHalfY, crownHalfY,
         imuFloor, zCapTop, 2.0 * millimeter);
 
     var cav = makeRoundedBoxZ(context, id + "cav",
@@ -919,10 +1011,12 @@ function buildImuCover(context is Context, id is Id,
         -cavHalfY, cavHalfY,
         imuFloor - 1.0 * millimeter, zCapTop - 2.0 * millimeter, 1.0 * millimeter);
 
-    // Side cable exit notch on -Y edge matching 02_Torre_Poleia_IMU
+    // Side cable exit notch on +X edge (or -X if flipped), matching 02_Torre_Poleia_IMU
+    const slotXMin = flipImuOpening ? (imuCx - crownHalfX - 2.0 * millimeter) : (imuCx + cavHalfX - 1.0 * millimeter);
+    const slotXMax = flipImuOpening ? (imuCx - cavHalfX + 1.0 * millimeter) : (imuCx + crownHalfX + 2.0 * millimeter);
     fCuboid(context, id + "wireSlot", {
-        "corner1" : vector(imuCx - 7.0 * millimeter, -platHalfY - 2.0 * millimeter, imuFloor - 1.0 * millimeter),
-        "corner2" : vector(imuCx + 7.0 * millimeter, -cavHalfY + 1.0 * millimeter, imuFloor + 4.0 * millimeter)
+        "corner1" : vector(slotXMin, -7.0 * millimeter, imuFloor - 1.0 * millimeter),
+        "corner2" : vector(slotXMax,  7.0 * millimeter, imuFloor + 4.0 * millimeter)
     });
 
     return doSubtract(context, id + "final", outer, [cav, qCreatedBy(id + "wireSlot", EntityType.BODY)]);

@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <RadioLib.h>
 #include <SPI.h>
+#include <esp_private/gpio.h>
 
 #include <HTTPClient.h>
 #include <HTTPUpdate.h>
@@ -1216,16 +1217,21 @@ void setup() {
   }
 
   // 2. Inter-ESP UART
+  // Libertar explicitamente o pino TX (GPIO 13 na V1 partilhado com USB D+) do HWCDC,
+  // cujo deinit() deixa o pino em OUTPUT_OPEN_DRAIN e impede a UART de puxar a linha a HIGH.
+  pinMode(PIN_INTER_ESP_C6_TX, OUTPUT);
+  digitalWrite(PIN_INTER_ESP_C6_TX, HIGH);
   interSerial.setRxBufferSize(512);
   interSerial.begin(INTER_ESP_BAUDRATE, SERIAL_8N1, PIN_INTER_ESP_C6_RX,
                     PIN_INTER_ESP_C6_TX);
+  gpio_od_disable((gpio_num_t)PIN_INTER_ESP_C6_TX);
   interSerial.println("PONG:VER:" ROVER_C6_VERSION);
   interSerial.flush();
-  Serial.printf("[UART] Canal serie com Lafvin iniciado nos pinos "
-                "TX=%d, RX=%d "
-                "(%d baud) | FW: %s\n",
-                PIN_INTER_ESP_C6_TX, PIN_INTER_ESP_C6_RX, INTER_ESP_BAUDRATE,
-                ROVER_C6_VERSION);
+  printLog("[UART] Canal serie com Lafvin iniciado nos pinos "
+           "TX=%d, RX=%d "
+           "(%d baud) | FW: %s\n",
+           PIN_INTER_ESP_C6_TX, PIN_INTER_ESP_C6_RX, INTER_ESP_BAUDRATE,
+           ROVER_C6_VERSION);
 
   // 3. Monitor de Bateria LiPo (3S, 4S ou 6S)
   battery.beginDirectAdc();

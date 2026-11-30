@@ -251,7 +251,7 @@ private:
 
   bool tryInitializeSensors(bool verbose) {
     // 1. Verificar AS5600 (0x36)
-    if (!_dirReady) {
+    if (!_dirReady && probeAddr(AS5600_ADDR)) {
       uint8_t st = 0;
       if (readReg(AS5600_ADDR, AS5600_REG_STATUS, &st, 1)) {
         _dirReady = true;
@@ -266,7 +266,7 @@ private:
     }
 
     // 2. Verificar e configurar PCF8583 (0x50) em modo Event Counter BCD
-    if (!_spdReady) {
+    if (!_spdReady && probeAddr(PCF8583_ADDR)) {
       if (initPcf8583Counter()) {
         _spdReady = true;
         _spdFailCount = 0;
@@ -424,6 +424,11 @@ private:
       }
     }
     _gustSpeedKnots = maxGust;
+  }
+
+  bool probeAddr(uint8_t addr) {
+    Wire.beginTransmission(addr);
+    return (Wire.endTransmission() == 0);
   }
 
   bool readReg(uint8_t addr, uint8_t reg, uint8_t *buf, uint8_t len) {

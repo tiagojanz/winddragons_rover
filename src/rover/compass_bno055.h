@@ -162,6 +162,10 @@ private:
         uint8_t foundAddr = 0;
 
         for (uint8_t a : candidates) {
+            Wire.beginTransmission(a);
+            if (Wire.endTransmission() != 0) {
+                continue;
+            }
             _addr = a;
             uint8_t id = 0;
             if (readByte(REG_CHIP_ID, id) && id == BNO055_ID) {

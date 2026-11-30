@@ -1,5 +1,6 @@
 #include <Adafruit_NeoPixel.h>
 #include <Arduino.h>
+#include <esp_private/gpio.h>
 #include <HTTPClient.h>
 #include <HTTPUpdate.h>
 #include <Preferences.h>
@@ -625,9 +626,14 @@ void setup() {
   setRgbHexScaled(0xF59E0B, c6LedBrightPct); // Amarelo: arranque
 
   // 2. Inter-ESP UART
+  // Libertar explicitamente o pino TX (GPIO 13 na V1 partilhado com USB D+) do HWCDC,
+  // cujo deinit() deixa o pino em OUTPUT_OPEN_DRAIN e impede a UART de puxar a linha a HIGH.
+  pinMode(PIN_INTER_ESP_C6_TX, OUTPUT);
+  digitalWrite(PIN_INTER_ESP_C6_TX, HIGH);
   interSerial.setRxBufferSize(512);
   interSerial.begin(INTER_ESP_BAUDRATE, SERIAL_8N1, PIN_INTER_ESP_C6_RX,
                     PIN_INTER_ESP_C6_TX);
+  gpio_od_disable((gpio_num_t)PIN_INTER_ESP_C6_TX);
   printLog("[UART] Inter-ESP ligada a %d baud (RX=GPIO%d, TX=GPIO%d)\n",
            INTER_ESP_BAUDRATE, PIN_INTER_ESP_C6_RX, PIN_INTER_ESP_C6_TX);
 
