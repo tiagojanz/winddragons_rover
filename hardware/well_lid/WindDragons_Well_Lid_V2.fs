@@ -1,5 +1,6 @@
 FeatureScript 3112;
 import(path : "onshape/std/common.fs", version : "3112.0");
+CHAMUCA_BASE::import(path : "34e4bc7db4efc1c7152a0196", version : "");
 
 /*
  * WindDragons Rover — Redesigned Support-Free Modular Anchor Well Lid V2 + Elevated GY-BNO055 IMU Mount
@@ -8,27 +9,27 @@ import(path : "onshape/std/common.fs", version : "3112.0");
  *   - Circular axis at (0, 0); Z_world = Z_local + 20.00 mm (rotated 145.25 deg around Z in Assembly Completa)
  *   - Mating buoy well tube : ID = Ø 104.0 mm, OD = Ø 110.0 mm, flat seat at Z_local = 80.0 mm (Z_world = 100.0 mm)
  *   - 4x M3 mounting bosses : PCD = Ø 117.91 mm (R = 58.96 mm) at (38.8, -44.4), (-44.4, -38.8), (-38.8, 44.4), (44.4, 38.8)
- *   - Pulley (poleia guincho): Ø 30.0 x 11.72 mm, axle Ø 5.0 mm along Y at X = -13.0, Z_local = 130.0 mm (Z_world = 150.0 mm)
+ *   - Pulley (poleia guincho): Ø 30.0 x 11.70 mm (Ø 4.3 mm easy press-fit bore) + 2x Chamuca bushings (Ø 4.2 mm bore, Ø 6.0 mm barrel in Ø 6.2 mm tower bosses) at X = -13.0, Z_local = 130.0 mm
  *   - Central rope guide    : vertical axis at (0, 0), Z_local = 98.0..115.0 mm
- *   - Pivot arm hinge       : Ø 3.2 mm pin along Y at X = 54.0, Z_local = 91.0 mm, 6.6 mm central slot
+ *   - Pivot arm hinge       : Ø 4.2 mm shaft along Y at X = 56.0, Z_local = 91.0 mm (Ø 4.3 mm outer Base bore, Ø 5.0 mm inner Arm bore), 6.6 mm central slot
  *   - Limit-switch holes    : Ø 3.0 mm along Y at (68.0, 70.0) and (94.0, 80.0), mounting face Y = -7.25 mm
  *   - Elevated GY-BNO055 IMU: 21.4 x 13.4 mm horizontal cradle at Z_local = 152.0 mm (Z_world = 172.0 mm),
  *                             > 103..180 mm clear of all servos & thruster motor; splash cap top at Z_world = 181.5 mm
  *                             (5.5 mm below buoy outer top rim at Z_world = 187.0 mm)
  *
- * 5 Support-Free 3D-Printable Parts Produced:
- *   01_Well_Lid_Base      : Print UPSIDE-DOWN (Z = 100 mm flat on bed) — 0% supports
- *   02_Torre_Poleia_IMU   : Print UPRIGHT (Z = 100 mm flat on bed) — 0% supports, bolts onto Base with 4x M3
- *   03_Suporte_Fim_Curso  : Print FLAT on Y = -5.25 mm face — 0% supports, locks into Base keyway via hinge pin
- *   04_Tampa_IMU          : Print UPSIDE-DOWN (Z = 161.5 mm flat on bed) — 0% supports, snaps over IMU cradle
- *   05_Batente_Ancora     : Print UPSIDE-DOWN (Z = 94.5 mm flat on bed) — 0% supports, pivots on hinge pin to trip limit switch
+ * Support-Free 3D-Printable Parts Produced:
+ *   01_Well_Lid_Base      : Print UPSIDE-DOWN (Z = 100 mm flat on bed) — 0% supports (integrates limit-switch bracket)
+ *   02_Torre_Poleia_IMU   : Print UPRIGHT (Z = 100 mm flat on bed) — 0% supports, 45-deg Chamuca bosses, bolts onto Base with 4x M3
+ *   03_Poleia_Guincho     : Print FLAT on side face (Y = -5.85 mm) — 0% supports, Ø 30 x 11.7 mm w/ Ø 4.3 mm bore (with Chamucas)
+ *   03B/03C_Chamuca_Poleia: Live-derived flanged shaft bushings (Ø 4.2 mm bore, Ø 9.0x2.2 flange INSIDE, Ø 6.0x6.0 barrel OUTWARD)
+ *   04_Tampa_IMU          : Print UPSIDE-DOWN (Z = 164.0 mm flat on bed) — 0% supports, snaps over IMU cradle
+ *   05_Batente_Ancora     : Print UPSIDE-DOWN (Z = 95.3 mm flat on bed) — 0% supports, Ø 5.0 mm bore on Ø 4.2 mm shaft (no bushings)
  */
 
 export const SPIGOT_CLR_BOUNDS = { (millimeter) : [0.05, 0.25, 0.80] } as LengthBoundSpec;
 export const WELL_RISER_BOUNDS = { (millimeter) : [0.0, 35.0, 45.0] } as LengthBoundSpec;
 export const IMU_LEN_BOUNDS    = { (millimeter) : [18.0, 21.4, 28.0] } as LengthBoundSpec;
 export const IMU_WID_BOUNDS    = { (millimeter) : [10.0, 13.4, 20.0] } as LengthBoundSpec;
-export const AXLE_DIA_BOUNDS   = { (millimeter) : [4.8, 5.2, 6.5] } as LengthBoundSpec;
 export const ARM_TILT_BOUNDS   = { (degree) : [-20.0, 0.0, 4.0] } as AngleBoundSpec;
 
 annotation { "Feature Type Name" : "WindDragons Well Lid V2 (IMU)" }
@@ -41,14 +42,17 @@ export const windDragonsWellLidV2 = defineFeature(function(context is Context, i
         annotation { "Name" : "Integrated Well Riser Height (35mm for Z=85 fixed well)" }
         isLength(definition.riserHeight, WELL_RISER_BOUNDS);
 
-        annotation { "Name" : "Pulley Axle Bore Diameter" }
-        isLength(definition.axleDia, AXLE_DIA_BOUNDS);
-
         annotation { "Name" : "GY-BNO055 Pocket Length (X)" }
         isLength(definition.imuLen, IMU_LEN_BOUNDS);
 
         annotation { "Name" : "GY-BNO055 Pocket Width (Y)" }
         isLength(definition.imuWid, IMU_WID_BOUNDS);
+
+        annotation { "Name" : "Include Winch Pulley (03_Poleia_Guincho)", "Default" : true }
+        definition.includePulley is boolean;
+
+        annotation { "Name" : "Include Pulley Chamuca Bushings (03B/03C)", "Default" : true }
+        definition.includeChamuca is boolean;
 
         annotation { "Name" : "Include IMU Splash Cover (04_Tampa_IMU)", "Default" : true }
         definition.includeImuCover is boolean;
@@ -112,11 +116,26 @@ export const windDragonsWellLidV2 = defineFeature(function(context is Context, i
 
         // 2. Bolt-On Pulley Tower + Integrated Rope Guide + Elevated GY-BNO055 Cradle (02_Torre_Poleia_IMU)
         var tower = buildPulleyImuTower(context, id + "tower",
-            zTopDeck, towerBolts, definition.axleDia,
+            zTopDeck, towerBolts, definition.includeChamuca,
             imuCx, imuFloor, definition.imuLen, definition.imuWid);
         nameAndColor(context, tower, "02_Torre_Poleia_IMU", color(0.20, 0.24, 0.29));
 
-        // 3. Snap-On IMU Splash Cover (04_Tampa_IMU)
+        // 3. Support-Free Winch Rope Pulley (03_Poleia_Guincho — Ø 4.3 mm bore w/ Chamucas, or Ø 5.0 mm without)
+        if (definition.includePulley)
+        {
+            var pulley = buildWinchPulley(context, id + "pulley", definition.includeChamuca);
+            nameAndColor(context, pulley, "03_Poleia_Guincho", color(0.92, 0.68, 0.16));
+        }
+
+        // 3B/3C. Live-Derived Chamuca Flanged Bushings on Pulley Axle (Ø 4.2 mm bore, flange INSIDE, Ø 6.0 mm barrel OUTWARD)
+        if (definition.includeChamuca)
+        {
+            var chamucas = buildPulleyChamucas(context, id + "chamuca");
+            nameAndColor(context, chamucas.left,  "03B_Chamuca_Poleia_Esq", color(0.86, 0.28, 0.24));
+            nameAndColor(context, chamucas.right, "03C_Chamuca_Poleia_Dir", color(0.86, 0.28, 0.24));
+        }
+
+        // 4. Snap-On IMU Splash Cover (04_Tampa_IMU)
         if (definition.includeImuCover)
         {
             var imuCap = buildImuCover(context, id + "imuCap",
@@ -457,10 +476,10 @@ function buildWellLidBase(context is Context, id is Id,
     // All cutouts in 01_Well_Lid_Base
     var cuts = [];
 
-    // 1. Pivot arm central slot (6.6 mm wide, Y=[-3.3..+3.3], X=[30..hingeX+8], Z=[80..97] -> clears conical wall & keeps Z=45..80 solid!)
+    // 1. Pivot arm central slot (6.6 mm wide, Y=[-3.3..+3.3], X=[30..hingeX+8], Z=[80..97.4] -> clears reinforced Ø5.0 bore arm & keeps Z=45..80 solid!)
     fCuboid(context, id + "pivSlot", {
         "corner1" : vector(30.0 * millimeter, -3.3 * millimeter, hingeZ - 11.0 * millimeter),
-        "corner2" : vector(hingeX + 8.0 * millimeter, 3.3 * millimeter, zTopDeck - 3.0 * millimeter)
+        "corner2" : vector(hingeX + 8.0 * millimeter, 3.3 * millimeter, zTopDeck - 2.6 * millimeter)
     });
     cuts = append(cuts, qCreatedBy(id + "pivSlot", EntityType.BODY));
 
@@ -479,11 +498,11 @@ function buildWellLidBase(context is Context, id is Id,
     });
     cuts = append(cuts, qCreatedBy(id + "hSw2", EntityType.BODY));
 
-    // 3. Pivot hinge pin through-bore (Ø 3.4 mm along Y at X=54.0, Z=91.0)
+    // 3. Pivot hinge pin through-bore (Ø 4.3 mm outer bore for Ø 4.2 mm shaft — no bushings)
     fCylinder(context, id + "hingeBore", {
         "bottomCenter" : vector(hingeX, -20.0 * millimeter, hingeZ),
         "topCenter" : vector(hingeX, 20.0 * millimeter, hingeZ),
-        "radius" : 1.7 * millimeter
+        "radius" : 2.15 * millimeter
     });
     cuts = append(cuts, qCreatedBy(id + "hingeBore", EntityType.BODY));
 
@@ -569,7 +588,7 @@ function buildWellLidBase(context is Context, id is Id,
  */
 function buildPulleyImuTower(context is Context, id is Id,
                              zTopDeck is ValueWithUnits, towerBolts is array,
-                             axleDia is ValueWithUnits,
+                             useChamuca is boolean,
                              imuCx is ValueWithUnits, imuFloor is ValueWithUnits,
                              imuLen is ValueWithUnits, imuWid is ValueWithUnits) returns Query
 {
@@ -610,13 +629,40 @@ function buildPulleyImuTower(context is Context, id is Id,
         -rimHalfY, rimHalfY,
         imuFloor - 0.5 * millimeter, imuFloor + rimH, 1.2 * millimeter);
 
-    var solid = doUnion(context, id + "u", [
+    var addParts = [
         basePlate,
         qCreatedBy(id + "ropeBoss", EntityType.BODY),
         qCreatedBy(id + "ropeGusset", EntityType.BODY),
         towerBody,
         imuRim
-    ]);
+    ];
+
+    // 5. 45-deg self-supporting coaxial bearing bosses on +/-Y cheeks (Y = +/-14.40 mm) to house full 8.2 mm Chamuca barrel!
+    if (useChamuca)
+    {
+        const yBossOut = max(platHalfY + 0.5 * millimeter, 14.40 * millimeter);
+        const yBossIn  = platHalfY - 0.5 * millimeter;
+        const dyBoss   = yBossOut - yBossIn;
+        const rTip     = 8.0 * millimeter;
+        const rBase    = rTip + dyBoss; // Exact 45.0-deg slope -> <=45 deg overhang everywhere when printed upright!
+
+        fCone(context, id + "bossN", {
+            "bottomCenter" : vector(-13.0 * millimeter, -yBossIn,  130.0 * millimeter),
+            "topCenter"    : vector(-13.0 * millimeter, -yBossOut, 130.0 * millimeter),
+            "bottomRadius" : rBase,
+            "topRadius"    : rTip
+        });
+        fCone(context, id + "bossP", {
+            "bottomCenter" : vector(-13.0 * millimeter,  yBossIn,  130.0 * millimeter),
+            "topCenter"    : vector(-13.0 * millimeter,  yBossOut, 130.0 * millimeter),
+            "bottomRadius" : rBase,
+            "topRadius"    : rTip
+        });
+        addParts = append(addParts, qCreatedBy(id + "bossN", EntityType.BODY));
+        addParts = append(addParts, qCreatedBy(id + "bossP", EntityType.BODY));
+    }
+
+    var solid = doUnion(context, id + "u", addParts);
 
     var cuts = [];
 
@@ -667,13 +713,31 @@ function buildPulleyImuTower(context is Context, id is Id,
     });
     cuts = append(cuts, qCreatedBy(id + "extTd", EntityType.BODY));
 
-    // 2. Pulley axle through-bore along Y at X = -13.0, Z = 130.0 mm
+    // 2. Pulley axle / Chamuca bushing bores along Y at X = -13.0, Z = 130.0 mm
+    //    With Chamucas: Ø 6.20 mm barrel through-bore + inner Ø 9.40 mm flange counterbores (|Y| = 6.05..8.25 mm)
+    //    Without Chamucas: Ø 4.30 mm shaft bore
     fCylinder(context, id + "axleBore", {
-        "bottomCenter" : vector(-13.0 * millimeter, -15.0 * millimeter, 130.0 * millimeter),
-        "topCenter" : vector(-13.0 * millimeter, 15.0 * millimeter, 130.0 * millimeter),
-        "radius" : axleDia / 2
+        "bottomCenter" : vector(-13.0 * millimeter, -20.0 * millimeter, 130.0 * millimeter),
+        "topCenter"    : vector(-13.0 * millimeter,  20.0 * millimeter, 130.0 * millimeter),
+        "radius"       : useChamuca ? (3.10 * millimeter) : (2.15 * millimeter)
     });
     cuts = append(cuts, qCreatedBy(id + "axleBore", EntityType.BODY));
+
+    if (useChamuca)
+    {
+        fCylinder(context, id + "chCbN", {
+            "bottomCenter" : vector(-13.0 * millimeter, -8.25 * millimeter, 130.0 * millimeter),
+            "topCenter"    : vector(-13.0 * millimeter, -6.00 * millimeter, 130.0 * millimeter),
+            "radius"       : 4.70 * millimeter
+        });
+        fCylinder(context, id + "chCbP", {
+            "bottomCenter" : vector(-13.0 * millimeter,  6.00 * millimeter, 130.0 * millimeter),
+            "topCenter"    : vector(-13.0 * millimeter,  8.25 * millimeter, 130.0 * millimeter),
+            "radius"       : 4.70 * millimeter
+        });
+        cuts = append(cuts, qCreatedBy(id + "chCbN", EntityType.BODY));
+        cuts = append(cuts, qCreatedBy(id + "chCbP", EntityType.BODY));
+    }
 
     // 3. Central rope guide bore (Ø 3.6 mm) + smooth anti-chafe entry/exit funnels
     fCylinder(context, id + "ropeHole", {
@@ -726,6 +790,110 @@ function buildPulleyImuTower(context is Context, id is Id,
 }
 
 /*
+ * Part 03: 03_Poleia_Guincho (Print FLAT on side face Y = -5.85 mm — 100% 0% supports!)
+ *   - Centered at (X = -13.0 mm, Y = 0.0 mm, Z = 130.0 mm) inside 02_Torre_Poleia_IMU clevis
+ *   - Ø 30.0 mm OD x 11.70 mm width (Y = -5.85..+5.85 mm -> 0.20 mm/side clearance to Chamuca thrust flanges at +/-6.05 mm!)
+ *   - Smooth R = 11.6..12.0 mm rounded rope bed + 45-deg self-supporting V-flanges (guides Ø 2 mm rope dead-center at X = 0.0 mm!)
+ *   - With Chamucas (default): Ø 4.30 mm easy press-fit bore on Ø 4.2 mm shaft (shaft + pulley + Chamucas rotate together!)
+ *   - Without Chamucas: Ø 5.00 mm free-running bore
+ */
+function buildWinchPulley(context is Context, id is Id, useChamuca is boolean) returns Query
+{
+    const pCenter = vector(-13.0 * millimeter, 0 * millimeter, 130.0 * millimeter);
+    const pAxis   = line(pCenter, vector(0, 1, 0));
+    const rBore   = useChamuca ? (2.15 * millimeter) : (2.50 * millimeter);
+    const rChamf  = rBore + 0.35 * millimeter;
+    // Sketch plane: normal = (0, 0, -1), x = (1, 0, 0) -> y = normal x x = (0, +1, 0) => (u, v) = (R, Y)
+    const skPlane = plane(pCenter, vector(0, 0, -1), vector(1, 0, 0));
+
+    var sk = newSketchOnPlane(context, id + "skPulley", { "sketchPlane" : skPlane });
+    skLineSegment(sk, "p1",  { "start" : vector(rChamf,            -5.85 * millimeter), "end" : vector(14.50 * millimeter, -5.85 * millimeter) });
+    skLineSegment(sk, "p2",  { "start" : vector(14.50 * millimeter, -5.85 * millimeter), "end" : vector(15.00 * millimeter, -5.35 * millimeter) });
+    skLineSegment(sk, "p3",  { "start" : vector(15.00 * millimeter, -5.35 * millimeter), "end" : vector(15.00 * millimeter, -4.35 * millimeter) });
+    skLineSegment(sk, "p4",  { "start" : vector(15.00 * millimeter, -4.35 * millimeter), "end" : vector(12.00 * millimeter, -1.35 * millimeter) });
+    skArc(sk, "pBed",        { "start" : vector(12.00 * millimeter, -1.35 * millimeter), "mid" : vector(11.60 * millimeter,  0.00 * millimeter), "end" : vector(12.00 * millimeter,  1.35 * millimeter) });
+    skLineSegment(sk, "p5",  { "start" : vector(12.00 * millimeter,  1.35 * millimeter), "end" : vector(15.00 * millimeter,  4.35 * millimeter) });
+    skLineSegment(sk, "p6",  { "start" : vector(15.00 * millimeter,  4.35 * millimeter), "end" : vector(15.00 * millimeter,  5.35 * millimeter) });
+    skLineSegment(sk, "p7",  { "start" : vector(15.00 * millimeter,  5.35 * millimeter), "end" : vector(14.50 * millimeter,  5.85 * millimeter) });
+    skLineSegment(sk, "p8",  { "start" : vector(14.50 * millimeter,  5.85 * millimeter), "end" : vector(rChamf,             5.85 * millimeter) });
+    skLineSegment(sk, "p9",  { "start" : vector(rChamf,             5.85 * millimeter), "end" : vector(rBore,              5.50 * millimeter) });
+    skLineSegment(sk, "p10", { "start" : vector(rBore,              5.50 * millimeter), "end" : vector(rBore,             -5.50 * millimeter) });
+    skLineSegment(sk, "p11", { "start" : vector(rBore,             -5.50 * millimeter), "end" : vector(rChamf,            -5.85 * millimeter) });
+    skSolve(sk);
+
+    opRevolve(context, id + "revPulley", {
+        "entities" : qSketchRegion(id + "skPulley"),
+        "axis" : pAxis,
+        "angleForward" : 360 * degree
+    });
+    opDeleteBodies(context, id + "delSkPulley", { "entities" : qCreatedBy(id + "skPulley", EntityType.BODY) });
+    return qCreatedBy(id + "revPulley", EntityType.BODY);
+}
+
+/*
+ * Part 03B & 03C: 03B_Chamuca_Poleia_Esq & 03C_Chamuca_Poleia_Dir — Live-Derived from Original "Base plate"
+ *   (Ø 9.0x2.2 mm flange INSIDE at |Y| = 6.05..8.25 mm + Ø 6.0x6.0 mm barrel OUTWARD to |Y| = 14.25 mm + Ø 4.2 mm bore)
+ */
+function buildPulleyChamucas(context is Context, id is Id) returns map
+{
+    const xAxis = line(vector(0, 0, 0) * millimeter, vector(1, 0, 0));
+    var ctxL = CHAMUCA_BASE::build();
+    opMergeContexts(context, id + "impL", { "contextFrom" : ctxL });
+    var allL = qCreatedBy(id + "impL", EntityType.BODY);
+    var solidsL = evaluateQuery(context, qBodyType(allL, BodyType.SOLID));
+    var trashL = evaluateQuery(context, qSubtraction(allL, qBodyType(allL, BodyType.SOLID)));
+    var chL = qNothing();
+
+    for (var b in solidsL)
+    {
+        var bb = evBox3d(context, { "topology" : b, "tight" : true });
+        var dx = bb.maxCorner[0] - bb.minCorner[0];
+        var dy = bb.maxCorner[1] - bb.minCorner[1];
+        var dz = bb.maxCorner[2] - bb.minCorner[2];
+        if (dx > 8.5 * millimeter && dx < 9.5 * millimeter &&
+            dy > 8.5 * millimeter && dy < 9.5 * millimeter &&
+            dz > 7.8 * millimeter && dz < 8.6 * millimeter)
+        {
+            chL = b;
+        }
+        else
+        {
+            trashL = append(trashL, b);
+        }
+    }
+    if (size(trashL) > 0)
+    {
+        opDeleteBodies(context, id + "delL", { "entities" : qUnion(trashL) });
+    }
+
+    var bbL = evBox3d(context, { "topology" : chL, "tight" : true });
+    const cxL = (bbL.minCorner[0] + bbL.maxCorner[0]) / 2;
+    const cyL = (bbL.minCorner[1] + bbL.maxCorner[1]) / 2;
+    const z0L = bbL.minCorner[2];
+
+    opPattern(context, id + "copyR", {
+        "entities" : chL,
+        "transforms" : [identityTransform()],
+        "instanceNames" : ["chR"]
+    });
+    var chR = qCreatedBy(id + "copyR", EntityType.BODY);
+
+    // Left (-Y) bushing: flange INSIDE at Y = -6.05..-8.25, barrel OUTWARD at Y = -8.25..-14.25
+    opTransform(context, id + "placeL", {
+        "bodies" : chL,
+        "transform" : transform(vector(-13.0 * millimeter, -6.05 * millimeter, 130.0 * millimeter)) * rotationAround(xAxis, 90.0 * degree) * transform(vector(-cxL, -cyL, -z0L))
+    });
+
+    // Right (+Y) bushing: flange INSIDE at Y = +6.05..+8.25, barrel OUTWARD at Y = +8.25..+14.25
+    opTransform(context, id + "placeR", {
+        "bodies" : chR,
+        "transform" : transform(vector(-13.0 * millimeter, 6.05 * millimeter, 130.0 * millimeter)) * rotationAround(xAxis, -90.0 * degree) * transform(vector(-cxL, -cyL, -z0L))
+    });
+
+    return { "left" : chL, "right" : chR };
+}
+
+/*
  * Part 04: 04_Tampa_IMU (Print UPSIDE-DOWN with Z = 161.5 mm flat on bed — 0% supports)
  * Snap-on splash cover over elevated GY-BNO055 cradle (top at Z_world = 181.5 mm, 5.5 mm below buoy rim).
  */
@@ -761,23 +929,23 @@ function buildImuCover(context is Context, id is Id,
 }
 
 /*
- * Part 05: 05_Batente_Ancora (Print UPSIDE-DOWN on flat Z = 94.5 mm top face — 0% supports!)
+ * Part 05: 05_Batente_Ancora (Print UPSIDE-DOWN on flat Z = 95.3 mm top face — 0% supports!)
  * Anchor haul cut-off pivot arm:
- *   - Ø28 OD / Ø19 ID stop ring centered at (0, 0) around anchor rope (Z = 89.5..94.5 mm, 5 mm thick)
- *   - 6.0 x 7.0 mm lever beam (Z = 87.5..94.5 mm) pivoting on Ø3.4 mm pin at (X = 54.0, Z = 91.0)
- *   - Integrated downward actuator nose at X = 67.5..75.5 mm reaching Z = 84.0 mm at 0 deg (presses
+ *   - Ø28 OD / Ø19 ID stop ring centered at (0, 0) around anchor rope (Z = 89.5..95.3 mm, 5.8 mm thick)
+ *   - 6.0 x 8.8 mm lever beam (Z = 86.5..95.3 mm) w/ Ø5.0 mm inner pivot bore on Ø4.2 mm shaft at (X = 56.0, Z = 91.0)
+ *   - Integrated downward actuator nose at X = 69.5..77.5 mm reaching Z = 84.0 mm at 0 deg (presses
  *     standard V-15/KW3 microswitch plunger from Z = 86.0 mm free down 2.0 mm past the 84.5 mm click point!)
- *   - At -18 deg rest (anchor out), ring hangs at Z = 74.3 mm and nose lifts to Z = 89.4 mm (+3.4 mm clear!)
- *   - Vertical Ø2.8 mm M3 bore at X = 71.4 mm allows optional M3 screw fine-tuning.
+ *   - At -18 deg rest (anchor out), ring hangs down and nose lifts clear of switch
+ *   - Vertical Ø2.8 mm M3 bore allows optional M3 screw fine-tuning.
  */
 function buildAnchorStopArm(context is Context, id is Id,
                             hingeX is ValueWithUnits, hingeZ is ValueWithUnits,
                             armTilt is ValueWithUnits) returns Query
 {
-    const zTop     = hingeZ + 3.5 * millimeter; // 94.5 mm (100% FLAT top face — build plate when printed upside down!)
-    const zArmBot  = hingeZ - 3.5 * millimeter; // 87.5 mm (7.0 mm tall beam -> 1.8 mm wall around Ø3.4 bore)
-    const zRingBot = zTop - 5.0 * millimeter;   // 89.5 mm (5.0 mm thick ring)
-    const zNoseBot = 84.0 * millimeter;         // 3.5 mm downward actuator pad -> presses switch plunger (86 -> 84 mm)
+    const zTop     = hingeZ + 4.3 * millimeter; // 95.3 mm (100% FLAT top face — build plate upside-down, 1.8 mm wall over Ø5.0 bore!)
+    const zArmBot  = hingeZ - 4.5 * millimeter; // 86.5 mm (8.8 mm tall beam -> 2.0 mm bottom wall under Ø5.0 bore)
+    const zRingBot = 89.5 * millimeter;         // 89.5 mm fixed -> Z_world = 129.50 mm exact anchor stop underside!
+    const zNoseBot = 84.0 * millimeter;         // Downward actuator pad -> presses switch plunger (86 -> 84 mm)
     const halfW    = 3.0 * millimeter;          // 6.0 mm wide (0.30 mm/side clearance in Base 6.6 mm slot)
 
     // 1. Anchor stop ring centered at (0, 0)
@@ -787,7 +955,7 @@ function buildAnchorStopArm(context is Context, id is Id,
         "radius" : 14.0 * millimeter
     });
 
-    // 2. Main lever arm from ring through hinge (X=54.0) to tip (X=75.5)
+    // 2. Main lever arm from ring through hinge to tip
     fCuboid(context, id + "arm", {
         "corner1" : vector(11.5 * millimeter, -halfW, zArmBot),
         "corner2" : vector(hingeX + 21.5 * millimeter, halfW, zTop)
@@ -799,7 +967,7 @@ function buildAnchorStopArm(context is Context, id is Id,
         "corner2" : vector(16.0 * millimeter, 5.0 * millimeter, zTop)
     });
 
-    // 4. Integrated downward microswitch actuator nose (X=67.5..75.5, Z=84.0..94.5, 0% overhang upside-down!)
+    // 4. Integrated downward microswitch actuator nose (0% overhang upside-down!)
     fCuboid(context, id + "nose", {
         "corner1" : vector(hingeX + 13.5 * millimeter, -halfW, zNoseBot),
         "corner2" : vector(hingeX + 21.5 * millimeter, halfW, zTop)
@@ -812,7 +980,7 @@ function buildAnchorStopArm(context is Context, id is Id,
         qCreatedBy(id + "nose", EntityType.BODY)
     ]);
 
-    // Cutouts: Ø19 mm anchor bore + entry chamfer, Ø3.4 mm hinge bore, Ø2.8 mm M3 fine-tune bore
+    // Cutouts: Ø19 mm anchor bore + entry chamfer, Ø5.0 mm inner pivot bore (no bushings!), Ø2.8 mm M3 fine-tune bore
     fCylinder(context, id + "ringIn", {
         "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zRingBot - 1.0 * millimeter),
         "topCenter" : vector(0 * millimeter, 0 * millimeter, zTop + 1.0 * millimeter),
@@ -827,7 +995,7 @@ function buildAnchorStopArm(context is Context, id is Id,
     fCylinder(context, id + "hingePin", {
         "bottomCenter" : vector(hingeX, -6.0 * millimeter, hingeZ),
         "topCenter" : vector(hingeX, 6.0 * millimeter, hingeZ),
-        "radius" : 1.7 * millimeter
+        "radius" : 2.50 * millimeter
     });
     fCylinder(context, id + "actScrew", {
         "bottomCenter" : vector(hingeX + 17.4 * millimeter, 0 * millimeter, zNoseBot - 1.0 * millimeter),
