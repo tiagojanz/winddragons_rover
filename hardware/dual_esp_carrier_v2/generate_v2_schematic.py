@@ -309,6 +309,19 @@ def build_symbol_catalog():
         ],
         pins=[("2", "A", 0, 5.08, 270, 2.54), ("1", "K", 0, -5.08, 90, 2.54)],
     ))
+    add(SymDef(
+        "LED_Vert_Flip", "D", ref_at=(-2.54, 1.27, 0), val_at=(-2.54, -1.27, 0),
+        pin_names_hide=True, pin_numbers_hide=False,
+        graphics=[
+            poly_gr([(-1.27, -1.27), (1.27, -1.27), (0, 1.016), (-1.27, -1.27)], w=0.254, fill="outline"),
+            poly_gr([(-1.27, 1.016), (1.27, 1.016)], w=0.30),
+            poly_gr([(0, 2.54), (0, 1.016)], w=0.254),
+            poly_gr([(0, -1.27), (0, -2.54)], w=0.254),
+            poly_gr([(1.27, 0.508), (2.286, 1.524)], w=0.2),
+            poly_gr([(1.27, -0.254), (2.286, 0.762)], w=0.2),
+        ],
+        pins=[("1", "K", 0, 5.08, 270, 2.54), ("2", "A", 0, -5.08, 90, 2.54)],
+    ))
 
     # --- Inductor (Horizontal) ---
     add(SymDef(
@@ -433,7 +446,7 @@ def build_symbol_catalog():
         ],
     ))
 
-    # --- DRV5032FADBZR / DRV5033AJQDBZR Hall Sensor (SOT-23: 1=VCC, 2=OUT, 3=GND) ---
+    # --- DRV5033FAQDBZR / DRV5033AJQDBZR Hall Sensor (SOT-23: 1=VCC, 2=OUT, 3=GND) ---
     add(SymDef(
         "DRV5032", "U", ref_at=(0, 5.08, 0), val_at=(0, -5.08, 0),
         pin_names_hide=False, pin_numbers_hide=False, pin_names_offset=0.508,
@@ -627,7 +640,7 @@ def build_symbol_catalog():
     ))
 
     # --- Generic Connectors 1x02 .. 1x09 (both Left-facing and Right-facing pins) ---
-    for n in (2, 3, 4, 6, 7, 9):
+    for n in (2, 3, 4, 5, 6, 7, 9):
         top_y = ((n - 1) // 2) * 2.54
         bot_y = top_y - (n - 1) * 2.54
         box_top = top_y + 2.54
@@ -1090,6 +1103,9 @@ def populate_schematic(sb):
     sb.place("Conn_01x09_R", "J2", 59, 31, ref_offset=(0, -13.97), val_offset=(0, 13.97))
     sb.auto_pin("J2", length_g=3)
 
+    sb.place("Conn_01x06_R", "J_EXP_WS", 75, 36)
+    sb.auto_pin("J_EXP_WS", length_g=2)
+
     sw_list = [("SW1", 21), ("SW2", 30), ("SW3", 39), ("SW4", 48)]
     for sref, sy in sw_list:
         sb.place("SW_Push_H", sref, 92, sy, ref_offset=(0, -3.048), val_offset=(0, 3.048))
@@ -1172,7 +1188,7 @@ def populate_schematic(sb):
     # ==========================================================================
     sb.add_section_box(
         "4. ONBOARD ESP32-C6-WROOM-1-N8 SLAVE MCU & DUAL-OR 3.3V LDO",
-        "USB-C + 5V Buck Schottky OR -> AMS1117-3.3 -> Onboard C6 (RF Keepout, Native USB JTAG, BOOT/RST)",
+        "USB-C + 5V Buck Schottky OR -> LDL1117S33R -> Onboard C6 (RF Keepout, Native USB JTAG, BOOT/RST, C6 EXP)",
         113, 6, 217, 94,
     )
     # Subcircuit A: Dual Schottky OR -> LDO_VIN -> U_LDO -> +3V3_C6
@@ -1226,6 +1242,9 @@ def populate_schematic(sb):
     sb.place("C_Vert", "C_C6_VDD", 148, 81, ref_offset=(-2.54, -1.27), val_offset=(-2.54, 1.27))
     sb.stub("C_C6_VDD", "1", length_g=1, side="U")
     sb.stub("C_C6_VDD", "2", length_g=1, side="D")
+
+    sb.place("Conn_01x05_R", "J_EXP_C6", 159, 80)
+    sb.auto_pin("J_EXP_C6", length_g=2)
 
     # Subcircuit C: U_C6 ESP32-C6-WROOM-1-N8
     sb.place("ESP32_C6_WROOM_1", "U_C6", 187, 50, ref_offset=(0, -22.86), val_offset=(0, 21.59))
@@ -1282,7 +1301,7 @@ def populate_schematic(sb):
     sb.stub("C_ADS2", "1", length_g=2, side="U")
     sb.stub("C_ADS2", "2", length_g=2, side="D")
 
-    # I2C Pull-ups (10k to +3V3_C6)
+    # I2C Pull-ups (4.7k to +3V3_C6)
     sb.place("R_Vert", "R_I2C_SDA", 180, 194, ref_offset=(-2.54, -1.27), val_offset=(-2.54, 1.27))
     sb.stub("R_I2C_SDA", "1", length_g=2, side="U")
     sb.stub("R_I2C_SDA", "2", length_g=2, side="D")
@@ -1388,12 +1407,12 @@ def populate_schematic(sb):
     sb.stub("R_NTC", "2", length_g=1, side="L")
 
     sb.place("R_Horiz_Flip", "R_LED1", 265, 82, ref_offset=(0, -2.54), val_offset=(0, 2.54))
-    sb.place("LED_Vert", "D_CHG", 256, 86, ref_offset=(-2.54, -1.27), val_offset=(-2.54, 1.27))
+    sb.place("LED_Vert_Flip", "D_CHG", 256, 86, ref_offset=(-2.54, -1.27), val_offset=(-2.54, 1.27))
     sb.wire_pts([sb.P("R_LED1", "1"), (g(277), g(82)), (g(277), sb.P("U_CHG", "6")[1]), sb.P("U_CHG", "6")])
     sb.label("CHG_LED", g(270), g(82), angle=0, justify="left")
-    sb.wire_pts([sb.P("R_LED1", "2"), (g(256), g(82)), sb.P("D_CHG", "2")])
+    sb.wire_pts([sb.P("R_LED1", "2"), (g(256), g(82)), sb.P("D_CHG", "1")])
     sb.label("CHG_LED_K", g(256), g(82), angle=0, justify="left")
-    sb.stub("D_CHG", "1", length_g=1, side="D")
+    sb.stub("D_CHG", "2", length_g=1, side="U" if False else "D")
 
     for ncp in ("1", "2", "3", "5", "7", "9", "10"):
         sb.nc_pin("U_CHG", ncp)
@@ -1457,7 +1476,7 @@ def populate_schematic(sb):
     # ==========================================================================
     sb.add_section_box(
         "7. 2S BATTERY PROTECTION, POWER SWITCH & MT2492 5.0V 2A BUCK",
-        "1.5A/16V PTC + AO3401A Reverse-Polarity PMOS + Parallel Power Switches + MT2492 Buck + Optional 2S ADC",
+        "1.5A/16V PTC + AO3401A Reverse-Polarity PMOS + External JST-XH Switch + MT2492 Buck + Waveshare 5V Diode + 2S ADC",
         222, 95, 324, 156,
     )
     sb.place("Fuse_Horiz", "F1", 232, 107, ref_offset=(0, -2.54), val_offset=(0, 2.54))
@@ -1472,21 +1491,16 @@ def populate_schematic(sb):
     sb.stub("R_QG", "1", length_g=1, side="D")
 
     sb.place("C_Vert", "C_BIN", 254, 114, ref_offset=(-2.54, -1.27), val_offset=(-2.54, 1.27))
-    sb.place("SW_SPDT_MSK12C02", "SW_PWR", 268, 108, ref_offset=(0, -5.588), val_offset=(3.556, 3.81))
-    sb.place("Conn_01x02_L", "J_SW_EXT", 268, 121)
+    sb.place("Conn_01x02_L", "J_SW_EXT", 268, 112)
 
-    sb.wire_pts([sb.P("Q_PROT", "2"), sb.P("SW_PWR", "3")])
+    sb.wire_pts([sb.P("Q_PROT", "2"), (g(258), g(107)), (g(258), sb.P("J_SW_EXT", "1")[1]), sb.P("J_SW_EXT", "1")])
     sb.wire_pts([sb.P("C_BIN", "1"), (g(254), g(107))])
-    sb.wire_pts([(g(258), g(107)), (g(258), sb.P("J_SW_EXT", "1")[1]), sb.P("J_SW_EXT", "1")])
     sb.label("VBAT_PROT", g(250), g(107), angle=0, justify="left")
     sb.stub("C_BIN", "2", length_g=1, side="D")
-    sb.nc_pin("SW_PWR", "1")
-    sb.stub("SW_PWR", "SH", length_g=1, side="D")
 
     sb.place("R_Horiz", "R_SW_PU", 282, 108, ref_offset=(0, -2.54), val_offset=(0, 2.54))
     sb.place("R_Vert_Flip", "R_SW_PD", 290, 114, ref_offset=(-2.54, -1.27), val_offset=(-2.54, 1.27))
-    sb.wire_pts([sb.P("SW_PWR", "2"), sb.P("R_SW_PU", "1")])
-    sb.wire_pts([sb.P("J_SW_EXT", "2"), (g(276), sb.P("J_SW_EXT", "2")[1]), (g(276), g(108))])
+    sb.wire_pts([sb.P("J_SW_EXT", "2"), (g(262), sb.P("J_SW_EXT", "2")[1]), (g(262), g(119)), (g(275), g(119)), (g(275), g(108)), sb.P("R_SW_PU", "1")])
     sb.label("BUCK_EN_SW", g(275), g(108), angle=0, justify="left")
 
     sb.wire_pts([sb.P("R_SW_PU", "2"), (g(293), g(108))])
@@ -1548,6 +1562,10 @@ def populate_schematic(sb):
 
     sb.place("Conn_01x02_L", "J_PWR_ESP", 316, 148)
     sb.auto_pin("J_PWR_ESP", length_g=2)
+
+    sb.place("D_Schottky_Horiz", "D_WS_5V", 312, 128, ref_offset=(0, -2.54), val_offset=(0, 2.54))
+    sb.wire_pts([sb.P("D_WS_5V", "2"), (g(307), g(128)), (g(307), g(138))])
+    sb.stub("D_WS_5V", "1", length_g=2, side="R")
 
     # ==========================================================================
     # BLOCK 8: RC SERVOS (5V BEC), SENSORS & BREAKAWAY SUB-BOARD (Col 3 Bot)

@@ -36,7 +36,8 @@ CHAMUCA_BASE::import(path : "34e4bc7db4efc1c7152a0196", version : "");
 
 export const RELEASE_ANG_BOUNDS = { (degree) : [0.0, 0.0, 8.0] } as AngleBoundSpec;
 export const GEAR_PHASE_BOUNDS  = { (degree) : [-15.0, 4.5, 15.0] } as AngleBoundSpec;
-export const MAG_DIA_BOUNDS     = { (millimeter) : [2.0, 4.2, 10.0] } as LengthBoundSpec;
+export const MAG_DIA_BOUNDS     = { (millimeter) : [2.0, 11.2, 16.0] } as LengthBoundSpec;
+export const MAG_DEPTH_BOUNDS   = { (millimeter) : [1.0, 2.5, 4.0] } as LengthBoundSpec;
 
 annotation { "Feature Type Name" : "WindDragons Compact Winch V2" }
 export const windDragonsCompactWinchV2 = defineFeature(function(context is Context, id is Id, definition is map)
@@ -65,6 +66,9 @@ export const windDragonsCompactWinchV2 = defineFeature(function(context is Conte
 
         annotation { "Name" : "Spool Magnet Pocket Dia" }
         isLength(definition.magDia, MAG_DIA_BOUNDS);
+
+        annotation { "Name" : "Spool Magnet Thickness" }
+        isLength(definition.magDepth, MAG_DEPTH_BOUNDS);
     }
     {
         const zAxis = line(vector(0, 0, 0) * millimeter, vector(0, 0, 1));
@@ -122,7 +126,7 @@ export const windDragonsCompactWinchV2 = defineFeature(function(context is Conte
         var chassis = buildWinchChassis(context, id + "chassis", uSp, zSp, uPiv, zPiv, uMg, zMg);
         nameAndColor(context, chassis, "01_Chassi_Guincho_V2", color(0.18, 0.24, 0.34));
 
-        var spoolParts = buildCompactSpool20m(context, id + "spool", uSp, zSp, definition.gearPhase, definition.magDia);
+        var spoolParts = buildCompactSpool20m(context, id + "spool", uSp, zSp, definition.gearPhase, definition.magDia, definition.magDepth);
         nameAndColor(context, spoolParts.drum, "02A_Tambor_Corpo", color(0.90, 0.48, 0.10));
         nameAndColor(context, spoolParts.gear40, "02B_Engrenagem_40T", color(0.95, 0.62, 0.18));
 
@@ -178,11 +182,11 @@ export const windDragonsCompactWinchV2 = defineFeature(function(context is Conte
             nameAndColor(context, refMg, "REF_MG90S", color(0.18, 0.20, 0.24, 0.75));
             allCreated = append(allCreated, refMg);
 
-            var refHall = buildRefHallV1(context, id + "refHall", uSp, zSp - 24.0 * millimeter);
-            nameAndColor(context, refHall, "REF_Placa_Hall_V1", color(0.10, 0.45, 0.22, 0.85));
+            var refHall = buildRefHallV2(context, id + "refHall", uSp, zSp - 24.0 * millimeter);
+            nameAndColor(context, refHall, "REF_Placa_Hall_V2", color(0.10, 0.45, 0.22, 0.85));
             allCreated = append(allCreated, refHall);
 
-            var refMag = buildRefSpoolMagnet(context, id + "refMag", uSp, zSp - 24.0 * millimeter, definition.magDia);
+            var refMag = buildRefSpoolMagnet(context, id + "refMag", uSp, zSp - 24.0 * millimeter, definition.magDia, definition.magDepth);
             nameAndColor(context, refMag, "REF_Iman_Tambor", color(0.85, 0.18, 0.18, 0.85));
             allCreated = append(allCreated, refMag);
         }
@@ -435,9 +439,29 @@ function buildWinchChassis(context is Context, id is Id,
     });
     opDeleteBodies(context, id + "delSkTrayRim", { "entities" : qCreatedBy(id + "skTrayRim", EntityType.BODY) });
 
+    // 8. 0%-support rear support fin & bottom anti-rotation lip for V2.2 100mm WINCH+HALL SUB (u=168.5..189.5)
+    //    Leaves u=168.5..185.5, Z=46.4..54.0 open behind J_WINCH_SUB solder tips while backing u=185.5..189.5
+    var rearHallFin = makeExtrudedXZ(context, id + "rearHallFin", 30.6 * millimeter, 35.0 * millimeter, [
+        vector(168.5, 27.0) * millimeter,
+        vector(187.5, 46.0) * millimeter,
+        vector(189.5, 46.0) * millimeter,
+        vector(189.5, 54.0) * millimeter,
+        vector(185.5, 54.0) * millimeter,
+        vector(185.5, 46.4) * millimeter,
+        vector(168.5, 46.4) * millimeter,
+        vector(168.5, 27.0) * millimeter
+    ]);
+    var rearHallLip = makeExtrudedYZ(context, id + "rearHallLip", 171.0 * millimeter, 185.5 * millimeter, [
+        vector(34.5, 44.1) * millimeter,
+        vector(36.8, 46.4) * millimeter,
+        vector(34.5, 46.4) * millimeter,
+        vector(34.5, 44.1) * millimeter
+    ]);
+
     var solid = doUnion(context, id + "u", [
         basePlate,
         noseP, noseN, cheekN, cheekP,
+        rearHallFin, rearHallLip,
         qCreatedBy(id + "spBossN", EntityType.BODY),
         qCreatedBy(id + "spBossP", EntityType.BODY),
         qCreatedBy(id + "pivBossN", EntityType.BODY),
@@ -515,10 +539,10 @@ function buildWinchChassis(context is Context, id is Id,
     });
     cuts = append(cuts, qCreatedBy(id + "injRel", EntityType.BODY));
 
-    // 5. V1 Breakaway Hall PCB Mount (40.0 x 7.2 mm DRV5032 stick) on outer +v cheek (v = +35.0 mm, Z = 50.0 mm):
+    // 5. V2.2 Breakaway WINCH+HALL SUB Mount (100.0 x 7.2 mm) on outer +v cheek (v = +35.0 mm, Z = 50.0 mm):
     //    - H_HALL M3 self-tap bore (Ø 2.6 mm) at (u = 146.5, Z = 50.0)
-    //    - J_HALL solder-pin recess (u = 130.0..139.0, Z = 47.5..52.5, v = +32.5..+35.5) w/ 45-deg self-supporting roof
-    //    - U_HALL + C_HALL blind sensor recess (u = 110.5..128.5, Z = 46.8..53.2, v = +32.5..+36.0) w/ 45-deg roof & full 1.9 mm inner wall!
+    //    - srvRecess: solder-pin & SMD pocket for SRV_RCK (151.8..156.9), SRV_WIN (160.7..165.8), C_SRV (168.8) w/ 45-deg roof
+    //    - U_HALL + C_HALL blind sensor recess (u = 110.5..128.5, Z = 46.8..53.2, v = +32.5..+36.0) w/ 45-deg roof & 1.9 mm inner wall!
     fCylinder(context, id + "hallM3", {
         "bottomCenter" : vector(uSp + 32.5 * millimeter, 31.0 * millimeter, zSp - 24.0 * millimeter),
         "topCenter"    : vector(uSp + 32.5 * millimeter, 36.0 * millimeter, zSp - 24.0 * millimeter),
@@ -526,15 +550,15 @@ function buildWinchChassis(context is Context, id is Id,
     });
     cuts = append(cuts, qCreatedBy(id + "hallM3", EntityType.BODY));
 
-    var jHallRecess = makeExtrudedXZ(context, id + "jHallRec", 32.5 * millimeter, 36.0 * millimeter, [
-        vector(130.0, 47.5) * millimeter,
-        vector(139.0, 47.5) * millimeter,
-        vector(139.0, 52.5) * millimeter,
-        vector(134.5, 57.0) * millimeter,
-        vector(130.0, 52.5) * millimeter,
-        vector(130.0, 47.5) * millimeter
+    var srvRecess = makeExtrudedXZ(context, id + "srvRec", 32.5 * millimeter, 36.0 * millimeter, [
+        vector(150.5, 46.8) * millimeter,
+        vector(169.5, 46.8) * millimeter,
+        vector(169.5, 53.2) * millimeter,
+        vector(160.0, 62.7) * millimeter,
+        vector(150.5, 53.2) * millimeter,
+        vector(150.5, 46.8) * millimeter
     ]);
-    cuts = append(cuts, jHallRecess);
+    cuts = append(cuts, srvRecess);
 
     var uHallWin = makeExtrudedXZ(context, id + "uHallWin", 32.5 * millimeter, 36.0 * millimeter, [
         vector(110.5, 46.8) * millimeter,
@@ -591,7 +615,8 @@ function buildWinchChassis(context is Context, id is Id,
 function buildCompactSpool20m(context is Context, id is Id,
                               uSp is ValueWithUnits, zSp is ValueWithUnits,
                               gearPhase is ValueWithUnits,
-                              magDia is ValueWithUnits) returns map
+                              magDia is ValueWithUnits,
+                              magDepth is ValueWithUnits) returns map
 {
     // 1. Live-derive exact spool gear 40T (m=1.50, PD=60, OD=63, Y=[-8.781..+3.226], axis=+Y)
     var g40Ctx = SPOOL_GEAR_40T::build();
@@ -647,16 +672,17 @@ function buildCompactSpool20m(context is Context, id is Id,
         qCreatedBy(id + "g40BoreCyl", EntityType.BODY), [qCreatedBy(id + "g40BoreKeep", EntityType.BODY)]);
     var gear40Final = doSubtract(context, id + "g40Final", g40Solid, [g40DSock]);
 
-    // 2. Build 02A_Tambor_Corpo: 1-piece right flange (v=+27..+30, Ø64) + Ø18 drum core (v=-18..+27) + Ø13.0 keyed D-tenon (v=-29.8..-18)
+    // 2. Build 02A_Tambor_Corpo: 1-piece right flange (dynamic thickness: v=+26..+30 = 4.0mm for 11x2.5mm magnet, Ø64) + Ø18 drum core + Ø13.0 keyed D-tenon
+    const vFlangeIn = min(27.0 * millimeter, 30.0 * millimeter - magDepth - 1.50 * millimeter);
     fCylinder(context, id + "flangeR", {
-        "bottomCenter" : vector(uSp, 27.0 * millimeter, zSp),
+        "bottomCenter" : vector(uSp, vFlangeIn, zSp),
         "topCenter"    : vector(uSp, 30.0 * millimeter, zSp),
         "radius"       : 32.0 * millimeter
     });
     safeFillet(context, id + "filFlangeR", qOwnedByBody(qCreatedBy(id + "flangeR", EntityType.BODY), EntityType.EDGE), 0.5 * millimeter);
     fCylinder(context, id + "core", {
         "bottomCenter" : vector(uSp, -18.2 * millimeter, zSp),
-        "topCenter"    : vector(uSp,  27.2 * millimeter, zSp),
+        "topCenter"    : vector(uSp, vFlangeIn + 0.2 * millimeter, zSp),
         "radius"       : 9.0 * millimeter
     });
     fCylinder(context, id + "tenon", {
@@ -681,12 +707,12 @@ function buildCompactSpool20m(context is Context, id is Id,
         "radius"       : 2.15 * millimeter
     });
     fCylinder(context, id + "ropeTie", {
-        "bottomCenter" : vector(uSp - 13.5 * millimeter, 26.5 * millimeter, zSp),
+        "bottomCenter" : vector(uSp - 13.5 * millimeter, vFlangeIn - 0.5 * millimeter, zSp),
         "topCenter"    : vector(uSp - 13.5 * millimeter, 31.0 * millimeter, zSp),
         "radius"       : 1.50 * millimeter
     });
     fCylinder(context, id + "magPocket", {
-        "bottomCenter" : vector(uSp, 27.85 * millimeter, zSp - 24.0 * millimeter),
+        "bottomCenter" : vector(uSp, 30.0 * millimeter - magDepth - 0.15 * millimeter, zSp - 24.0 * millimeter),
         "topCenter"    : vector(uSp, 30.50 * millimeter, zSp - 24.0 * millimeter),
         "radius"       : magDia / 2
     });
@@ -1077,37 +1103,56 @@ function buildRefMg90s(context is Context, id is Id,
     ]);
 }
 
-function buildRefHallV1(context is Context, id is Id,
+function buildRefHallV2(context is Context, id is Id,
                         uHall is ValueWithUnits, zHall is ValueWithUnits) returns Query
 {
-    // V1 Breakaway Hall Stick (40.0 x 7.2 x 1.6 mm FR4) bolted on v = +35.0 mm cheek face
-    // U_HALL at uHall (114.0), tip at uHall - 3.5 (110.5), C_HALL at uHall + 11.5, J_HALL at uHall + 20.5, H_HALL at uHall + 32.5 (146.5)
+    // V2.2 Full-Width WINCH+HALL SUB (100.0 x 7.2 x 1.6 mm FR4) bolted on v = +35.0 mm cheek face
+    // Top face (with SMDs) faces INWARD (-v); Bottom face (pin headers) faces OUTWARD (+v):
+    //   u = 200.5 - X_pcb -> X_pcb=100..0 maps to u = 100.5..200.5 (uHall = 114.0 -> X_pcb = 86.5)
     fCuboid(context, id + "pcb", {
-        "corner1" : vector(uHall - 3.5 * millimeter, 35.0 * millimeter, zHall - 3.6 * millimeter),
-        "corner2" : vector(uHall + 36.5 * millimeter, 36.6 * millimeter, zHall + 3.6 * millimeter)
+        "corner1" : vector(uHall - 13.5 * millimeter, 35.0 * millimeter, zHall - 3.6 * millimeter),
+        "corner2" : vector(uHall + 86.5 * millimeter, 36.6 * millimeter, zHall + 3.6 * millimeter)
     });
-    // U_HALL DRV5032 SOT-23-3 facing inward (-v) inside sensor window
+    // U_HALL DRV5033FAQDBZR facing inward (-v) inside uHallWin (X=86.5 -> u=114.0)
     fCuboid(context, id + "uHall", {
         "corner1" : vector(uHall - 1.5 * millimeter, 33.9 * millimeter, zHall - 1.5 * millimeter),
         "corner2" : vector(uHall + 1.5 * millimeter, 35.0 * millimeter, zHall + 1.5 * millimeter)
     });
-    // C_HALL 0805 decoupling cap facing inward (-v)
+    // C_HALL 0805 decoupling cap facing inward (-v) (X=75.0 -> u=125.5)
     fCuboid(context, id + "cHall", {
         "corner1" : vector(uHall + 10.5 * millimeter, 33.8 * millimeter, zHall - 0.7 * millimeter),
         "corner2" : vector(uHall + 12.5 * millimeter, 35.0 * millimeter, zHall + 0.7 * millimeter)
     });
-    // J_HALL 1x03 2.54mm header on outer +v face
-    fCuboid(context, id + "jHall", {
-        "corner1" : vector(uHall + 16.7 * millimeter, 36.6 * millimeter, zHall - 1.3 * millimeter),
-        "corner2" : vector(uHall + 24.3 * millimeter, 39.1 * millimeter, zHall + 1.3 * millimeter)
+    // SRV_RCK 1x03 header on outer +v face (X=43.6..48.68 -> u=151.8..156.9)
+    fCuboid(context, id + "srvRck", {
+        "corner1" : vector(uHall + 36.5 * millimeter, 36.6 * millimeter, zHall - 1.3 * millimeter),
+        "corner2" : vector(uHall + 44.1 * millimeter, 39.1 * millimeter, zHall + 1.3 * millimeter)
+    });
+    // SRV_WIN 1x03 header on outer +v face (X=34.7..39.78 -> u=160.7..165.8)
+    fCuboid(context, id + "srvWin", {
+        "corner1" : vector(uHall + 45.4 * millimeter, 36.6 * millimeter, zHall - 1.3 * millimeter),
+        "corner2" : vector(uHall + 53.0 * millimeter, 39.1 * millimeter, zHall + 1.3 * millimeter)
+    });
+    // C_SRV 0805 22uF facing inward (-v) (X=31.7 -> u=168.8)
+    fCuboid(context, id + "cSrv", {
+        "corner1" : vector(uHall + 53.8 * millimeter, 33.8 * millimeter, zHall - 0.7 * millimeter),
+        "corner2" : vector(uHall + 55.8 * millimeter, 35.0 * millimeter, zHall + 0.7 * millimeter)
+    });
+    // J_WINCH_SUB 1x06 header on outer +v face (X=16.0..28.7 -> u=171.8..184.5)
+    fCuboid(context, id + "jWinchSub", {
+        "corner1" : vector(uHall + 56.5 * millimeter, 36.6 * millimeter, zHall - 1.3 * millimeter),
+        "corner2" : vector(uHall + 71.8 * millimeter, 39.1 * millimeter, zHall + 1.3 * millimeter)
     });
     var solid = doUnion(context, id + "u", [
         qCreatedBy(id + "pcb", EntityType.BODY),
         qCreatedBy(id + "uHall", EntityType.BODY),
         qCreatedBy(id + "cHall", EntityType.BODY),
-        qCreatedBy(id + "jHall", EntityType.BODY)
+        qCreatedBy(id + "srvRck", EntityType.BODY),
+        qCreatedBy(id + "srvWin", EntityType.BODY),
+        qCreatedBy(id + "cSrv", EntityType.BODY),
+        qCreatedBy(id + "jWinchSub", EntityType.BODY)
     ]);
-    // H_HALL M3 mounting hole (Ø 3.2 mm)
+    // H_HALL M3 mounting hole (Ø 3.2 mm) at X=54.0 -> u=146.5
     fCylinder(context, id + "hHall", {
         "bottomCenter" : vector(uHall + 32.5 * millimeter, 34.5 * millimeter, zHall),
         "topCenter"    : vector(uHall + 32.5 * millimeter, 37.0 * millimeter, zHall),
@@ -1118,11 +1163,12 @@ function buildRefHallV1(context is Context, id is Id,
 
 function buildRefSpoolMagnet(context is Context, id is Id,
                              uMag is ValueWithUnits, zMag is ValueWithUnits,
-                             magDia is ValueWithUnits) returns Query
+                             magDia is ValueWithUnits,
+                             magDepth is ValueWithUnits) returns Query
 {
     const refD = max(2.0 * millimeter, magDia - 0.2 * millimeter);
     fCylinder(context, id + "mag", {
-        "bottomCenter" : vector(uMag, 28.0 * millimeter, zMag),
+        "bottomCenter" : vector(uMag, 30.0 * millimeter - magDepth, zMag),
         "topCenter"    : vector(uMag, 30.0 * millimeter, zMag),
         "radius"       : refD / 2
     });

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-Generate a formatted multi-sheet Excel (.xlsx) RFQ BOM for WindDragons Dual ESP32-C6 Carrier V2.
+Generate a formatted multi-sheet Excel (.xlsx) RFQ BOM for WindDragons Dual ESP32-C6 Carrier V2.2.
 
 Zero external dependencies (pure Python 3 stdlib OOXML generator). Combines:
-  1. Connectors_and_Modules - All 22 THT connector footprints (18 physical parts), external modules
+  1. Connectors_and_Modules - All 24 THT connector footprints (20 physical parts), external modules
                             (Waveshare ESP32-C6-LCD-1.47, Quectel LC29H, GY-BNO055), RF pigtail/antenna,
                             and mating cable harnesses.
-  2. PCBA_Top_BOM           - All 36 grouped lines / 92 Top-Side PCBA components parsed directly from
+  2. PCBA_Top_BOM           - All 38 grouped lines / 92 Top-Side PCBA components parsed directly from
                             jlcpcb_pcba/Dual_ESP_Carrier_V2_BOM.csv (with LCSC Part #s).
   3. Complete_RFQ_BOM       - Master consolidated RFQ table with editable Unit Price column and live formulas.
   4. Technical_Notes_RFQ    - PCB fabrication, assembly side, and mechanical/inspection notes for suppliers.
@@ -348,7 +348,7 @@ def write_xlsx(path: str, sheets: list[dict[str, Any]]) -> None:
                    xmlns:dc="http://purl.org/dc/elements/1.1/"
                    xmlns:dcterms="http://purl.org/dc/terms/"
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-  <dc:title>WindDragons Dual ESP32-C6 Carrier V2.0 - RFQ BOM</dc:title>
+  <dc:title>WindDragons Dual ESP32-C6 Carrier V2.2 - RFQ BOM</dc:title>
   <dc:creator>WindDragons Hardware Generator</dc:creator>
   <dcterms:created xsi:type="dcterms:W3CDTF">{now_iso}</dcterms:created>
   <dcterms:modified xsi:type="dcterms:W3CDTF">{now_iso}</dcterms:modified>
@@ -408,16 +408,16 @@ def _classify_pcba_row(comment: str, designators: list[str], footprint: str) -> 
         r.startswith(("R_C", "C_F")) and len(r) <= 5 for r in designators
     ):
         subsys = "3S-6S LiPo Cell Balance Monitor"
-    elif refs_set & {"U_BUCK", "L2", "C_BIN", "C_BOUT1", "C_BOUT2", "C_BST2", "R_FB1", "R_FB2", "D_5V", "R_LED2", "F1", "Q_PROT", "R_QG", "SW_PWR", "R_SW_PU", "R_SW_PD"}:
+    elif refs_set & {"U_BUCK", "L2", "C_BIN", "C_BOUT1", "C_BOUT2", "C_BST2", "R_FB1", "R_FB2", "D_5V", "R_LED2", "F1", "Q_PROT", "R_QG", "R_SW_PU", "R_SW_PD"}:
         subsys = "5V Buck Regulator & Power Protection"
-    elif refs_set & {"U_LDO", "D_LDO_5V", "D_LDO_USB", "C_LDO_IN", "C_LDO_OUT"}:
+    elif refs_set & {"U_LDO", "D_LDO_5V", "D_LDO_USB", "D_WS_5V", "C_LDO_IN", "C_LDO_OUT"}:
         subsys = "3.3V LDO & Dual-OR Supply"
     elif refs_set & {"JOY1", "SW1", "SW2", "SW3", "SW4", "R_2S_TOP", "R_2S_BOT"}:
         subsys = "User Controls / Telemetry"
     else:
         subsys = "2S LiPo USB-C / Solar Charger"
 
-    if comment == "100nF" or comment == "22uF" or comment in ("10k", "100k", "15k", "51k", "33k", "110k", "120k") or comment == "B5819W":
+    if comment in ("100nF", "22uF", "1uF", "10k", "100k", "15k", "51k", "33k", "110k", "120k", "4.7k", "B5819W"):
         subsys = "Shared / Power & Signal Passives"
     return mount, subsys
 
@@ -445,17 +445,17 @@ def load_pcba_bom(csv_path: str) -> list[dict[str, Any]]:
     return rows
 
 
-# THT Connectors (18 physical items covering all 22 THT PCB footprints)
+# THT Connectors (20 physical items covering all 24 THT PCB footprints)
 THT_CONNECTORS = [
     {
         "category": "THT Connector (JST-XH)",
-        "designator": "J_SOLAR, J_PWR_SRV, J_LIMIT, J_WATER",
-        "qty": 4,
+        "designator": "J_SOLAR, J_SW_EXT, J_PWR_SRV, J_LIMIT, J_WATER",
+        "qty": 5,
         "mpn": "JST S2B-XH-A(LF)(SN)",
         "desc": "JST-XH 2-Pin Right-Angle Header, White, P2.50mm (Side Entry)",
         "side": "Top",
         "pitch": "2.50",
-        "purpose": "Solar 5-6V Input (Right Edge); BEC IN / Anchor Limit / Water Sensor (Top Edge)",
+        "purpose": "Solar 5-6V & Ext Hull Switch (Right Edge); BEC IN / Anchor Limit / Water Sensor (Top Edge)",
     },
     {
         "category": "THT Connector (JST-XH)",
@@ -476,6 +476,16 @@ THT_CONNECTORS = [
         "side": "Top",
         "pitch": "2.50",
         "purpose": "Dedicated GY-BNO055 IMU & Anemometer I2C Ports (GND/3V3/SDA/SCL) on Left Edge",
+    },
+    {
+        "category": "THT Connector (JST-XH)",
+        "designator": "J_WINCH_HUB",
+        "qty": 1,
+        "mpn": "JST S6B-XH-A-1(LF)(SN)",
+        "desc": "JST-XH 6-Pin Right-Angle Header, White, P2.50mm (Side Entry, compatible w/ S6B-XH-A)",
+        "side": "Top",
+        "pitch": "2.50",
+        "purpose": "6-Wire Winch+Hall Sub-Board Hub on Bottom-Left Edge (GND, 3V3, HAL, 5V, WIN, RCK)",
     },
     {
         "category": "THT Header (2.54mm)",
@@ -499,23 +509,33 @@ THT_CONNECTORS = [
     },
     {
         "category": "THT Header (2.54mm)",
-        "designator": "J_WINCH_HUB",
+        "designator": "J_PWR_ESP",
         "qty": 1,
-        "mpn": "Pin Header 1x6 Male 2.54mm Right-Angle",
-        "desc": "1x6-Pin 90 deg Male Pin Header, P2.54mm",
-        "side": "Top",
-        "pitch": "2.54",
-        "purpose": "6-Wire Winch+Hall Sub-Board Hub on Left Edge (GND, 5V, 3V3, HAL, WIN, RCK)",
-    },
-    {
-        "category": "THT Header (2.54mm)",
-        "designator": "J_SW_EXT, J_PWR_ESP",
-        "qty": 2,
         "mpn": "Pin Header 1x2 Male 2.54mm Vertical",
         "desc": "1x2-Pin Straight Vertical Male Pin Header, P2.54mm",
         "side": "Top",
         "pitch": "2.54",
-        "purpose": "External Hull Power Switch Header & 5V Aux Bench Output",
+        "purpose": "5V Aux Bench Output Header (Bottom-Right Main Board)",
+    },
+    {
+        "category": "THT Header (2.54mm)",
+        "designator": "J_EXP_WS",
+        "qty": 1,
+        "mpn": "Pin Header 1x6 Male 2.54mm Vertical",
+        "desc": "1x6-Pin Straight Vertical Male Pin Header, P2.54mm",
+        "side": "Top",
+        "pitch": "2.54",
+        "purpose": "Waveshare ESP32-C6 Free GPIO Expansion (GND, 3V3, IO4, IO5, IO12, IO13)",
+    },
+    {
+        "category": "THT Header (2.54mm)",
+        "designator": "J_EXP_C6",
+        "qty": 1,
+        "mpn": "Pin Header 1x5 Male 2.54mm Vertical",
+        "desc": "1x5-Pin Straight Vertical Male Pin Header, P2.54mm",
+        "side": "Top",
+        "pitch": "2.54",
+        "purpose": "Onboard ESP32-C6-WROOM-1 Free GPIO Expansion (GND, 3V3_C6, IO8, IO2/ADC, TX0/IO16)",
     },
     {
         "category": "THT Socket (2.54mm)",
@@ -616,12 +636,12 @@ MATING_CABLES = [
     {
         "category": "Cable Harness",
         "designator": "CBL_XH2P",
-        "qty": 4,
+        "qty": 5,
         "mpn": "JST-XH 2P Female Housing + Crimped Silicone Leads",
         "desc": "XHP-2 Female Plug + SXH-001T-P0.6 Contacts w/ 200-300mm 24AWG Silicone Wires",
         "side": "External Harness",
         "pitch": "2.50",
-        "purpose": "Mating harnesses for J_SOLAR, J_PWR_SRV, J_LIMIT, J_WATER",
+        "purpose": "Mating harnesses for J_SOLAR, J_SW_EXT, J_PWR_SRV, J_LIMIT, J_WATER",
     },
     {
         "category": "Cable Harness",
@@ -637,11 +657,11 @@ MATING_CABLES = [
         "category": "Cable Harness",
         "designator": "CBL_WINCH6P",
         "qty": 1,
-        "mpn": "6-Pin 2.54mm Female-to-Female Ribbon/Silicone Cable",
-        "desc": "DuPont / 2.54mm 1x6 Female-to-Female Harness (~250mm)",
+        "mpn": "JST-XH 6P (XHP-6) to 6-Pin 2.54mm Female Harness",
+        "desc": "JST-XH 6P Plug (XHP-6 + SXH-001T-P0.6) to 1x6 2.54mm Female DuPont Housing (~250mm)",
         "side": "External Harness",
-        "pitch": "2.54",
-        "purpose": "Connects Main Board J_WINCH_HUB <-> Breakaway Sub-Board J_WINCH_SUB",
+        "pitch": "2.50 / 2.54",
+        "purpose": "Connects Main Board J_WINCH_HUB (S6B-XH-A-1) <-> Breakaway Sub-Board J_WINCH_SUB",
     },
 ]
 
@@ -678,7 +698,7 @@ def _build_connectors_modules_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str,
         CellSpec(f"{len(items)} lines", style=11),
         CellSpec(None, style=12, formula=f"SUM(C2:C{last_data})", cached_val=total_qty),
         CellSpec("", style=11),
-        CellSpec("Includes 18 physical connectors (22 PCB THT footprints) + 5 modules/RF + 7 cables (3 harness types)", style=11),
+        CellSpec("Includes 20 physical connectors (24 PCB THT footprints) + 5 modules/RF + 8 cables (3 harness types)", style=11),
         CellSpec("", style=11),
         CellSpec("", style=11),
         CellSpec("", style=11),
@@ -793,13 +813,14 @@ def _build_master_rfq_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
         ])
 
     last_data = len(rows)
+    pcba_qty = sum(it["qty"] for it in pcba_bom)
     rows.append([
         CellSpec("", style=11),
         CellSpec("GRAND TOTAL (1 Complete PCB + Modules + Cables)", style=11),
         CellSpec(f"{line_no} lines", style=11),
         CellSpec(None, style=12, formula=f"SUM(D2:D{last_data})", cached_val=grand_qty),
         CellSpec("", style=11),
-        CellSpec("92 PCBA + 18 physical connectors (22 footprints) + 5 modules/RF + 7 cables", style=11),
+        CellSpec(f"{pcba_qty} PCBA + 20 physical connectors (24 footprints) + 5 modules/RF + 8 cables", style=11),
         CellSpec("", style=11),
         CellSpec("", style=11),
         CellSpec("", style=11),
@@ -822,17 +843,17 @@ def _build_notes_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
     cbl_qty = sum(it["qty"] for it in MATING_CABLES)
 
     rows: list[list[CellSpec]] = [
-        [CellSpec("WindDragons Dual ESP32-C6 Carrier V2.0 - Technical Specifications for Quotation (RFQ)", style=1), CellSpec("", style=0)],
+        [CellSpec("WindDragons Dual ESP32-C6 Carrier V2.2 - Technical Specifications for Quotation (RFQ)", style=1), CellSpec("", style=0)],
         [CellSpec("Section / Parameter", style=2), CellSpec("Specification / Supplier Instruction", style=2)],
     ]
     entries = [
         ("PCB Dimensions & Layers", "100.0 x 100.0 mm, 2-layer (FR4, 1.6 mm thickness, 1 oz Cu, Lead-Free HASL or ENIG surface finish)."),
-        ("Panelization / Integrated Breakaway Sub-Boards", "The PCB includes 2 breakaway sub-boards already panelized within 100x100 mm via routed slots + mouse-bites:\n1) Winch + Anchor Hall Sub-Board (76.0 x 7.2 mm, bottom edge)\n2) Anemometer Sub-Board ANEMO_SUB (25.2 x 9.2 mm, top-right corner). Populate all SMDs prior to depaneling."),
-        ("PCBA Assembly Side", f"Top-Side Only (all {pcba_qty} components in sheet PCBA_Top_BOM on Top / F.Cu): 90 SMDs + 2 Top THT parts (JOY1 + J_USBC shield tabs)."),
+        ("Panelization / Integrated Breakaway Sub-Boards", "The PCB includes 2 breakaway sub-boards already panelized within 100x100 mm via routed slots + mouse-bites:\n1) Winch + Anchor Hall Sub-Board (full-width 100.0 x 7.2 mm, bottom edge; main board M3 holes H3/H4 moved up to Y=87.5 mm)\n2) Anemometer Sub-Board ANEMO_SUB (25.2 x 9.2 mm, top-right corner). Populate all SMDs prior to depaneling."),
+        ("PCBA Assembly Side", f"Top-Side Only (all {pcba_qty} components in sheet PCBA_Top_BOM on Top / F.Cu): 90 SMDs (incl. SS34 D_USB/D_SOL, LDL1117S33R U_LDO, B5819W D_WS_5V) + 2 Top THT parts (JOY1 + J_USBC shield tabs)."),
         ("Quantity Summary (per 1 unit)", None),
-        ("THT Connectors - TOP vs BOTTOM Side", "• 17 physical connectors on TOP side (7x right-angle JST-XH + 8x 2.54mm Pin Headers + 2x 1x9 female sockets J1/J2).\n• IMPORTANT: J6 (1x7 2.54mm female socket for Quectel LC29H GPS) mounts on the BOTTOM side (soldered from Top, housing on Bottom). Omit for Base Station."),
+        ("THT Connectors - TOP vs BOTTOM Side", "• 19 physical connectors on TOP side (9x right-angle JST-XH: 5x S2B, 1x S3B, 2x S4B, 1x S6B + 8x 2.54mm Pin Headers incl. J_EXP_WS & J_EXP_C6 + 2x 1x9 female sockets J1/J2).\n• IMPORTANT: J6 (1x7 2.54mm female socket for Quectel LC29H GPS) mounts on the BOTTOM side (soldered from Top, housing on Bottom). Omit for Base Station."),
         ("Plug-in External Modules (Socket / Cable)", "1) Waveshare ESP32-C6-LCD-1.47 -> plugs into J1/J2 (Top).\n2) Quectel LC29H GNSS (7-pin, Rover) -> plugs into J6 (Bottom).\n3) GY-BNO055 IMU -> connects via 4-pin cable to J_IMU (keep PS0/PS1 jumpers open).\n4) IPEX1 (U.FL) to SMA Female pigtail + 433 MHz SMA Male antenna -> connect to U_LORA (Ra-02) BEFORE powering the board."),
-        ("Critical Polarity / Orientation Inspection", "• U_C6 (ESP32-C6-WROOM-1-N8): PCB antenna facing south (over ANTENNA KEEPOUT zone), Pin 1 at 180 deg.\n• U_LORA (Ra-02): U.FL connector facing south (180 deg), pads aligned clear of C_BIN.\n• JOY1 (Alps RKJXV122400R): verify potentiometer/switch pin orientation per Dual_ESP_Carrier_V2_3d_top.png.\n• J_USBC: receptacle protrudes 1.40 mm past right board edge.\n• SW_PWR: slide actuator aligned outward on right board edge."),
+        ("Critical Polarity / Orientation Inspection", "• U_C6 (ESP32-C6-WROOM-1-N8): PCB antenna facing south (over ANTENNA KEEPOUT zone), Pin 1 at 180 deg.\n• U_LORA (Ra-02): U.FL connector facing south (180 deg), pads aligned clear of C_BIN.\n• JOY1 (Alps RKJXV122400R): verify potentiometer/switch pin orientation per Dual_ESP_Carrier_V2_3d_top.png.\n• J_USBC: receptacle protrudes 1.40 mm past right board edge.\n• J_SW_EXT (S2B-XH-A): right-angle external hull power switch port on right edge (onboard SW_PWR removed in V2.2).\n• D_CHG: active-low sink on IP2326 LED pin (cathode toward R_LED1); verify cathode mark on D_CHG & D_WS_5V."),
         ("Anemometer Sub-Board (ANEMO_SUB) - Optional Coaxial", f"Includes {sum(it['qty'] for it in pcba_bom if 'Anemometer' in it['subsys'])} Top-SMT components (U_WDIR AS5600-ASOM, U_WSPD DRV5033AJQDBZR, U_WCNT PCF8583T, R_WPU 10k, 2x 100nF). Bottom side completely flat."),
         ("Files Included in Package", "• Gerbers + Excellon Drill (PTH/NPTH) + BOM.csv + CPL.csv in Dual_ESP_Carrier_V2_JLCPCB_One.zip\n• Complete RFQ Excel in Dual_ESP_Carrier_V2_RFQ_BOM.xlsx"),
     ]
@@ -848,7 +869,7 @@ def _build_notes_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
                 CellSpec(k, style=st_k),
                 CellSpec(
                     f"PCBA Top: {pcba_qty} pcs ({len(pcba_bom)} lines) | "
-                    f"THT Connectors: {tht_qty} pcs (22 footprints) | "
+                    f"THT Connectors: {tht_qty} pcs (24 footprints) | "
                     f"Modules/RF: {mod_qty} pcs | Cables: {cbl_qty} pcs | "
                     f"TOTAL: {pcba_qty + tht_qty + mod_qty + cbl_qty} items",
                     style=st_v,
@@ -888,7 +909,7 @@ def main() -> int:
         f"Exported RFQ Excel: {XLSX_OUT_PATH}\n"
         f"  Sheets: {[s['name'] for s in sheets]}\n"
         f"  Counts: {pcba_total} PCBA ({len(pcba_bom)} rows) + {tht_total} THT physical connectors "
-        f"({len(THT_CONNECTORS)} rows / 22 PCB footprints) + {mod_total} external modules/RF + "
+        f"({len(THT_CONNECTORS)} rows / 24 PCB footprints) + {mod_total} external modules/RF + "
         f"{cbl_total} cable harnesses = {pcba_total + tht_total + mod_total + cbl_total} total units"
     )
     return 0

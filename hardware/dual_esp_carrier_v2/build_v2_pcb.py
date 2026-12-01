@@ -7,7 +7,7 @@ New in V2 (preserving 100% V1 firmware/pinout compatibility):
   1. Integrated 2S LiPo (7.4V / 8.4V) USB-C + 5V/6V Solar Boost-Balance Charger (IP2326)
      and 5.0V 2A Synchronous Step-Down Buck Converter (MT2492) on Front (F.Cu).
   2. Extended Breakaway Winch + Anchor Hall Sub-Board (76.0 x 7.2 mm, bottom edge):
-     - Keeps exact mechanical fit (M3 at 54.0,96.4 and DRV5032 at 86.5,96.4)
+     - Keeps exact mechanical fit (M3 at 54.0,96.4 and DRV5033FA at 86.5,96.4)
      - Adds SRV_WIN & SRV_RCK headers + single 6-pin harness (GND, 5V, 3V3, HALL, WIN, RCK).
   3. Full Double-Sided Silkscreen (F.SilkS + B.SilkS) with solid GND polarity bars
      and clear separation between 5V RC Servos and ADC/Digital Sensor headers.
@@ -1309,13 +1309,13 @@ def main():
         '(title "WindDragons Dual ESP32-C6 Carrier V2")',
     ).replace(
         '(date "2026-10-14")',
-        '(date "2026-11-17")',
+        '(date "2026-12-01")',
     ).replace(
         '(rev "V1.0 - Dual-C6 100x100mm")',
-        '(rev "V2.0 - 2S Solar/USB-C + Onboard C6 + JOY1 PCBA")',
+        '(rev "V2.2 - 2S Solar/USB-C + Onboard C6 + JOY1 PCBA")',
     ).replace(
         '(comment 2 "Back: DevKitC, SX1278 LoRa, Quectel GPS, 4x Servos | Max: 100 x 100 mm")',
-        '(comment 2 "Back: LC29H GNSS | Front PCBA: C6-WROOM-1, Ra-02 LoRa, JOY1, 2xADS1115, IP2326, MT2492, AMS1117")',
+        '(comment 2 "Back: LC29H GNSS | Front PCBA: C6-WROOM-1, Ra-02 LoRa, JOY1, 2xADS1115, IP2326, MT2492, LDL1117S33R")',
     ).replace(
         '(pad_to_mask_clearance 0.05)',
         '(pad_to_mask_clearance 0)',
@@ -1335,9 +1335,11 @@ def main():
     }
     # Nets whose V1 segments/vias are replaced cleanly (all V1 signals now follow V2 45-deg & F.Cu=H / B.Cu=V rules)
     reroute_nets = {
-        "/+5V", "/+5V_SERVO", "/+3V3", "/+3V3_C6",
+        "/+5V", "/+5V_WS", "/+5V_SERVO", "/+3V3", "/+3V3_C6",
         "/GPS_RX", "/GPS_TX", "/INTER_TX_M2S", "/INTER_RX_S2M",
         "/IO18_UP", "/IO19_MODE", "/IO20_DN", "/IO9_BOOT",
+        "/IO4_FREE", "/IO5_FREE", "/IO12_FREE", "/IO13_FREE",
+        "/C6_TX0", "/C6_IO8",
         "/WATER_SENS", "/BATT_CURR", "/BATT_VOLT", "/ANCHOR_HALL", "/ANCHOR_LIMIT",
         "/HALL_GND", "/HALL_VCC", "/HALL_OUT",
         "/JOY_X", "/JOY_Y", "/JOY_SW", "/GPS_PPS", "/EXP_IO1", "/EXP_IO11",
@@ -1374,10 +1376,16 @@ def main():
                 continue
             if ref == "J1":
                 blk = blk.replace('(property "Value" "ESP32_lafvin"', '(property "Value" "ESP32-C6-LCD-1.47"', 1)
+                blk = blk.replace('(net "/+5V")', '(net "/+5V_WS")', 1)
+                PAD_POS[("J1", "1")] = (48.0000, 13.5000)
+                PAD_POS[("J1", "2")] = (50.5400, 13.5000)
+                PAD_POS[("J1", "9")] = (68.3200, 13.5000)
             if ref == "J2":
                 blk = blk.replace('(property "Value" "ESP32_B_LANDSCAPE"', '(property "Value" "ESP32-C6-LCD-1.47_B"', 1)
                 blk = blk.replace('(net "/GPS_PPS")', '(net "/JOY_SW")', 1)
                 PAD_POS[("J2", "5")] = (58.1600, 31.2800)
+                PAD_POS[("J2", "6")] = (60.7000, 31.2800)
+                PAD_POS[("J2", "7")] = (63.2400, 31.2800)
             if ref in {"J1", "J2"} and "(model " not in blk:
                 hdr_models = (
                     '\t\t(model "${KICAD10_3DMODEL_DIR}/Connector_PinSocket_2.54mm.3dshapes/PinSocket_1x09_P2.54mm_Vertical.step"\n'
@@ -1443,6 +1451,10 @@ def main():
                 blk = blk[:-2] + sw_model
             if ref in {"H1", "H2", "H3", "H4"}:
                 blk = blk.replace('(property "Value" ""', '(property "Value" "M3"', 1)
+            if ref == "H3":
+                blk = blk.replace('(at 4.5 95.5)', '(at 4.5 87.5)', 1)
+            if ref == "H4":
+                blk = blk.replace('(at 95.5 95.5)', '(at 95.5 87.5)', 1)
             # Hide overlapping V1 labels cleanly on multi-line KiCad 10 property blocks
             hide_both = {"J1", "J2", "H1", "H2", "H3", "H4"}
             hide_val_only = {"J6", "JOY1", "SW1", "SW2", "SW3", "SW4"}
@@ -1478,6 +1490,17 @@ def main():
                 continue
             kept_blocks.append(blk)
             continue
+        if blk.startswith("\t(gr_poly") and '"B.SilkS"' in blk:
+            # Relocate inherited B.SilkS WindDragons logo (70.89..95.02, 7.89..30.85) cleanly
+            # into the open back area below J6 and left of U_C6 (centered at 23.0, 49.5, 0.90x scale)
+            def _move_logo_pt(m):
+                ox, oy = float(m.group(1)), float(m.group(2))
+                nx = 23.0 + (ox - 82.95) * 0.90
+                ny = 49.5 + (oy - 19.37) * 0.90
+                return f"(xy {nx:.6f} {ny:.6f})"
+            blk = re.sub(r'\(xy ([0-9.-]+) ([0-9.-]+)\)', _move_logo_pt, blk)
+            kept_blocks.append(blk)
+            continue
         kept_blocks.append(blk)
 
     new_blocks = []
@@ -1489,11 +1512,10 @@ def main():
     # Top Left (0,0)-(63.6,0) -> Top-Right Breakaway ANEMO_SUB (X=64.8..90.0, Y=0.0..9.2)
     #   with 1.2mm milled slots (X=63.6..64.8, 90.0..91.2, Y=9.2..10.4) and 2x 4.0mm tabs:
     #   Tab A1: X=70.0..74.0, Tab A2: X=82.0..86.0
-    # Top Right (91.2,0)-(100,0), Right (100,0)-(100,100), Left (0,100)-(0,0)
-    # Bottom Left (0,100)-(12.5,100)->(12.5,91.6)
-    # Bottom Right (100,100)-(91.5,100)->(91.5,91.6)
-    # Bottom milled slot along Y=91.6..92.8 with 3x 4.0mm tabs:
-    #   Tab 1: X=22.0..26.0, Tab 2: X=46.0..50.0, Tab 3: X=76.0..80.0
+    # Top Right (91.2,0)-(100,0), Right (100,0)-(100,91.6), Left (0,91.6)-(0,0)
+    # Full-width Bottom Breakaway WINCH+HALL SUB (X=0.0..100.0, Y=92.8..100.0)
+    #   separated by 1.2mm milled slot along Y=91.6..92.8 with 3x 4.0mm tabs:
+    #   Tab 1: X=18.0..22.0, Tab 2: X=48.0..52.0, Tab 3: X=78.0..82.0
     edge_lines = [
         (0.0, 0.0, 63.6, 0.0),
         (63.6, 0.0, 63.6, 10.4),
@@ -1513,31 +1535,28 @@ def main():
         (82.0, 9.2, 82.0, 10.4),
         (82.0, 10.4, 74.0, 10.4),
         (74.0, 10.4, 74.0, 9.2),
-        (100.0, 0.0, 100.0, 100.0),
-        (100.0, 100.0, 91.5, 100.0),
-        (91.5, 100.0, 91.5, 91.6),
-        (91.5, 91.6, 80.0, 91.6),
-        (80.0, 91.6, 80.0, 92.8),
-        (80.0, 92.8, 90.0, 92.8),
-        (90.0, 92.8, 90.0, 100.0),
-        (90.0, 100.0, 14.0, 100.0),
-        (14.0, 100.0, 14.0, 92.8),
-        (14.0, 92.8, 22.0, 92.8),
+        # Right edge down to Y=91.6, open outer slot into Tab 3 (78..82), full-width sub-board (0..100, 92.8..100)
+        (100.0, 0.0, 100.0, 91.6),
+        (100.0, 91.6, 82.0, 91.6),
+        (82.0, 91.6, 82.0, 92.8),
+        (82.0, 92.8, 100.0, 92.8),
+        (100.0, 92.8, 100.0, 100.0),
+        (100.0, 100.0, 0.0, 100.0),
+        (0.0, 100.0, 0.0, 92.8),
+        (0.0, 92.8, 18.0, 92.8),
+        (18.0, 92.8, 18.0, 91.6),
+        (18.0, 91.6, 0.0, 91.6),
+        (0.0, 91.6, 0.0, 0.0),
+        # Enclosed bottom slot between Tab 1 (18..22) and Tab 2 (48..52)
+        (22.0, 91.6, 48.0, 91.6),
+        (48.0, 91.6, 48.0, 92.8),
+        (48.0, 92.8, 22.0, 92.8),
         (22.0, 92.8, 22.0, 91.6),
-        (22.0, 91.6, 12.5, 91.6),
-        (12.5, 91.6, 12.5, 100.0),
-        (12.5, 100.0, 0.0, 100.0),
-        (0.0, 100.0, 0.0, 0.0),
-        # Slot between Tab 1 and Tab 2 (X=26.0..46.0)
-        (26.0, 91.6, 46.0, 91.6),
-        (46.0, 91.6, 46.0, 92.8),
-        (46.0, 92.8, 26.0, 92.8),
-        (26.0, 92.8, 26.0, 91.6),
-        # Slot between Tab 2 and Tab 3 (X=50.0..76.0)
-        (50.0, 91.6, 76.0, 91.6),
-        (76.0, 91.6, 76.0, 92.8),
-        (76.0, 92.8, 50.0, 92.8),
-        (50.0, 92.8, 50.0, 91.6),
+        # Enclosed bottom slot between Tab 2 (48..52) and Tab 3 (78..82)
+        (52.0, 91.6, 78.0, 91.6),
+        (78.0, 91.6, 78.0, 92.8),
+        (78.0, 92.8, 52.0, 92.8),
+        (52.0, 92.8, 52.0, 91.6),
     ]
     for x1, y1, x2, y2 in edge_lines:
         new_blocks.append(make_edge_line(x1, y1, x2, y2))
@@ -1545,9 +1564,9 @@ def main():
     # Stamp holes (5 per bridge: bottom along Y=92.20, top along Y=9.80)
     stamp_pts = [
         (sx, 92.20) for sx in (
-            22.4, 23.2, 24.0, 24.8, 25.6,
-            46.4, 47.2, 48.0, 48.8, 49.6,
-            76.4, 77.2, 78.0, 78.8, 79.6,
+            18.4, 19.2, 20.0, 20.8, 21.6,
+            48.4, 49.2, 50.0, 50.8, 51.6,
+            78.4, 79.2, 80.0, 80.8, 81.6,
         )
     ] + [
         (sx, 9.80) for sx in (
@@ -1589,12 +1608,12 @@ def main():
         )
         new_blocks.append(j_blk)
 
-    # J_WINCH_HUB (1x06 90-deg lateral on Left Edge @ 4.40, 91.20, rot=180, aligned with J_BAL_MOT):
-    # Bottom-to-top: 1:GND (91.20), 2:+3V3_C6 (88.66), 3:ANCHOR_HALL (86.12), 4:+5V_SERVO (83.58), 5:SERVO_WINCH (81.04), 6:SERVO_RACK (78.50)
-    # Pins 1-2-3 (GND / 3V3 / HAL) match a standard 3-pin servo/JST plug (GND - V+ - SIG); 5V sits between HAL and WIN
+    # J_WINCH_HUB (JST S6B-XH-A / S6B-XH-A-1 90-deg lateral on Bottom-Left Main Edge @ 14.50, 81.80, rot=0, facing SOUTH):
+    # Left-to-right: 1:GND (14.50), 2:+3V3_C6 (17.00), 3:ANCHOR_HALL (19.50), 4:+5V_SERVO (22.00), 5:SERVO_WINCH (24.50), 6:SERVO_RACK (27.00)
+    # Courtyard ends at Y=91.50 (inside main board Y<=91.60), clear of STAMP1..5 (Y=92.20), J_WINCH_SUB, H3=(4.5, 87.5) and SW_C6_RST=(33.2, 86.2).
     j_winch_blk = load_std_footprint(
-        "Connector_PinHeader_2.54mm.pretty/PinHeader_1x06_P2.54mm_Horizontal.kicad_mod",
-        "J_WINCH_HUB", "WINCH_HUB_6P", 4.40, 91.20, rot=180,
+        "Connector_JST.pretty/JST_XH_S6B-XH-A_1x06_P2.50mm_Horizontal.kicad_mod",
+        "J_WINCH_HUB", "WINCH_HUB_6P", 14.50, 81.80, rot=0,
         pad_nets={
             "1": "/GND",
             "2": "/+3V3_C6",
@@ -1603,13 +1622,44 @@ def main():
             "5": "/SERVO_WINCH",
             "6": "/SERVO_RACK",
         },
-        ref_at=(0, -2.5, 0), ref_size=0.60, hide_ref=True, exclude_bom=True, exclude_pos=True,
+        ref_at=(6.25, -3.5, 0), ref_size=0.60, hide_ref=True, exclude_bom=True, exclude_pos=True,
     )
     j_winch_blk = re.sub(
-        r'\t\t\(fp_(?:line|rect)\n\t\t\t\(start (?:4\.15|10\.15)[\s\S]*?\(layer "F\.SilkS"\)\n\t\t\)\n?',
+        r'\t\t\(fp_(?:line|rect)\n[\s\S]*?\(layer "F\.SilkS"\)\n\t\t\)\n?',
         '', j_winch_blk,
     )
     new_blocks.append(j_winch_blk)
+
+    # Expansion Header 1: Free Waveshare ESP32-C6-LCD-1.47 pins (J_EXP_WS @ 40.80, 12.20, rot=0)
+    # Top-to-bottom: 1:GND, 2:+3V3, 3:IO4_FREE, 4:IO5_FREE, 5:IO12_FREE, 6:IO13_FREE
+    new_blocks.append(load_std_footprint(
+        "Connector_PinHeader_2.54mm.pretty/PinHeader_1x06_P2.54mm_Vertical.kicad_mod",
+        "J_EXP_WS", "WS_EXP_6P", 40.80, 12.20, rot=0,
+        pad_nets={
+            "1": "/GND",
+            "2": "/+3V3",
+            "3": "/IO4_FREE",
+            "4": "/IO5_FREE",
+            "5": "/IO12_FREE",
+            "6": "/IO13_FREE",
+        },
+        ref_at=(0, -2.2, 0), ref_size=0.55, hide_ref=True, exclude_bom=True, exclude_pos=True,
+    ))
+
+    # Expansion Header 2: Free Onboard ESP32-C6-WROOM-1 pins (J_EXP_C6 @ 16.00, 73.80, rot=90, left-to-right X=16.00..26.16)
+    # 1:GND, 2:+3V3_C6, 3:C6_IO8 (GPIO8), 4:BATT_VOLT (GPIO2/ADC), 5:C6_TX0 (GPIO16/TXD0)
+    new_blocks.append(load_std_footprint(
+        "Connector_PinHeader_2.54mm.pretty/PinHeader_1x05_P2.54mm_Vertical.kicad_mod",
+        "J_EXP_C6", "C6_EXP_5P", 16.00, 73.80, rot=90,
+        pad_nets={
+            "1": "/GND",
+            "2": "/+3V3_C6",
+            "3": "/C6_IO8",
+            "4": "/BATT_VOLT",
+            "5": "/C6_TX0",
+        },
+        ref_at=(5.08, -2.2, 0), ref_size=0.55, hide_ref=True, exclude_bom=True, exclude_pos=True,
+    ))
 
     # 3x5 Right-Angle (90-deg) 2.54mm RC Receiver Servo Header block on Left Edge (Y=64.92..75.08):
     # Col 1 (X=4.40, bottom pin tier Z=1.27): GND (-); Col 2 (X=6.94, middle tier Z=3.81): +5V_SERVO (+); Col 3 (X=9.48, top tier Z=6.35): SIG (S)
@@ -1797,12 +1847,12 @@ def main():
         pad_nets={"1": "/HALL_GND", "2": "/HALL_VCC"},
         ref_at=(0, -2.0, 90), ref_size=0.55, hide_ref=True, lcsc="C49678",
     ))
-    # DRV5032FADBZR SOT-23 (TI DBZ package): Pin 1=VCC, Pin 2=OUT, Pin 3=GND
+    # DRV5033FAQDBZR SOT-23 (TI DBZ package, 30 kHz continuous, open-drain, ±3.5 mT): Pin 1=VCC, Pin 2=OUT, Pin 3=GND
     new_blocks.append(load_std_footprint(
         "Package_TO_SOT_SMD.pretty/SOT-23.kicad_mod",
-        "U_HALL", "DRV5032FADBZR", 86.50, 96.40, rot=0,
+        "U_HALL", "DRV5033FAQDBZR", 86.50, 96.40, rot=0,
         pad_nets={"1": "/HALL_VCC", "2": "/HALL_OUT", "3": "/HALL_GND"},
-        ref_at=(0, -2.2, 0), ref_size=0.60, hide_ref=True, lcsc="C140921",
+        ref_at=(0, -2.2, 0), ref_size=0.60, hide_ref=True, lcsc="C2869057",
     ))
 
     # ==========================================================================
@@ -1919,12 +1969,12 @@ def main():
         '', j_solar_blk,
     )
     new_blocks.append(j_solar_blk)
-    # D_SOL rot=90: Pad 2 Anode TOP=/VSOLAR_IN, Pad 1 Cathode BOT=/VIN_CHG
+    # D_SOL (SS34 3A/40V SMA, LCSC C8678) rot=0: Pad 1 LEFT=/VIN_CHG, Pad 2 RIGHT=/VSOLAR_IN
     new_blocks.append(load_std_footprint(
-        "Diode_SMD.pretty/D_SOD-123.kicad_mod",
-        "D_SOL", "B5819W", 95.60, 17.80, rot=90,
+        "Diode_SMD.pretty/D_SMA.kicad_mod",
+        "D_SOL", "SS34", 95.80, 17.30, rot=0,
         pad_nets={"1": "/VIN_CHG", "2": "/VSOLAR_IN"},
-        ref_at=(0, -2.0, 90), ref_size=0.55, hide_ref=True, lcsc="C8598",
+        ref_at=(0, -2.0, 0), ref_size=0.55, hide_ref=True, lcsc="C8678",
     ))
 
     # 2. USB-C Receptacle (max safe overhang: +1.40mm past X=100.00 -> mouth at X=101.40, front SH copper at X=99.60)
@@ -1961,12 +2011,12 @@ def main():
         pad_nets={"1": "/GND", "2": "/USB_CC2"},
         ref_at=(0, -1.3, 0), ref_size=0.50, hide_ref=True, lcsc="C23186",
     ))
-    # D_USB rot=0: Pad 1 LEFT=/VIN_CHG, Pad 2 RIGHT=/VBUS_USB
+    # D_USB (SS34 3A/40V SMA, LCSC C8678) rot=180: Pad 2 LEFT=/VBUS_USB, Pad 1 RIGHT=/VIN_CHG
     new_blocks.append(load_std_footprint(
-        "Diode_SMD.pretty/D_SOD-123.kicad_mod",
-        "D_USB", "B5819W", 93.50, 29.80, rot=0,
+        "Diode_SMD.pretty/D_SMA.kicad_mod",
+        "D_USB", "SS34", 93.20, 29.20, rot=180,
         pad_nets={"1": "/VIN_CHG", "2": "/VBUS_USB"},
-        ref_at=(0, -2.0, 0), ref_size=0.55, hide_ref=True, lcsc="C8598",
+        ref_at=(0, -2.0, 0), ref_size=0.55, hide_ref=True, lcsc="C8678",
     ))
 
     # 3. IP2326 2S Balance Charger
@@ -2003,7 +2053,7 @@ def main():
     ))
     new_blocks.append(load_std_footprint(
         "Capacitor_SMD.pretty/C_0805_2012Metric.kicad_mod",
-        "C_BST1", "100nF", 93.50, 26.80, rot=180,
+        "C_BST1", "100nF", 93.20, 26.30, rot=180,
         pad_nets={"1": "/CHG_LX", "2": "/CHG_BST"},
         ref_at=(0, -1.6, 0), ref_size=0.50, hide_ref=True, lcsc="C49678",
     ))
@@ -2019,18 +2069,19 @@ def main():
         pad_nets={"1": "/CHG_VIN", "2": "/GND"},
         ref_at=(0, -1.5, 0), ref_size=0.50, hide_ref=True, lcsc="C49678",
     ))
-    # R_CEN rot=270: Pad 1 TOP=/VIN_CHG, Pad 2 BOT=/CHG_EN
+    # R_CEN rot=180: Pad 1 RIGHT (97.9125)=/VIN_CHG, Pad 2 LEFT (96.0875)=/CHG_EN
     new_blocks.append(load_std_footprint(
         "Resistor_SMD.pretty/R_0805_2012Metric.kicad_mod",
-        "R_CEN", "10k", 97.50, 27.20, rot=270,
+        "R_CEN", "10k", 97.00, 26.30, rot=180,
         pad_nets={"1": "/VIN_CHG", "2": "/CHG_EN"},
         ref_at=(0, -1.5, 0), ref_size=0.50, hide_ref=True, lcsc="C17414",
     ))
+    # R_ISET = 120k (LCSC C17436) -> ~0.75A 2S charge current (~1.5A USB input, safe for SS34 & USB-C)
     new_blocks.append(load_std_footprint(
         "Resistor_SMD.pretty/R_0805_2012Metric.kicad_mod",
-        "R_ISET", "100k", 89.50, 28.90, rot=90,
+        "R_ISET", "120k", 88.30, 28.90, rot=90,
         pad_nets={"1": "/CHG_ISET", "2": "/GND"},
-        ref_at=(0, -1.5, 0), ref_size=0.50, hide_ref=True, lcsc="C17407",
+        ref_at=(0, -1.5, 0), ref_size=0.50, hide_ref=True, lcsc="C17436",
     ))
     # R_UV rot=180: Pad 1 RIGHT=/CHG_UV, Pad 2 LEFT=/GND
     new_blocks.append(load_std_footprint(
@@ -2045,6 +2096,7 @@ def main():
         pad_nets={"1": "/CHG_NTC", "2": "/GND"},
         ref_at=(0, -1.5, 0), ref_size=0.50, hide_ref=True, lcsc="C17737",
     ))
+    # D_CHG active-low sink on IP2326 Pin 6 (LED): /VIN_CHG -> D_CHG(Anode 2 -> Cathode 1) -> R_LED1(1k) -> U_CHG:6
     new_blocks.append(load_std_footprint(
         "Resistor_SMD.pretty/R_0805_2012Metric.kicad_mod",
         "R_LED1", "1k", 83.20, 25.40, rot=180,
@@ -2053,8 +2105,8 @@ def main():
     ))
     new_blocks.append(load_std_footprint(
         "LED_SMD.pretty/LED_0805_2012Metric.kicad_mod",
-        "D_CHG", "RED_CHG", 79.00, 25.40, rot=0,
-        pad_nets={"1": "/GND", "2": "/CHG_LED_K"},
+        "D_CHG", "RED_CHG", 79.00, 25.40, rot=180,
+        pad_nets={"1": "/CHG_LED_K", "2": "/VIN_CHG"},
         ref_at=(0, -1.5, 0), ref_size=0.50, hide_ref=True, lcsc="C2295",
     ))
     new_blocks.append(load_std_footprint(
@@ -2103,7 +2155,7 @@ def main():
     ))
     new_blocks.append(load_std_footprint(
         "Package_TO_SOT_SMD.pretty/SOT-23.kicad_mod",
-        "Q_PROT", "AO3401A", 91.20, 58.60, rot=90,
+        "Q_PROT", "AO3401A", 90.80, 58.60, rot=90,
         pad_nets={"1": "/Q_GATE", "2": "/VBAT_PROT", "3": "/VBAT_FUSED"},
         ref_at=(0, -2.2, 0), ref_size=0.55, hide_ref=True, lcsc="C15127",
     ))
@@ -2113,19 +2165,18 @@ def main():
         pad_nets={"1": "/GND", "2": "/Q_GATE"},
         ref_at=(0, -1.5, 0), ref_size=0.50, hide_ref=True, lcsc="C17407",
     ))
-    new_blocks.append(load_std_footprint(
-        "Button_Switch_SMD.pretty/SW_SPDT_Shouhan_MSK12C02.kicad_mod",
-        "SW_PWR", "PWR_ON_OFF", 97.70, 58.00, rot=90,
-        pad_nets={"2": "/BUCK_EN_SW", "3": "/VBAT_PROT", "SH": "/GND"},
-        ref_at=(-3.2, 0, 90), ref_size=0.60, hide_ref=True, lcsc="C431540",
-        model_path="${KICAD10_3DMODEL_DIR}/Button_Switch_SMD.3dshapes/SW_SPDT_PCM12.step",
-    ))
-    new_blocks.append(load_std_footprint(
-        "Connector_PinHeader_2.54mm.pretty/PinHeader_1x02_P2.54mm_Vertical.kicad_mod",
-        "J_SW_EXT", "EXT_SW", 93.80, 64.60, rot=90,
+    # External Hull Power Switch Port (Right-Angle JST-XH 2P outward on Right Edge; onboard SW_PWR removed)
+    j_sw_ext_blk = load_std_footprint(
+        "Connector_JST.pretty/JST_XH_S2B-XH-A_1x02_P2.50mm_Horizontal.kicad_mod",
+        "J_SW_EXT", "EXT_SW", 95.60, 62.00, rot=90,
         pad_nets={"1": "/VBAT_PROT", "2": "/BUCK_EN_SW"},
-        ref_at=(1.27, -2.2, 90), ref_size=0.55, hide_ref=True, exclude_bom=True, exclude_pos=True,
-    ))
+        ref_at=(1.25, -3.5, 0), ref_size=0.55, hide_ref=True, exclude_bom=True, exclude_pos=True,
+    )
+    j_sw_ext_blk = re.sub(
+        r'\t\t\(fp_(?:line|rect)\n[\s\S]*?\(layer "F\.SilkS"\)\n\t\t\)\n?',
+        '', j_sw_ext_blk,
+    )
+    new_blocks.append(j_sw_ext_blk)
     new_blocks.append(load_std_footprint(
         "Resistor_SMD.pretty/R_0805_2012Metric.kicad_mod",
         "R_SW_PU", "100k", 92.40, 67.80, rot=0,
@@ -2175,41 +2226,41 @@ def main():
     ))
     new_blocks.append(load_std_footprint(
         "Resistor_SMD.pretty/R_0805_2012Metric.kicad_mod",
-        "R_FB2", "15k", 97.50, 75.00, rot=270,
+        "R_FB2", "15k", 97.50, 74.80, rot=270,
         pad_nets={"1": "/BUCK_FB", "2": "/GND"},
         ref_at=(0, -1.5, 0), ref_size=0.50, hide_ref=True, lcsc="C17475",
     ))
     new_blocks.append(load_std_footprint(
         "Capacitor_SMD.pretty/C_0805_2012Metric.kicad_mod",
-        "C_BOUT1", "22uF", 97.50, 78.80, rot=270,
+        "C_BOUT1", "22uF", 97.50, 78.40, rot=270,
         pad_nets={"1": "/+5V", "2": "/GND"},
         ref_at=(0, -1.5, 0), ref_size=0.50, hide_ref=True, lcsc="C45783",
     ))
     new_blocks.append(load_std_footprint(
         "Capacitor_SMD.pretty/C_0805_2012Metric.kicad_mod",
-        "C_BOUT2", "22uF", 97.50, 82.60, rot=270,
+        "C_BOUT2", "22uF", 97.50, 82.00, rot=270,
         pad_nets={"1": "/+5V", "2": "/GND"},
         ref_at=(0, -1.5, 0), ref_size=0.50, hide_ref=True, lcsc="C45783",
     ))
     new_blocks.append(load_std_footprint(
         "Resistor_SMD.pretty/R_0805_2012Metric.kicad_mod",
-        "R_LED2", "2.2k", 90.00, 83.40, rot=180,
+        "R_LED2", "2.2k", 90.00, 82.65, rot=180,
         pad_nets={"1": "/+5V", "2": "/LED_5V_A"},
         ref_at=(0, -1.5, 0), ref_size=0.50, hide_ref=True, lcsc="C17520",
     ))
     new_blocks.append(load_std_footprint(
         "LED_SMD.pretty/LED_0805_2012Metric.kicad_mod",
-        "D_5V", "GRN_5V", 93.80, 83.40, rot=180,
+        "D_5V", "GRN_5V", 93.80, 82.65, rot=180,
         pad_nets={"1": "/GND", "2": "/LED_5V_A"},
         ref_at=(0, -1.5, 0), ref_size=0.50, hide_ref=True, lcsc="C2297",
     ))
 
-    # Auxiliary 5V ESP Header
+    # Auxiliary 5V ESP Header (relocated cleanly between R_2S_BOT and U_LORA U.FL pigtail, clear of H4 @ 95.5, 87.5)
     new_blocks.append(load_std_footprint(
         "Connector_PinHeader_2.54mm.pretty/PinHeader_1x02_P2.54mm_Vertical.kicad_mod",
-        "J_PWR_ESP", "5V_ESP_AUX", 94.50, 87.80, rot=90,
+        "J_PWR_ESP", "5V_ESP_AUX", 75.50, 88.80, rot=90,
         pad_nets={"1": "/GND", "2": "/+5V"},
-        ref_at=(1.27, -2.2, 90), ref_size=0.60, hide_ref=True, exclude_bom=True, exclude_pos=True,
+        ref_at=(1.27, -2.2, 0), ref_size=0.60, hide_ref=True, exclude_bom=True, exclude_pos=True,
     ))
 
     # Dedicated 4-pin JST-XH Right-Angle I2C Ports on Left Edge:
@@ -2354,18 +2405,18 @@ def main():
     ))
     new_blocks.append(load_std_footprint(
         "Resistor_SMD.pretty/R_0805_2012Metric.kicad_mod",
-        "R_I2C_SDA", "10k", 58.80, 56.80, rot=90,
+        "R_I2C_SDA", "4.7k", 58.80, 56.80, rot=90,
         pad_nets={"1": "/+3V3_C6", "2": "/EXP_IO1"},
-        ref_at=(0, -1.6, 0), ref_size=0.55, hide_ref=True, lcsc="C17414",
+        ref_at=(0, -1.6, 0), ref_size=0.55, hide_ref=True, lcsc="C17673",
     ))
     new_blocks.append(load_std_footprint(
         "Resistor_SMD.pretty/R_0805_2012Metric.kicad_mod",
-        "R_I2C_SCL", "10k", 58.80, 61.50, rot=90,
+        "R_I2C_SCL", "4.7k", 58.80, 61.50, rot=90,
         pad_nets={"1": "/+3V3_C6", "2": "/EXP_IO11"},
-        ref_at=(0, -1.6, 0), ref_size=0.55, hide_ref=True, lcsc="C17414",
+        ref_at=(0, -1.6, 0), ref_size=0.55, hide_ref=True, lcsc="C17673",
     ))
 
-    # --- D.7 Onboard ESP32-C6-WROOM-1-N8 + AMS1117-3.3 Dual-OR LDO + Boot/Reset + Onboard Ra-02 LoRa ---
+    # --- D.7 Onboard ESP32-C6-WROOM-1-N8 + LDL1117S33R Low-Dropout Dual-OR LDO + Boot/Reset + Onboard Ra-02 LoRa ---
     new_blocks.append(make_esp32_c6_wroom1_footprint(
         "U_C6", "ESP32-C6-WROOM-1-N8", 46.50, 78.30, rot=180,
         pad_nets={
@@ -2376,16 +2427,23 @@ def main():
             "15": "/C6_BOOT", "16": "/ANCHOR_LIMIT", "17": "/STROBE_DIN", "18": "/ANCHOR_HALL",
             "19": "/SERVO_RACK", "20": "/INTER_TX_M2S", "21": "/SERVO_WINCH",
             "23": "/SERVO_RUDDER", "24": "/SERVO_ESC",
-            "26": "/INTER_RX_S2M", "27": "/BATT_VOLT", "28": "/GND", "29": "/GND",
+            "25": "/C6_TX0", "26": "/INTER_RX_S2M", "27": "/BATT_VOLT", "28": "/GND", "29": "/GND",
         },
         lcsc="C5366877", ref_at=(0, 4.5, 0), ref_size=0.70, hide_ref=True,
     ))
     new_blocks.append(load_std_footprint(
         "Package_TO_SOT_SMD.pretty/SOT-223-3_TabPin2.kicad_mod",
-        "U_LDO", "AMS1117-3.3", 65.40, 70.10, rot=90,
+        "U_LDO", "LDL1117S33R", 65.40, 70.10, rot=90,
         pad_nets={"1": "/GND", "2": "/+3V3_C6", "3": "/LDO_VIN"},
-        ref_at=(0, -3.5, 0), ref_size=0.55, hide_ref=True, lcsc="C6186",
+        ref_at=(0, -3.5, 0), ref_size=0.55, hide_ref=True, lcsc="C435835",
         model_path="${KICAD10_3DMODEL_DIR}/Package_TO_SOT_SMD.3dshapes/SOT-223.step",
+    ))
+    # Anti-backfeed Schottky diode for Waveshare 5V header (prevents VBUS backfeed when 2S battery + USB-C both active)
+    new_blocks.append(load_std_footprint(
+        "Diode_SMD.pretty/D_SOD-123.kicad_mod",
+        "D_WS_5V", "B5819W", 82.50, 14.20, rot=0,
+        pad_nets={"1": "/+5V_WS", "2": "/+5V"},
+        ref_at=(0, -1.6, 0), ref_size=0.50, hide_ref=True, lcsc="C8598",
     ))
     # Dual Schottky OR into LDO input (USB-C VBUS or Main +5V Buck)
     new_blocks.append(load_std_footprint(
@@ -2447,9 +2505,9 @@ def main():
     ))
     new_blocks.append(load_std_footprint(
         "Capacitor_SMD.pretty/C_0805_2012Metric.kicad_mod",
-        "C_C6_VDD", "100nF", 58.00, 82.30, rot=270,
+        "C_C6_VDD", "22uF", 58.00, 82.30, rot=270,
         pad_nets={"1": "/+3V3_C6", "2": "/GND"},
-        ref_at=(0, -1.6, 0), ref_size=0.50, hide_ref=True, lcsc="C49678",
+        ref_at=(0, -1.6, 0), ref_size=0.50, hide_ref=True, lcsc="C45783",
     ))
     new_blocks.append(load_std_footprint(
         "Resistor_SMD.pretty/R_0805_2012Metric.kicad_mod",
@@ -2472,9 +2530,9 @@ def main():
     ))
     new_blocks.append(load_std_footprint(
         "Capacitor_SMD.pretty/C_0805_2012Metric.kicad_mod",
-        "C_C6_EN", "100nF", 33.20, 81.20, rot=90,
+        "C_C6_EN", "1uF", 33.20, 81.20, rot=90,
         pad_nets={"1": "/C6_EN", "2": "/GND"},
-        ref_at=(0, -1.6, 0), ref_size=0.50, hide_ref=True, lcsc="C49678",
+        ref_at=(0, -1.6, 0), ref_size=0.50, hide_ref=True, lcsc="C28323",
     ))
     new_blocks.append(load_std_footprint(
         "Button_Switch_SMD.pretty/SW_Push_SPST_NO_Alps_SKRK.kicad_mod",
@@ -2491,9 +2549,14 @@ def main():
 
     # 1. Core Top V1 Signals (F.Cu = Horizontal, B.Cu = Vertical)
     # /+3V3: J6:7 -> B.Cu -> F.Cu Y=9.50 -> (62.50, 9.50) clear of ANEMO_SUB slot -> B.Cu J1:7 -> (63.24, 15.60) -> F.Cu (74.40, 15.60) -> B.Cu (74.40, 41.40) -> JOY1:6 -> JOY1:3
+    # Branch to J_EXP_WS:2 via (42.80, 9.50) -> B.Cu (42.80, 14.74) -> F.Cu J_EXP_WS:2
     routes += make_route([P("J6", 7), (27.12, 9.50)], 0.35, "B.Cu", "/+3V3")
     routes.append(make_via(27.12, 9.50, "/+3V3", size=0.60, drill=0.32))
-    routes += make_route([(27.12, 9.50), (62.50, 9.50)], 0.35, "F.Cu", "/+3V3")
+    routes += make_route([(27.12, 9.50), (42.80, 9.50), (62.50, 9.50)], 0.35, "F.Cu", "/+3V3")
+    routes.append(make_via(42.80, 9.50, "/+3V3", size=0.55, drill=0.30))
+    routes += make_route([(42.80, 9.50), (42.80, 14.74)], 0.30, "B.Cu", "/+3V3")
+    routes.append(make_via(42.80, 14.74, "/+3V3", size=0.55, drill=0.30))
+    routes += make_route([(42.80, 14.74), P("J_EXP_WS", 2)], 0.30, "F.Cu", "/+3V3")
     routes.append(make_via(62.50, 9.50, "/+3V3", size=0.60, drill=0.32))
     routes += make_route([(62.50, 9.50), (62.50, 12.76), P("J1", 7), (63.24, 15.60)], 0.35, "B.Cu", "/+3V3")
     routes.append(make_via(63.24, 15.60, "/+3V3", size=0.60, drill=0.32))
@@ -2511,18 +2574,35 @@ def main():
     routes.append(make_via(83.20, 54.2150, "/+3V3", size=0.55, drill=0.30))
     routes += make_route([(83.20, 54.2150), P("JOY1", 3)], 0.30, "F.Cu", "/+3V3")
 
-    # /GPS_RX & /GPS_TX: J6:4,5 -> B.Cu vert -> F.Cu horiz Y=26.6/27.4 -> B.Cu vert -> J2:8,9
-    routes += make_route([P("J6", 4), (19.50, 27.40)], 0.25, "B.Cu", "/GPS_RX")
-    routes.append(make_via(19.50, 27.40, "/GPS_RX", size=0.55, drill=0.30))
-    routes += make_route([(19.50, 27.40), (65.78, 27.40)], 0.25, "F.Cu", "/GPS_RX")
-    routes.append(make_via(65.78, 27.40, "/GPS_RX", size=0.55, drill=0.30))
-    routes += make_route([(65.78, 27.40), P("J2", 8)], 0.25, "B.Cu", "/GPS_RX")
+    # Waveshare Free Pins -> J_EXP_WS:3..6 (/IO4_FREE, /IO5_FREE, /IO12_FREE, /IO13_FREE)
+    routes += make_route([P("J1", 2), (50.54, 17.28)], 0.25, "B.Cu", "/IO4_FREE")
+    routes.append(make_via(50.54, 17.28, "/IO4_FREE", size=0.50, drill=0.30))
+    routes += make_route([(50.54, 17.28), P("J_EXP_WS", 3)], 0.25, "F.Cu", "/IO4_FREE")
 
-    routes += make_route([P("J6", 5), (22.04, 26.60)], 0.25, "B.Cu", "/GPS_TX")
-    routes.append(make_via(22.04, 26.60, "/GPS_TX", size=0.55, drill=0.30))
-    routes += make_route([(22.04, 26.60), (68.32, 26.60)], 0.25, "F.Cu", "/GPS_TX")
-    routes.append(make_via(68.32, 26.60, "/GPS_TX", size=0.55, drill=0.30))
-    routes += make_route([(68.32, 26.60), P("J2", 9)], 0.25, "B.Cu", "/GPS_TX")
+    routes += make_route([P("J1", 1), (48.00, 19.82)], 0.25, "B.Cu", "/IO5_FREE")
+    routes.append(make_via(48.00, 19.82, "/IO5_FREE", size=0.50, drill=0.30))
+    routes += make_route([(48.00, 19.82), P("J_EXP_WS", 4)], 0.25, "F.Cu", "/IO5_FREE")
+
+    routes += make_route([P("J2", 6), (60.70, 22.36)], 0.25, "B.Cu", "/IO12_FREE")
+    routes.append(make_via(60.70, 22.36, "/IO12_FREE", size=0.50, drill=0.30))
+    routes += make_route([(60.70, 22.36), P("J_EXP_WS", 5)], 0.25, "F.Cu", "/IO12_FREE")
+
+    routes += make_route([P("J2", 7), (63.24, 24.90)], 0.25, "B.Cu", "/IO13_FREE")
+    routes.append(make_via(63.24, 24.90, "/IO13_FREE", size=0.50, drill=0.30))
+    routes += make_route([(63.24, 24.90), P("J_EXP_WS", 6)], 0.25, "F.Cu", "/IO13_FREE")
+
+    # /GPS_RX & /GPS_TX: J6:4,5 -> B.Cu vert -> F.Cu horiz Y=26.8/27.5 (below J_EXP_WS) -> B.Cu vert -> J2:8,9
+    routes += make_route([P("J6", 4), (19.50, 27.50)], 0.25, "B.Cu", "/GPS_RX")
+    routes.append(make_via(19.50, 27.50, "/GPS_RX", size=0.55, drill=0.30))
+    routes += make_route([(19.50, 27.50), (65.78, 27.50)], 0.25, "F.Cu", "/GPS_RX")
+    routes.append(make_via(65.78, 27.50, "/GPS_RX", size=0.55, drill=0.30))
+    routes += make_route([(65.78, 27.50), P("J2", 8)], 0.25, "B.Cu", "/GPS_RX")
+
+    routes += make_route([P("J6", 5), (22.04, 26.80)], 0.25, "B.Cu", "/GPS_TX")
+    routes.append(make_via(22.04, 26.80, "/GPS_TX", size=0.55, drill=0.30))
+    routes += make_route([(22.04, 26.80), (68.32, 26.80)], 0.25, "F.Cu", "/GPS_TX")
+    routes.append(make_via(68.32, 26.80, "/GPS_TX", size=0.55, drill=0.30))
+    routes += make_route([(68.32, 26.80), P("J2", 9)], 0.25, "B.Cu", "/GPS_TX")
 
     # Front Pushbuttons SW1..SW4 -> B.Cu vert X=26.6..28.4 (clear of F.Cu /BAL bus) -> F.Cu horiz Y=33.2..35.0 -> B.Cu -> J2:1..4
     for sw_ref, j2_pin, y_sw, x_up, y_top, net in [
@@ -2541,20 +2621,20 @@ def main():
         routes.append(make_via(jx, y_top, net, size=0.50, drill=0.30))
         routes += make_route([(jx, y_top), (jx, jy)], 0.25, "B.Cu", net)
 
-    # Inter-ESP UART (/INTER_TX_M2S & /INTER_RX_S2M) -> F.Cu horiz Y=20.6/21.3 -> B.Cu vert X=35.8/35.2 -> F.Cu U_C6:20,26
-    routes += make_route([P("J1", 4), (55.62, 20.60)], 0.25, "B.Cu", "/INTER_TX_M2S")
-    routes.append(make_via(55.62, 20.60, "/INTER_TX_M2S", size=0.50, drill=0.30))
-    routes += make_route([(55.62, 20.60), (35.80, 20.60)], 0.25, "F.Cu", "/INTER_TX_M2S")
-    routes.append(make_via(35.80, 20.60, "/INTER_TX_M2S", size=0.50, drill=0.30))
-    routes += make_route([(35.80, 20.60), (35.80, 73.40)], 0.25, "B.Cu", "/INTER_TX_M2S")
+    # Inter-ESP UART (/INTER_TX_M2S & /INTER_RX_S2M) -> F.Cu horiz Y=28.2/28.9 -> B.Cu vert X=35.8/35.2 -> F.Cu U_C6:20,26
+    routes += make_route([P("J1", 4), (55.62, 28.20)], 0.25, "B.Cu", "/INTER_TX_M2S")
+    routes.append(make_via(55.62, 28.20, "/INTER_TX_M2S", size=0.50, drill=0.30))
+    routes += make_route([(55.62, 28.20), (35.80, 28.20)], 0.25, "F.Cu", "/INTER_TX_M2S")
+    routes.append(make_via(35.80, 28.20, "/INTER_TX_M2S", size=0.50, drill=0.30))
+    routes += make_route([(35.80, 28.20), (35.80, 73.40)], 0.25, "B.Cu", "/INTER_TX_M2S")
     routes.append(make_via(35.80, 73.40, "/INTER_TX_M2S", size=0.50, drill=0.30))
     routes += make_route([(35.80, 73.40), P("U_C6", 20)], 0.25, "F.Cu", "/INTER_TX_M2S")
 
-    routes += make_route([P("J1", 5), (58.16, 21.30)], 0.25, "B.Cu", "/INTER_RX_S2M")
-    routes.append(make_via(58.16, 21.30, "/INTER_RX_S2M", size=0.50, drill=0.30))
-    routes += make_route([(58.16, 21.30), (35.20, 21.30)], 0.25, "F.Cu", "/INTER_RX_S2M")
-    routes.append(make_via(35.20, 21.30, "/INTER_RX_S2M", size=0.50, drill=0.30))
-    routes += make_route([(35.20, 21.30), (35.20, 81.02)], 0.20, "B.Cu", "/INTER_RX_S2M")
+    routes += make_route([P("J1", 5), (58.16, 28.90)], 0.25, "B.Cu", "/INTER_RX_S2M")
+    routes.append(make_via(58.16, 28.90, "/INTER_RX_S2M", size=0.50, drill=0.30))
+    routes += make_route([(58.16, 28.90), (35.20, 28.90)], 0.25, "F.Cu", "/INTER_RX_S2M")
+    routes.append(make_via(35.20, 28.90, "/INTER_RX_S2M", size=0.50, drill=0.30))
+    routes += make_route([(35.20, 28.90), (35.20, 81.02)], 0.20, "B.Cu", "/INTER_RX_S2M")
     routes.append(make_via(35.20, 81.02, "/INTER_RX_S2M", size=0.50, drill=0.30))
     routes += make_route([(35.20, 81.02), P("U_C6", 26)], 0.25, "F.Cu", "/INTER_RX_S2M")
 
@@ -2592,11 +2672,16 @@ def main():
     routes.append(make_via(72.65, 65.05, "/BATT_VOLT", size=0.50, drill=0.30))
     routes += make_route([(72.65, 65.05), (70.00, 65.05), (69.40, 65.65), (36.40, 65.65)], 0.22, "F.Cu", "/BATT_VOLT")
     routes.append(make_via(36.40, 65.65, "/BATT_VOLT", size=0.50, drill=0.30))
-    routes += make_route([(36.40, 65.65), (36.40, 82.29)], 0.22, "B.Cu", "/BATT_VOLT")
+    routes += make_route([(36.40, 65.65), (36.40, 75.55), (36.40, 82.29)], 0.22, "B.Cu", "/BATT_VOLT")
     routes.append(make_via(36.40, 82.29, "/BATT_VOLT", size=0.55, drill=0.30))
     routes += make_route([(36.40, 82.29), P("U_C6", 27)], 0.22, "F.Cu", "/BATT_VOLT")
+    # Branch /BATT_VOLT to J_EXP_C6:4 (23.62, 73.80) along open Y=75.55 lane
+    routes.append(make_via(36.40, 75.55, "/BATT_VOLT", size=0.50, drill=0.30))
+    routes += make_route([(36.40, 75.55), (23.62, 75.55)], 0.22, "F.Cu", "/BATT_VOLT")
+    routes.append(make_via(23.62, 75.55, "/BATT_VOLT", size=0.50, drill=0.30))
+    routes += make_route([(23.62, 75.55), P("J_EXP_C6", 4)], 0.22, "B.Cu", "/BATT_VOLT")
 
-    # 3. Actuators & Sensors (Left Edge 3x5 RC Receiver Block -> U_C6:16..24, 15, 20, 26)
+    # 3. Actuators & Sensors (Left Edge 3x5 RC Receiver Block -> U_C6:16..24, 15, 20, 26 + J_WINCH_HUB)
     # 3a. 0.60mm pitch on B.Cu X=14.20..16.60 & F.Cu Y=62.50..64.90 so tracks & vias have >=0.22mm clearance
     servo_left_map = [
         # (ref, u_pin, x_col, y_bus, x_via, y_pin, net)
@@ -2609,20 +2694,24 @@ def main():
         sx, sy = P(sref, 3)
         routes += make_route([(sx, sy), (xc, sy)], 0.25, "F.Cu", net)
         routes.append(make_via(xc, sy, net, size=0.50, drill=0.30))
-        if sref == "WIN":
-            routes += make_route([(xc, 81.04), (xc, sy), (xc, yb)], 0.25, "B.Cu", net)
-            routes.append(make_via(xc, 81.04, net, size=0.50, drill=0.30))
-            routes += make_route([(xc, 81.04), P("J_WINCH_HUB", 5)], 0.25, "F.Cu", net)
-        elif sref == "RCK":
-            routes += make_route([(xc, 78.50), (xc, sy), (xc, yb)], 0.25, "B.Cu", net)
-            routes.append(make_via(xc, 78.50, net, size=0.50, drill=0.30))
-            routes += make_route([(xc, 78.50), P("J_WINCH_HUB", 6)], 0.25, "F.Cu", net)
-        else:
-            routes += make_route([(xc, sy), (xc, yb)], 0.25, "B.Cu", net)
+        routes += make_route([(xc, sy), (xc, yb)], 0.25, "B.Cu", net)
         routes.append(make_via(xc, yb, net, size=0.50, drill=0.30))
         routes += make_route([(xc, yb), (xv, yb)], 0.25, "F.Cu", net)
         routes.append(make_via(xv, yb, net, size=0.50, drill=0.30))
-        routes += make_route([(xv, yb), (xv, yp)], 0.25, "B.Cu", net)
+        if sref == "WIN":
+            routes += make_route([(xv, yb), (xv, yp), (xv, 86.20)], 0.25, "B.Cu", net)
+            routes.append(make_via(xv, 86.20, net, size=0.50, drill=0.30))
+            routes += make_route([(xv, 86.20), (24.50, 86.20)], 0.25, "F.Cu", net)
+            routes.append(make_via(24.50, 86.20, net, size=0.50, drill=0.30))
+            routes += make_route([(24.50, 86.20), P("J_WINCH_HUB", 5)], 0.25, "B.Cu", net)
+        elif sref == "RCK":
+            routes += make_route([(xv, yb), (xv, yp), (xv, 87.00)], 0.25, "B.Cu", net)
+            routes.append(make_via(xv, 87.00, net, size=0.50, drill=0.30))
+            routes += make_route([(xv, 87.00), (27.00, 87.00)], 0.25, "F.Cu", net)
+            routes.append(make_via(27.00, 87.00, net, size=0.50, drill=0.30))
+            routes += make_route([(27.00, 87.00), P("J_WINCH_HUB", 6)], 0.25, "B.Cu", net)
+        else:
+            routes += make_route([(xv, yb), (xv, yp)], 0.25, "B.Cu", net)
         routes.append(make_via(xv, yp, net, size=0.50, drill=0.30))
         routes += make_route([(xv, yp), P("U_C6", upin)], 0.25, "F.Cu", net)
 
@@ -2636,19 +2725,21 @@ def main():
     routes += make_route([(23.31, 67.70), (35.90, 67.70), (36.52, 68.32), P("U_C6", 16)], 0.25, "F.Cu", "/ANCHOR_LIMIT")
 
     sx_strb, sy_strb = P("STRB", 3)
-    routes += make_route([(sx_strb, sy_strb), (16.60, sy_strb)], 0.25, "F.Cu", "/STROBE_DIN")
-    routes.append(make_via(16.60, sy_strb, "/STROBE_DIN", size=0.50, drill=0.30))
-    routes += make_route([(16.60, sy_strb), (16.60, 64.90)], 0.25, "B.Cu", "/STROBE_DIN")
-    routes.append(make_via(16.60, 64.90, "/STROBE_DIN", size=0.50, drill=0.30))
-    routes += make_route([(16.60, 64.90), (29.80, 64.90)], 0.25, "F.Cu", "/STROBE_DIN")
+    routes += make_route([(sx_strb, sy_strb), (17.27, sy_strb)], 0.25, "F.Cu", "/STROBE_DIN")
+    routes.append(make_via(17.27, sy_strb, "/STROBE_DIN", size=0.50, drill=0.30))
+    routes += make_route([(17.27, sy_strb), (17.27, 64.90)], 0.25, "B.Cu", "/STROBE_DIN")
+    routes.append(make_via(17.27, 64.90, "/STROBE_DIN", size=0.50, drill=0.30))
+    routes += make_route([(17.27, 64.90), (29.80, 64.90)], 0.25, "F.Cu", "/STROBE_DIN")
     routes.append(make_via(29.80, 64.90, "/STROBE_DIN", size=0.50, drill=0.30))
     routes += make_route([(29.80, 64.90), (29.80, 70.25)], 0.25, "B.Cu", "/STROBE_DIN")
     routes.append(make_via(29.80, 70.25, "/STROBE_DIN", size=0.50, drill=0.30))
     routes += make_route([(29.80, 70.25), (35.95, 70.25), (36.61, 69.59), P("U_C6", 17)], 0.25, "F.Cu", "/STROBE_DIN")
 
-    routes += make_route([P("J_WINCH_HUB", 3), (29.20, 86.12)], 0.25, "F.Cu", "/ANCHOR_HALL")
-    routes.append(make_via(29.20, 86.12, "/ANCHOR_HALL", size=0.50, drill=0.30))
-    routes += make_route([(29.20, 86.12), (29.20, 71.20)], 0.25, "B.Cu", "/ANCHOR_HALL")
+    routes += make_route([P("J_WINCH_HUB", 3), (19.50, 85.40)], 0.25, "B.Cu", "/ANCHOR_HALL")
+    routes.append(make_via(19.50, 85.40, "/ANCHOR_HALL", size=0.50, drill=0.30))
+    routes += make_route([(19.50, 85.40), (29.20, 85.40)], 0.25, "F.Cu", "/ANCHOR_HALL")
+    routes.append(make_via(29.20, 85.40, "/ANCHOR_HALL", size=0.50, drill=0.30))
+    routes += make_route([(29.20, 85.40), (29.20, 71.20)], 0.25, "B.Cu", "/ANCHOR_HALL")
     routes.append(make_via(29.20, 71.20, "/ANCHOR_HALL", size=0.50, drill=0.30))
     routes += make_route([(29.20, 71.20), (35.80, 71.20), (36.14, 70.86), P("U_C6", 18)], 0.25, "F.Cu", "/ANCHOR_HALL")
 
@@ -2725,9 +2816,13 @@ def main():
     routes += make_route([(44.20, 60.80), P("U_ADS1", 8)], 0.22, "F.Cu", "/+3V3_C6")
 
     routes.append(make_via(28.10, 60.85, "/+3V3_C6", size=0.60, drill=0.32))
-    routes += make_route([(28.10, 60.85), (28.10, 88.66)], 0.35, "B.Cu", "/+3V3_C6")
-    routes.append(make_via(28.10, 88.66, "/+3V3_C6", size=0.60, drill=0.32))
-    routes += make_route([(28.10, 88.66), P("J_WINCH_HUB", 2)], 0.40, "F.Cu", "/+3V3_C6")
+    routes += make_route([(28.10, 60.85), (28.10, 78.30)], 0.35, "B.Cu", "/+3V3_C6")
+    routes.append(make_via(28.10, 78.30, "/+3V3_C6", size=0.60, drill=0.32))
+    routes += make_route([(28.10, 78.30), (18.54, 78.30), (17.00, 78.30)], 0.40, "F.Cu", "/+3V3_C6")
+    routes.append(make_via(17.00, 78.30, "/+3V3_C6", size=0.55, drill=0.30))
+    routes += make_route([(17.00, 78.30), P("J_WINCH_HUB", 2)], 0.40, "B.Cu", "/+3V3_C6")
+    routes.append(make_via(18.54, 78.30, "/+3V3_C6", size=0.55, drill=0.30))
+    routes += make_route([(18.54, 78.30), P("J_EXP_C6", 2)], 0.35, "B.Cu", "/+3V3_C6")
 
     # I2C SDA (/EXP_IO1): F.Cu horiz Y=65.05 (44.70..60.00) + B.Cu spine X=60.00 (37.20..73.85) -> upper-left -> J_IMU:3
     routes += make_route([P("U_ADS1", 9), (44.70, 65.05), (60.00, 65.05)], 0.22, "F.Cu", "/EXP_IO1")
@@ -2899,10 +2994,12 @@ def main():
     routes.append(make_via(9.80, 24.50, "/+5V_SERVO", size=0.70, drill=0.35))
     routes += make_route([(9.80, 24.50), (12.70, 24.50)], 0.60, "F.Cu", "/+5V_SERVO")
     routes.append(make_via(12.70, 24.50, "/+5V_SERVO", size=0.70, drill=0.35))
-    routes += make_route([(12.70, 24.50), (12.70, 76.80), (12.70, 83.58)], 0.60, "B.Cu", "/+5V_SERVO")
+    routes += make_route([(12.70, 24.50), (12.70, 76.80), (12.70, 84.50)], 0.60, "B.Cu", "/+5V_SERVO")
 
-    routes.append(make_via(12.70, 83.58, "/+5V_SERVO", size=0.70, drill=0.35))
-    routes += make_route([(12.70, 83.58), P("J_WINCH_HUB", 4)], 0.60, "F.Cu", "/+5V_SERVO")
+    routes.append(make_via(12.70, 84.50, "/+5V_SERVO", size=0.70, drill=0.35))
+    routes += make_route([(12.70, 84.50), (22.00, 84.50)], 0.60, "F.Cu", "/+5V_SERVO")
+    routes.append(make_via(22.00, 84.50, "/+5V_SERVO", size=0.65, drill=0.35))
+    routes += make_route([(22.00, 84.50), P("J_WINCH_HUB", 4)], 0.60, "B.Cu", "/+5V_SERVO")
 
     routes.append(make_via(12.70, 76.80, "/+5V_SERVO", size=0.70, drill=0.35))
     routes += make_route([(12.70, 76.80), (6.94, 76.80)], 0.60, "F.Cu", "/+5V_SERVO")
@@ -3009,7 +3106,7 @@ def main():
 
     # 8. USB-C + Solar + IP2326 Charger + 2S LiPo + MT2492 5V Buck Routing
     routes += make_route([P("J_USBC", "A5"), (92.80, 37.75), (92.15, 38.40), P("R_CC1", 2)], 0.20, "F.Cu", "/USB_CC1")
-    routes += make_route([P("J_USBC", "B5"), (92.45, 34.75), (91.925, 34.225), P("R_CC2", 2)], 0.20, "F.Cu", "/USB_CC2")
+    routes += make_route([P("J_USBC", "B5"), (92.15, 34.75), (91.625, 34.225), P("R_CC2", 2)], 0.20, "F.Cu", "/USB_CC2")
 
     # USB DP & DN: local A/B pairing -> B.Cu vert X=84.70/87.00 -> F.Cu horiz Y=58.85/59.45 -> B.Cu vert X=57.60/58.30 -> U_C6:14,13
     routes += make_route([P("J_USBC", "B6"), (92.80, 35.75), (92.25, 35.20), (90.75, 35.20)], 0.20, "F.Cu", "/USB_DP")
@@ -3044,56 +3141,59 @@ def main():
     routes.append(make_via(58.30, 68.32, "/USB_DN", size=0.50, drill=0.30))
     routes += make_route([(58.30, 68.32), P("U_C6", 13)], 0.20, "F.Cu", "/USB_DN")
 
-    # VBUS_USB (B4/A4 -> D_USB:2 & B.Cu vert X=87.80 -> F.Cu D_LDO_USB:2)
-    routes += make_route([P("J_USBC", "B4"), (92.50, 34.05)], 0.30, "F.Cu", "/VBUS_USB")
-    routes.append(make_via(92.50, 34.05, "/VBUS_USB", size=0.50, drill=0.30))
-    routes += make_route([P("J_USBC", "A4"), (92.50, 38.95)], 0.30, "F.Cu", "/VBUS_USB")
-    routes.append(make_via(92.50, 38.95, "/VBUS_USB", size=0.50, drill=0.30))
-    routes += make_route([(92.50, 45.65), (92.50, 38.95), (92.50, 34.05), (92.50, 30.95)], 0.40, "B.Cu", "/VBUS_USB")
-    routes.append(make_via(92.50, 30.95, "/VBUS_USB", size=0.50, drill=0.30))
-    routes += make_route([(92.50, 30.95), (94.00, 30.95), P("D_USB", 2)], 0.40, "F.Cu", "/VBUS_USB")
-    routes.append(make_via(92.50, 45.65, "/VBUS_USB", size=0.50, drill=0.30))
-    routes += make_route([(92.50, 45.65), (87.80, 45.65)], 0.30, "F.Cu", "/VBUS_USB")
-    routes.append(make_via(87.80, 45.65, "/VBUS_USB", size=0.50, drill=0.30))
-    routes += make_route([(87.80, 45.65), (87.80, 67.80)], 0.30, "B.Cu", "/VBUS_USB")
+    # VBUS_USB (B4/A4 -> SS34 D_USB:2 (91.20, 29.20) & B.Cu vert X=87.80 -> F.Cu D_LDO_USB:2)
+    routes += make_route([P("J_USBC", "B4"), (92.50, 34.05)], 0.50, "F.Cu", "/VBUS_USB")
+    routes.append(make_via(92.50, 34.05, "/VBUS_USB", size=0.60, drill=0.32))
+    routes += make_route([P("J_USBC", "A4"), (92.50, 38.95)], 0.50, "F.Cu", "/VBUS_USB")
+    routes.append(make_via(92.50, 38.95, "/VBUS_USB", size=0.60, drill=0.32))
+    routes += make_route([(92.50, 45.65), (92.50, 38.95), (92.50, 34.05), (92.50, 32.30), (91.20, 31.00)], 0.60, "B.Cu", "/VBUS_USB")
+    routes.append(make_via(91.20, 31.00, "/VBUS_USB", size=0.65, drill=0.35))
+    routes += make_route([(91.20, 31.00), P("D_USB", 2)], 0.60, "F.Cu", "/VBUS_USB")
+    routes.append(make_via(92.50, 45.65, "/VBUS_USB", size=0.55, drill=0.30))
+    routes += make_route([(92.50, 45.65), (87.80, 45.65)], 0.35, "F.Cu", "/VBUS_USB")
+    routes.append(make_via(87.80, 45.65, "/VBUS_USB", size=0.55, drill=0.30))
+    routes += make_route([(87.80, 45.65), (87.80, 67.80)], 0.35, "B.Cu", "/VBUS_USB")
     routes.append(make_via(87.80, 67.80, "/VBUS_USB", size=0.55, drill=0.30))
-    routes += make_route([(87.80, 67.80), (76.85, 67.80), P("D_LDO_USB", 2)], 0.30, "F.Cu", "/VBUS_USB")
+    routes += make_route([(87.80, 67.80), (76.85, 67.80), P("D_LDO_USB", 2)], 0.35, "F.Cu", "/VBUS_USB")
     routes += make_route([P("R_CC1", 1), (91.00, 40.025), (91.50, 39.75), P("J_USBC", "A1")], 0.30, "F.Cu", "/GND")
     routes += make_route([P("R_CC2", 1), (92.725, 32.575), (93.40, 33.25), P("J_USBC", "B1")], 0.30, "F.Cu", "/GND")
 
-    # VSOLAR_IN: J_SOLAR:2 -> B.Cu vertical around J_SOLAR:1 -> via -> F.Cu D_SOL:2
-    routes += make_route([P("J_SOLAR", 2), (97.80, 11.90), (97.80, 15.65), (97.30, 16.15)], 0.50, "B.Cu", "/VSOLAR_IN")
-    routes.append(make_via(97.30, 16.15, "/VSOLAR_IN", size=0.65, drill=0.35))
-    routes += make_route([(97.30, 16.15), P("D_SOL", 2)], 0.50, "F.Cu", "/VSOLAR_IN")
+    # VSOLAR_IN: J_SOLAR:2 -> B.Cu vertical around J_SOLAR:1 -> via -> F.Cu D_SOL:2 (97.80, 17.30)
+    routes += make_route([P("J_SOLAR", 2), (97.80, 11.90), (97.80, 15.65)], 0.60, "B.Cu", "/VSOLAR_IN")
+    routes.append(make_via(97.80, 15.65, "/VSOLAR_IN", size=0.70, drill=0.35))
+    routes += make_route([(97.80, 15.65), P("D_SOL", 2)], 0.60, "F.Cu", "/VSOLAR_IN")
 
-    # /VIN_CHG (loop-free strict tree with 180-deg straight pass through C_CHGIN:1 & R_VIN:1)
-    routes += make_route([P("D_SOL", 1), (97.35, 21.20), P("L1", 1)], 0.70, "F.Cu", "/VIN_CHG")
-    routes += make_route([P("L1", 1), (97.50, 24.40), P("R_CEN", 1)], 0.30, "F.Cu", "/VIN_CHG")
-    routes += make_route([P("D_SOL", 1), (92.20, 19.45)], 0.50, "F.Cu", "/VIN_CHG")
-    routes.append(make_via(92.20, 19.45, "/VIN_CHG", size=0.65, drill=0.35))
-    routes += make_route([(92.20, 19.45), (92.20, 15.9875)], 0.45, "B.Cu", "/VIN_CHG")
-    routes.append(make_via(92.20, 15.9875, "/VIN_CHG", size=0.55, drill=0.30))
-    routes += make_route([(92.20, 15.9875), P("R_VIN", 1), (88.40, 15.9875)], 0.35, "F.Cu", "/VIN_CHG")
+    # /VIN_CHG (loop-free strict tree with 180-deg straight pass through C_CHGIN:1 & R_VIN:1 + D_CHG:2)
+    routes += make_route([P("D_SOL", 1), (95.15, 18.65), (95.15, 20.60), (97.35, 22.80), P("L1", 1)], 0.70, "F.Cu", "/VIN_CHG")
+    routes += make_route([P("D_USB", 1), (99.00, 29.20)], 0.60, "F.Cu", "/VIN_CHG")
+    routes.append(make_via(99.00, 29.20, "/VIN_CHG", size=0.65, drill=0.35))
+    routes += make_route([(99.00, 29.20), (99.00, 26.30), (99.00, 23.50)], 0.60, "B.Cu", "/VIN_CHG")
+    routes.append(make_via(99.00, 26.30, "/VIN_CHG", size=0.50, drill=0.30))
+    routes += make_route([(99.00, 26.30), P("R_CEN", 1)], 0.30, "F.Cu", "/VIN_CHG")
+    routes.append(make_via(99.00, 23.50, "/VIN_CHG", size=0.65, drill=0.35))
+    routes += make_route([(99.00, 23.50), (98.30, 22.80), P("L1", 1)], 0.60, "F.Cu", "/VIN_CHG")
+    routes += make_route([P("D_SOL", 1), (92.4875, 15.9875), P("R_VIN", 1), (88.40, 15.9875), (78.0625, 15.9875)], 0.40, "F.Cu", "/VIN_CHG")
+    routes.append(make_via(78.0625, 15.9875, "/VIN_CHG", size=0.50, drill=0.30))
+    routes += make_route([(78.0625, 15.9875), (78.0625, 22.50)], 0.25, "B.Cu", "/VIN_CHG")
+    routes.append(make_via(78.0625, 22.50, "/VIN_CHG", size=0.50, drill=0.30))
+    routes += make_route([(78.0625, 22.50), P("D_CHG", 2)], 0.25, "F.Cu", "/VIN_CHG")
     routes.append(make_via(88.40, 15.9875, "/VIN_CHG", size=0.55, drill=0.30))
     routes += make_route([(88.40, 15.9875), (88.40, 22.80)], 0.45, "B.Cu", "/VIN_CHG")
     routes.append(make_via(88.40, 22.80, "/VIN_CHG", size=0.60, drill=0.32))
-    routes += make_route([
-        (88.40, 22.80), (89.45, 22.80), P("C_CHGIN", 1), (91.45, 24.80), (91.45, 29.40), P("D_USB", 1),
-    ], 0.50, "F.Cu", "/VIN_CHG")
+    routes += make_route([(88.40, 22.80), (89.45, 22.80), P("C_CHGIN", 1)], 0.50, "F.Cu", "/VIN_CHG")
 
     # /CHG_LX: U_CHG:15..17 -> chamfered exit -> via (84.45, 33.80) -> B.Cu bridge -> via (93.65, 24.65) -> L1:2 & C_BST1:1
     routes += make_route([P("U_CHG", 15), P("U_CHG", 16), P("U_CHG", 17), (84.45, 33.80)], 0.35, "F.Cu", "/CHG_LX", chamfer=0.30)
     routes.append(make_via(84.45, 33.80, "/CHG_LX", size=0.60, drill=0.32))
     routes += make_route([(84.45, 33.80), (84.45, 28.55), (88.35, 24.65), (93.65, 24.65)], 0.60, "B.Cu", "/CHG_LX")
     routes.append(make_via(93.65, 24.65, "/CHG_LX", size=0.65, drill=0.35))
-    routes += make_route([P("L1", 2), (93.65, 24.65), (94.45, 25.45), P("C_BST1", 1)], 0.50, "F.Cu", "/CHG_LX")
+    routes += make_route([P("L1", 2), (93.65, 24.65), (94.15, 25.15), P("C_BST1", 1)], 0.50, "F.Cu", "/CHG_LX")
 
     # /CHG_BST: C_BST1:2 -> F.Cu -> via -> B.Cu -> via -> U_CHG:14
     ub = P("U_CHG", 14)
-    cb2_x = P("C_BST1", 2)[0]
-    routes += make_route([P("C_BST1", 2), (cb2_x, 25.50)], 0.25, "F.Cu", "/CHG_BST")
-    routes.append(make_via(cb2_x, 25.50, "/CHG_BST", size=0.50, drill=0.30))
-    routes += make_route([(cb2_x, 25.50), (89.30, 25.50), (ub[0], 28.85), (ub[0], 33.80)], 0.25, "B.Cu", "/CHG_BST")
+    routes += make_route([P("C_BST1", 2), (91.95, 26.60), (91.20, 26.60)], 0.25, "F.Cu", "/CHG_BST")
+    routes.append(make_via(91.20, 26.60, "/CHG_BST", size=0.50, drill=0.30))
+    routes += make_route([(91.20, 26.60), (87.90, 26.60), (ub[0], 28.55), (ub[0], 33.80)], 0.25, "B.Cu", "/CHG_BST")
     routes.append(make_via(ub[0], 33.80, "/CHG_BST", size=0.50, drill=0.30))
     routes += make_route([(ub[0], 33.80), ub], 0.22, "F.Cu", "/CHG_BST")
 
@@ -3111,18 +3211,18 @@ def main():
 
     # /CHG_EN, /CHG_ISET, /CHG_UV, /CHG_NTC, /CHG_LED, /CHG_LED_K, /CHG_VSYS
     uen = P("U_CHG", 12)
-    routes += make_route([P("R_CEN", 2), (97.30, 28.35), (92.45, 28.35)], 0.22, "F.Cu", "/CHG_EN")
-    routes.append(make_via(92.45, 28.35, "/CHG_EN", size=0.50, drill=0.30))
-    routes += make_route([(92.45, 28.35), (87.80, 28.35), (87.45, 28.70), (87.45, 35.10)], 0.22, "B.Cu", "/CHG_EN")
+    routes += make_route([P("R_CEN", 2), (96.0875, 27.45), (95.9375, 27.60), (93.20, 27.60)], 0.22, "F.Cu", "/CHG_EN")
+    routes.append(make_via(93.20, 27.60, "/CHG_EN", size=0.50, drill=0.30))
+    routes += make_route([(93.20, 27.60), (87.80, 27.60), (87.45, 27.95), (87.45, 35.10)], 0.22, "B.Cu", "/CHG_EN")
     routes.append(make_via(87.45, 35.10, "/CHG_EN", size=0.50, drill=0.30))
     routes += make_route([(87.45, 35.10), (87.45, uen[1]), uen], 0.20, "F.Cu", "/CHG_EN")
 
     uiset = P("U_CHG", 11)
-    routes += make_route([uiset, (88.00, uiset[1])], 0.20, "F.Cu", "/CHG_ISET")
-    routes.append(make_via(88.00, uiset[1], "/CHG_ISET", size=0.50, drill=0.30))
-    routes += make_route([(88.00, uiset[1]), (88.00, 30.80)], 0.20, "B.Cu", "/CHG_ISET")
-    routes.append(make_via(88.00, 30.80, "/CHG_ISET", size=0.50, drill=0.30))
-    routes += make_route([(88.00, 30.80), (89.50, 30.80), P("R_ISET", 1)], 0.20, "F.Cu", "/CHG_ISET")
+    routes += make_route([uiset, (88.30, uiset[1])], 0.20, "F.Cu", "/CHG_ISET")
+    routes.append(make_via(88.30, uiset[1], "/CHG_ISET", size=0.50, drill=0.30))
+    routes += make_route([(88.30, uiset[1]), (88.30, 31.10)], 0.20, "B.Cu", "/CHG_ISET")
+    routes.append(make_via(88.30, 31.10, "/CHG_ISET", size=0.50, drill=0.30))
+    routes += make_route([(88.30, 31.10), P("R_ISET", 1)], 0.20, "F.Cu", "/CHG_ISET")
 
     uuv = P("U_CHG", 8)
     ruv1 = P("R_UV", 1)
@@ -3137,7 +3237,7 @@ def main():
     routes += make_route([(uled[0], 40.40), (86.10, 40.75), (82.80, 40.75), (82.80, 26.50)], 0.22, "B.Cu", "/CHG_LED")
     routes.append(make_via(82.80, 26.50, "/CHG_LED", size=0.50, drill=0.30))
     routes += make_route([(82.80, 26.50), (P("R_LED1", 1)[0], 26.50), P("R_LED1", 1)], 0.22, "F.Cu", "/CHG_LED")
-    routes += make_route([P("R_LED1", 2), (P("R_LED1", 2)[0], 25.40), P("D_CHG", 2)], 0.22, "F.Cu", "/CHG_LED_K")
+    routes += make_route([P("R_LED1", 2), P("D_CHG", 1)], 0.22, "F.Cu", "/CHG_LED_K")
 
     routes += make_route([P("U_CHG", 20), P("U_CHG", 19), (83.2625, 33.71), (81.40, 31.85), P("C_SYS1", 1), P("C_SYS2", 1)], 0.40, "F.Cu", "/CHG_VSYS")
 
@@ -3175,8 +3275,9 @@ def main():
         (89.60, 31.50), (86.50, 22.00), (75.50, 29.50), (79.20, 35.35), (81.40, 35.35),
         (77.20, 24.00), (89.20, 74.00), (96.25, 76.10), (98.75, 79.75), (97.50, 84.50),
         (89.10, 64.50), (97.00, 69.20), (61.50, 90.50),
-        (4.00, 62.00), (85.00, 12.00), (98.50, 96.00), (2.50, 96.00), (30.00, 89.50),
-        (2.00, 2.00), (98.50, 2.00), (98.50, 98.50), (2.00, 98.50),
+        (4.00, 62.00), (85.00, 12.00), (98.50, 89.50), (2.00, 89.50), (30.00, 89.50),
+        (11.50, 81.80), (38.60, 12.20), (14.20, 73.80), (73.90, 88.80),
+        (2.00, 2.00), (98.50, 2.00),
         # U_C6 EPAD 4x thermal vias & local U_C6/LDO/SW_C6_* GND stitching
         (45.50, 74.80), (47.50, 74.80), (45.50, 76.80), (47.50, 76.80),
         (56.60, 83.56), (36.20, 83.56),
@@ -3200,29 +3301,25 @@ def main():
     routes += make_route([P("SW_C6_RST", 1), (33.20, 89.60)], 0.30, "F.Cu", "/GND")
 
     # /VBAT_FUSED, /Q_GATE, /VBAT_PROT
-    routes += make_route([P("F1", 2), (92.20, 56.66), P("Q_PROT", 3)], 0.65, "F.Cu", "/VBAT_FUSED")
-    routes += make_route([P("Q_PROT", 1), (90.00, 59.79), P("R_QG", 2)], 0.25, "F.Cu", "/Q_GATE")
+    routes += make_route([P("F1", 2), (92.30, 56.00), P("Q_PROT", 3)], 0.65, "F.Cu", "/VBAT_FUSED")
+    routes += make_route([P("Q_PROT", 1), (90.00, 59.85), P("R_QG", 2)], 0.25, "F.Cu", "/Q_GATE")
 
-    routes += make_route([P("SW_PWR", 3), (93.80, 55.75)], 0.45, "F.Cu", "/VBAT_PROT")
-    routes.append(make_via(93.80, 55.75, "/VBAT_PROT", size=0.65, drill=0.35))
-    routes += make_route([(93.80, 55.75), P("J_SW_EXT", 1)], 0.50, "B.Cu", "/VBAT_PROT")
-    routes += make_route([P("J_SW_EXT", 1), (93.80, 61.85), (93.40, 61.85), (92.95, 61.85), (92.15, 61.05), P("Q_PROT", 2)], 0.45, "F.Cu", "/VBAT_PROT")
-    routes.append(make_via(93.40, 61.85, "/VBAT_PROT", size=0.60, drill=0.32))
-    routes += make_route([(93.40, 61.85), (93.40, 62.80), (90.40, 65.80), (90.40, 70.85), (90.40, 71.80)], 0.45, "B.Cu", "/VBAT_PROT")
+    routes += make_route([P("Q_PROT", 2), (91.75, 60.45), (93.30, 62.00), P("J_SW_EXT", 1)], 0.45, "F.Cu", "/VBAT_PROT")
+    routes.append(make_via(93.30, 62.00, "/VBAT_PROT", size=0.60, drill=0.32))
+    routes += make_route([(93.30, 62.00), (93.30, 62.90), (90.40, 65.80), (90.40, 70.85), (90.40, 71.80)], 0.45, "B.Cu", "/VBAT_PROT")
     routes.append(make_via(90.40, 71.80, "/VBAT_PROT", size=0.65, drill=0.35))
     routes += make_route([(90.40, 71.80), P("U_BUCK", 5)], 0.45, "F.Cu", "/VBAT_PROT")
     routes.append(make_via(90.40, 70.85, "/VBAT_PROT", size=0.60, drill=0.32))
     routes += make_route([(90.40, 70.85), P("C_BIN", 1)], 0.45, "F.Cu", "/VBAT_PROT")
 
-    # /BUCK_EN_SW: SW_PWR:2 -> via -> B.Cu -> J_SW_EXT:2 -> F.Cu R_SW_PU:1 & via -> B.Cu X=93.00 -> via -> F.Cu Y=87.50 -> R_2S_TOP:1
-    routes += make_route([P("SW_PWR", 2), (94.55, 57.25)], 0.30, "F.Cu", "/BUCK_EN_SW")
-    routes.append(make_via(94.55, 57.25, "/BUCK_EN_SW", size=0.50, drill=0.30))
-    routes += make_route([(94.55, 57.25), (94.55, 62.80), (P("J_SW_EXT", 2)[0], 64.59), P("J_SW_EXT", 2)], 0.30, "B.Cu", "/BUCK_EN_SW")
-    routes += make_route([P("J_SW_EXT", 2), (96.34, 66.30), (93.00, 66.30), (91.49, 66.30), P("R_SW_PU", 1)], 0.25, "F.Cu", "/BUCK_EN_SW")
+    # /BUCK_EN_SW: J_SW_EXT:2 THT -> B.Cu (97.00, 66.30) -> F.Cu R_SW_PU:1 & B.Cu X=93.00 -> R_2S_TOP:1
+    routes += make_route([P("J_SW_EXT", 2), (97.00, 60.90), (97.00, 66.30)], 0.30, "B.Cu", "/BUCK_EN_SW")
+    routes.append(make_via(97.00, 66.30, "/BUCK_EN_SW", size=0.50, drill=0.30))
+    routes += make_route([(97.00, 66.30), (93.00, 66.30), (91.49, 66.30), P("R_SW_PU", 1)], 0.25, "F.Cu", "/BUCK_EN_SW")
     routes.append(make_via(93.00, 66.30, "/BUCK_EN_SW", size=0.55, drill=0.30))
-    routes += make_route([(93.00, 66.30), (93.00, 86.75)], 0.25, "B.Cu", "/BUCK_EN_SW")
-    routes.append(make_via(93.00, 86.75, "/BUCK_EN_SW", size=0.55, drill=0.30))
-    routes += make_route([(93.00, 86.75), (69.5125, 86.75), (68.7625, 87.50), P("R_2S_TOP", 1)], 0.25, "F.Cu", "/BUCK_EN_SW")
+    routes += make_route([(93.00, 66.30), (93.00, 86.85)], 0.25, "B.Cu", "/BUCK_EN_SW")
+    routes.append(make_via(93.00, 86.85, "/BUCK_EN_SW", size=0.55, drill=0.30))
+    routes += make_route([(93.00, 86.85), (69.4125, 86.85), (68.7625, 87.50), P("R_2S_TOP", 1)], 0.25, "F.Cu", "/BUCK_EN_SW")
 
     # /BUCK_EN, /BUCK_LX, /BUCK_BST, /BUCK_FB
     routes += make_route([P("R_SW_PD", 2), P("R_SW_PU", 2), (91.8625, 69.25), P("U_BUCK", 4)], 0.22, "F.Cu", "/BUCK_EN")
@@ -3239,43 +3336,38 @@ def main():
     # /+5V MAIN POWER BUS (loop-free strict tree, F.Cu=Horiz, B.Cu=Vert):
     routes += make_route([P("R_FB1", 1), (99.00, 70.2875)], 0.30, "F.Cu", "/+5V")
     routes.append(make_via(99.00, 70.2875, "/+5V", size=0.60, drill=0.32))
-    routes += make_route([(99.00, 70.2875), (99.00, 77.85)], 0.45, "B.Cu", "/+5V")
-    routes.append(make_via(99.00, 77.85, "/+5V", size=0.65, drill=0.35))
-    routes += make_route([(99.00, 77.85), P("C_BOUT1", 1), (96.10, 77.85), (95.20, 77.85), (93.85, 79.20), P("L2", 2)], 0.60, "F.Cu", "/+5V")
-    routes.append(make_via(96.10, 77.85, "/+5V", size=0.70, drill=0.35))
-    routes += make_route([(96.10, 77.85), (96.10, 81.65)], 0.60, "B.Cu", "/+5V")
-    routes.append(make_via(96.10, 81.65, "/+5V", size=0.75, drill=0.40))
-    # Branch East from (96.10, 81.65) on F.Cu -> C_BOUT2:1 -> via (98.90, 81.65) -> B.Cu -> J_PWR_ESP:2
-    routes += make_route([(96.10, 81.65), P("C_BOUT2", 1), (98.90, 81.65)], 0.65, "F.Cu", "/+5V")
-    routes.append(make_via(98.90, 81.65, "/+5V", size=0.70, drill=0.35))
-    routes += make_route([(98.90, 81.65), (98.90, 87.80)], 0.65, "B.Cu", "/+5V")
-    routes.append(make_via(98.90, 87.80, "/+5V", size=0.70, drill=0.35))
-    routes += make_route([(98.90, 87.80), P("J_PWR_ESP", 2)], 0.70, "F.Cu", "/+5V")
-    # Branch West from (96.10, 81.65) on F.Cu -> Y=81.00 -> via (90.9125, 81.00) -> R_LED2:1 & via (94.10, 81.00) -> B.Cu -> Y=86.00 -> F.Cu (62.50, 86.00) -> B.Cu -> D_LDO_5V:2
-    routes += make_route([(96.10, 81.65), (95.45, 81.65), (94.80, 81.00), (94.10, 81.00), (90.9125, 81.00)], 0.55, "F.Cu", "/+5V")
-    routes.append(make_via(90.9125, 81.00, "/+5V", size=0.55, drill=0.30))
-    routes += make_route([(90.9125, 81.00), (90.9125, 82.00)], 0.25, "B.Cu", "/+5V")
-    routes.append(make_via(90.9125, 82.00, "/+5V", size=0.50, drill=0.30))
-    routes += make_route([(90.9125, 82.00), P("R_LED2", 1)], 0.25, "F.Cu", "/+5V")
-    routes.append(make_via(94.10, 81.00, "/+5V", size=0.65, drill=0.35))
-    routes += make_route([(94.10, 81.00), (94.10, 86.00)], 0.55, "B.Cu", "/+5V")
-    routes.append(make_via(94.10, 86.00, "/+5V", size=0.65, drill=0.35))
-    routes += make_route([(94.10, 86.00), (62.50, 86.00)], 0.55, "F.Cu", "/+5V")
+    routes += make_route([(99.00, 70.2875), (99.00, 77.45)], 0.45, "B.Cu", "/+5V")
+    routes.append(make_via(99.00, 77.45, "/+5V", size=0.65, drill=0.35))
+    routes += make_route([(99.00, 77.45), P("C_BOUT1", 1), (96.10, 77.45), (95.20, 77.45), (93.85, 78.80), P("L2", 2)], 0.60, "F.Cu", "/+5V")
+    routes.append(make_via(96.10, 77.45, "/+5V", size=0.70, drill=0.35))
+    routes += make_route([(96.10, 77.45), (96.10, 81.05)], 0.60, "B.Cu", "/+5V")
+    routes.append(make_via(96.10, 81.05, "/+5V", size=0.75, drill=0.40))
+    # Branch East from (96.10, 81.05) on F.Cu -> C_BOUT2:1
+    routes += make_route([(96.10, 81.05), P("C_BOUT2", 1)], 0.65, "F.Cu", "/+5V")
+    # Branch West from (96.10, 81.05) on F.Cu -> Y=81.05 -> R_LED2:1 & B.Cu X=91.60 (clear of H4 @ 95.5,87.5 & BUCK_EN_SW @ X=93.00) -> F.Cu Y=86.00 -> J_PWR_ESP:2 & D_LDO_5V:2
+    routes += make_route([(96.10, 81.05), (91.60, 81.05)], 0.55, "F.Cu", "/+5V")
+    routes += make_route([(91.60, 81.05), (91.40, 81.05), (90.9125, 81.5375), P("R_LED2", 1)], 0.25, "F.Cu", "/+5V")
+    routes.append(make_via(91.60, 81.05, "/+5V", size=0.65, drill=0.35))
+    routes += make_route([(91.60, 81.05), (91.60, 86.00)], 0.55, "B.Cu", "/+5V")
+    routes.append(make_via(91.60, 86.00, "/+5V", size=0.65, drill=0.35))
+    routes += make_route([(91.60, 86.00), (78.04, 86.00), (62.50, 86.00)], 0.55, "F.Cu", "/+5V")
+    routes.append(make_via(78.04, 86.00, "/+5V", size=0.65, drill=0.35))
+    routes += make_route([(78.04, 86.00), P("J_PWR_ESP", 2)], 0.65, "B.Cu", "/+5V")
     routes.append(make_via(62.50, 86.00, "/+5V", size=0.65, drill=0.35))
     routes += make_route([(62.50, 86.00), (62.50, 84.35)], 0.55, "B.Cu", "/+5V")
     routes.append(make_via(62.50, 84.35, "/+5V", size=0.65, drill=0.35))
     routes += make_route([(62.50, 84.35), P("D_LDO_5V", 2)], 0.55, "F.Cu", "/+5V")
-    routes += make_route([P("R_LED2", 2), (P("R_LED2", 2)[0], 85.10), (P("D_5V", 2)[0], 85.10), P("D_5V", 2)], 0.25, "F.Cu", "/LED_5V_A")
-    # Branch North from (99.00, 70.2875) on B.Cu -> jog at X=98.20 around J_LIPO_2S -> X=96.85 through J_USBC SH window -> X=95.70 -> (93.80, 14.20) -> via -> F.Cu horiz -> J1:9
+    routes += make_route([P("R_LED2", 2), (P("R_LED2", 2)[0], 84.30), (P("D_5V", 2)[0], 84.30), P("D_5V", 2)], 0.25, "F.Cu", "/LED_5V_A")
+    # Branch North from (99.00, 70.2875) on B.Cu -> jog at X=98.60 around J_SW_EXT & J_LIPO_2S -> X=96.85 through J_USBC SH window -> (93.80, 14.20) -> D_WS_5V:2 -> /+5V_WS -> J1:9
     routes += make_route([
-        (99.00, 70.2875), (99.00, 63.65), (95.70, 60.35), (95.70, 53.50),
-        (98.20, 51.00), (98.20, 44.40), (96.85, 43.05), (96.85, 30.50),
-        (95.70, 29.35), (95.70, 17.50), (93.80, 15.60), (93.80, 14.20),
+        (99.00, 70.2875), (99.00, 64.05), (98.60, 63.65), (98.60, 44.40),
+        (96.85, 42.65), (96.85, 17.50), (93.80, 14.45), (93.80, 14.20),
     ], 0.65, "B.Cu", "/+5V")
     routes.append(make_via(93.80, 14.20, "/+5V", size=0.80, drill=0.40))
-    routes += make_route([(93.80, 14.20), (69.02, 14.20), P("J1", 9)], 0.65, "F.Cu", "/+5V")
+    routes += make_route([(93.80, 14.20), P("D_WS_5V", 2)], 0.65, "F.Cu", "/+5V")
+    routes += make_route([P("D_WS_5V", 1), (69.02, 14.20), P("J1", 9)], 0.65, "F.Cu", "/+5V_WS")
 
-    # 9. /LDO_VIN, /C6_BOOT, /C6_IO8, /C6_EN & Onboard Ra-02 LoRa SPI (F.Cu = Horizontal, B.Cu = Vertical)
+    # 9. /LDO_VIN, /C6_BOOT, /C6_IO8, /C6_TX0, /C6_EN & Onboard Ra-02 LoRa SPI (F.Cu = Horizontal, B.Cu = Vertical)
     routes += make_route([P("D_LDO_USB", 1), (68.90, 66.20)], 0.35, "F.Cu", "/LDO_VIN")
     routes.append(make_via(68.90, 66.20, "/LDO_VIN", size=0.55, drill=0.30))
     routes += make_route([(68.90, 66.20), (68.90, 73.25), (68.90, 75.55), (68.90, 84.35)], 0.35, "B.Cu", "/LDO_VIN")
@@ -3292,6 +3384,23 @@ def main():
     routes.append(make_via(34.65, 66.90, "/C6_BOOT", size=0.55, drill=0.30))
     routes += make_route([(34.65, 66.90), (34.80, 67.05), P("U_C6", 15)], 0.25, "F.Cu", "/C6_BOOT")
     routes += make_route([P("U_C6", 10), (56.85, 72.13), (57.7625, 73.0425), P("R_IO8_PU", 1)], 0.20, "F.Cu", "/C6_IO8")
+    # Branch /C6_IO8 west under U_C6 north clearance -> B.Cu (39.80, 61.80) -> F.Cu (21.08, 61.80) -> B.Cu J_EXP_C6:3
+    routes += make_route([P("U_C6", 10), (39.80, 72.13)], 0.20, "F.Cu", "/C6_IO8")
+    routes.append(make_via(39.80, 72.13, "/C6_IO8", size=0.50, drill=0.30))
+    routes += make_route([(39.80, 72.13), (39.80, 61.80)], 0.20, "B.Cu", "/C6_IO8")
+    routes.append(make_via(39.80, 61.80, "/C6_IO8", size=0.50, drill=0.30))
+    routes += make_route([(39.80, 61.80), (21.08, 61.80)], 0.20, "F.Cu", "/C6_IO8")
+    routes.append(make_via(21.08, 61.80, "/C6_IO8", size=0.50, drill=0.30))
+    routes += make_route([(21.08, 61.80), P("J_EXP_C6", 3)], 0.22, "B.Cu", "/C6_IO8")
+
+    # /C6_TX0: U_C6:25 -> F.Cu (34.30, 79.75) -> B.Cu (34.30, 76.35) -> F.Cu (26.16, 76.35) -> B.Cu J_EXP_C6:5
+    routes += make_route([P("U_C6", 25), (34.30, 79.75)], 0.22, "F.Cu", "/C6_TX0")
+    routes.append(make_via(34.30, 79.75, "/C6_TX0", size=0.50, drill=0.30))
+    routes += make_route([(34.30, 79.75), (34.30, 76.35)], 0.22, "B.Cu", "/C6_TX0")
+    routes.append(make_via(34.30, 76.35, "/C6_TX0", size=0.50, drill=0.30))
+    routes += make_route([(34.30, 76.35), (26.16, 76.35)], 0.22, "F.Cu", "/C6_TX0")
+    routes.append(make_via(26.16, 76.35, "/C6_TX0", size=0.50, drill=0.30))
+    routes += make_route([(26.16, 76.35), P("J_EXP_C6", 5)], 0.22, "B.Cu", "/C6_TX0")
 
     # /C6_EN: C_C6_EN:1 -> SW_C6_RST:2 -> F.Cu horiz Y=84.43 -> via (59.35, 84.43) -> B.Cu vert X=59.35 -> U_C6:3 & R_C6_EN:1
     routes += make_route([P("C_C6_EN", 1), P("SW_C6_RST", 2), (33.53, 84.43), (59.35, 84.43)], 0.22, "F.Cu", "/C6_EN")
@@ -3364,9 +3473,9 @@ def main():
     silk = []
 
     # Titles (both sides, Top-Left clear of Top-Edge JST-XH connectors, H1, and ANEMO_SUB)
-    silk.append(make_silk_text("WINDDRAGONS CARRIER V2.1", 21.0, 2.4, 0, "F.SilkS", 0.78, 0.14, True))
+    silk.append(make_silk_text("WINDDRAGONS CARRIER V2.2", 21.0, 2.4, 0, "F.SilkS", 0.78, 0.14, True))
     silk.append(make_silk_text("DUAL C6 + RA-02 + JOY1 + WIND", 21.0, 4.6, 0, "F.SilkS", 0.50, 0.10, False))
-    silk.append(make_silk_text("WINDDRAGONS CARRIER V2.1", 21.0, 2.4, 0, "B.SilkS", 0.78, 0.14, True))
+    silk.append(make_silk_text("WINDDRAGONS CARRIER V2.2", 21.0, 2.4, 0, "B.SilkS", 0.78, 0.14, True))
     silk.append(make_silk_text("BACK: QUECTEL LC29H GNSS", 21.0, 4.6, 0, "B.SilkS", 0.52, 0.10, False))
 
     # --- 1. Mirror core board outlines & labels onto BOTH faces ---
@@ -3492,16 +3601,35 @@ def main():
         silk.append(make_silk_text("GND", fx, 7.15, 0, "B.SilkS", 0.46, 0.10, True))
         silk.append(make_silk_text(title, cx, 8.55, 0, "B.SilkS", 0.54, 0.11, True))
 
-    # Box 3: Left-Edge 90-deg WINCH HUB 6P (X=4.40, Y=78.50..91.20)
+    # Box 3: Bottom-Left Main Edge 90-deg WINCH HUB 6P (S6B-XH-A @ X=14.50..27.00, Y=81.80)
+    silk.append(make_silk_rect(12.20, 79.50, 29.30, 91.00, "F.SilkS", 0.15, False))
+    silk.append(make_silk_rect(12.20, 79.90, 29.30, 85.50, "B.SilkS", 0.15, False))
+    silk.append(make_silk_text("WINCH 6P HUB", 20.75, 78.75, 0, "F.SilkS", 0.50, 0.10, True))
+    silk.append(make_silk_text("WINCH 6P HUB", 20.75, 78.75, 0, "B.SilkS", 0.50, 0.10, True))
+    for lbl, px, is_gnd in [
+        ("G", 14.50, True), ("3V", 17.00, False), ("H", 19.50, False),
+        ("5V", 22.00, False), ("W", 24.50, False), ("R", 27.00, False),
+    ]:
+        silk.append(make_silk_text(lbl, px, 80.15, 0, "F.SilkS", 0.44, 0.09, is_gnd))
+        silk.append(make_silk_text(lbl, px, 83.90, 0, "B.SilkS", 0.44, 0.09, is_gnd))
+    silk.extend(make_gnd_bar_both(14.50, 80.45))
+
+    # Box 4: Expansion Headers J_EXP_WS (X=40.80, Y=12.20..24.90) & J_EXP_C6 (X=16.00..26.16, Y=73.80)
     for lyr in ("F.SilkS", "B.SilkS"):
-        silk.append(make_silk_rect(1.20, 77.15, 7.65, 92.95, lyr, 0.15, False))
-        silk.append(make_silk_text("WINCH 6P HUB", 8.65, 85.05, 90, lyr, 0.50, 0.10, True))
+        silk.append(make_silk_text("WS EXP", 37.80, 18.55, 90, lyr, 0.46, 0.09, True))
         for lbl, py, is_gnd in [
-            ("GND", 91.20, True), ("3V3", 88.66, False), ("HAL", 86.12, False),
-            ("5V", 83.58, False), ("WIN", 81.04, False), ("RCK", 78.50, False),
+            ("G", 12.20, True), ("3V", 14.74, False), ("4", 17.28, False),
+            ("5", 19.82, False), ("12", 22.36, False), ("13", 24.90, False),
         ]:
-            silk.append(make_silk_text(lbl, 6.35, py, 0, lyr, 0.44, 0.09, is_gnd))
-    silk.extend(make_gnd_bar_both(4.40, 92.55))
+            silk.append(make_silk_text(lbl, 38.70, py, 0, lyr, 0.42, 0.09, is_gnd))
+        silk.append(make_silk_text("C6 EXP", 21.08, 71.55, 0, lyr, 0.48, 0.09, True))
+        for lbl, px, is_gnd in [
+            ("G", 16.00, True), ("3V", 18.54, False), ("8", 21.08, False),
+            ("A2", 23.62, False), ("TX", 26.16, False),
+        ]:
+            silk.append(make_silk_text(lbl, px, 76.00, 0, lyr, 0.42, 0.09, is_gnd))
+    silk.extend(make_gnd_bar_both(40.80, 11.20))
+    silk.extend(make_gnd_bar_both(16.00, 72.55))
 
     # --- 3. EXTENDED BREAKAWAY WINCH+HALL SUB-BOARD SILKSCREEN (Both Sides) ---
     for lyr in ("F.SilkS", "B.SilkS"):
@@ -3530,17 +3658,17 @@ def main():
     silk.append(make_silk_rect(94.25, 7.25, 98.90, 14.55, "B.SilkS", 0.15, False))
     silk.append(make_silk_rect(90.45, 44.20, 98.80, 52.75, "F.SilkS", 0.15, False))
     silk.append(make_silk_rect(94.05, 44.20, 98.90, 52.75, "B.SilkS", 0.15, False))
+    silk.append(make_silk_rect(93.20, 57.05, 98.80, 64.35, "F.SilkS", 0.15, False))
+    silk.append(make_silk_rect(94.25, 57.05, 98.90, 64.35, "B.SilkS", 0.15, False))
     silk.append(make_silk_text("SOLAR 5-6V", 87.80, 12.20, 0, "F.SilkS", 0.52, 0.10, True))
     silk.append(make_silk_text("SOLAR 5-6V", 96.55, 15.80, 0, "B.SilkS", 0.48, 0.10, True))
     for lyr in ("F.SilkS", "B.SilkS"):
         silk.append(make_silk_text("USB-C 5V", 97.80, 29.80, 0, lyr, 0.48, 0.10, True))
         silk.append(make_silk_text("2S LIPO", 95.60, 42.05, 0, lyr, 0.54, 0.11, True))
-        silk.append(make_silk_text("ON", 94.80, 53.65, 0, lyr, 0.58, 0.11, True))
-        silk.append(make_silk_text("OFF", 97.8, 62.6, 0, lyr, 0.58, 0.11, True))
-        silk.append(make_silk_text("EXT SW", 95.1, 66.2, 0, lyr, 0.50, 0.10, False))
-        silk.append(make_silk_text("5V AUX", 96.3, 85.8, 0, lyr, 0.54, 0.10, True))
-        silk.append(make_silk_text("GND", 94.50, 90.2, 0, lyr, 0.46, 0.09, True))
-        silk.append(make_silk_text("+5V", 97.04, 90.2, 0, lyr, 0.46, 0.09, False))
+        silk.append(make_silk_text("EXT SW", 95.60, 55.95, 0, lyr, 0.52, 0.10, True))
+        silk.append(make_silk_text("5V AUX", 75.80, 86.80, 0, lyr, 0.54, 0.10, True))
+        silk.append(make_silk_text("GND", 75.50, 90.70, 0, lyr, 0.46, 0.09, True))
+        silk.append(make_silk_text("+5V", 78.04, 90.70, 0, lyr, 0.46, 0.09, False))
         silk.append(make_silk_text("2S ADC", 64.2, 89.6, 0, lyr, 0.52, 0.10, True))
     for lbl, py in [("+", 9.70), ("-", 12.20)]:
         silk.append(make_silk_text(lbl, 92.25, py, 0, "F.SilkS", 0.62, 0.12, True))
@@ -3549,10 +3677,10 @@ def main():
         silk.append(make_silk_text(lbl, 91.85, py, 0, "F.SilkS", 0.48, 0.10, is_gnd))
         silk.append(make_silk_text(lbl, 97.85, py, 0, "B.SilkS", 0.48, 0.10, is_gnd))
     silk.append(make_silk_text("CHG", 79.0, 23.8, 0, "F.SilkS", 0.55, 0.11, True))
-    silk.append(make_silk_text("5V OK", 91.8, 85.2, 0, "F.SilkS", 0.50, 0.10, True))
+    silk.append(make_silk_text("5V OK", 91.8, 84.6, 0, "F.SilkS", 0.50, 0.10, True))
     silk.extend(make_gnd_bar_both(95.60, 13.65))  # J_SOLAR Pad 1 GND
     silk.extend(make_gnd_bar_both(95.60, 51.65))  # J_LIPO_2S Pad 1 GND
-    silk.extend(make_gnd_bar_both(94.50, 89.2))   # J_PWR_ESP Pad 1 GND
+    silk.extend(make_gnd_bar_both(75.50, 89.95))  # J_PWR_ESP Pad 1 GND
 
     new_blocks.extend(silk)
 
@@ -3561,11 +3689,10 @@ def main():
     # ==========================================================================
     main_zone_pts = [
         (0.5, 0.5), (63.1, 0.5), (63.1, 10.9), (91.7, 10.9), (91.7, 0.5),
-        (99.6, 0.5), (99.6, 99.6), (92.0, 99.6), (92.0, 91.0),
-        (12.0, 91.0), (12.0, 99.6), (0.5, 99.6),
+        (99.6, 0.5), (99.6, 91.0), (0.5, 91.0),
     ]
     sub_zone_pts = [
-        (14.4, 93.2), (89.6, 93.2), (89.6, 99.6), (14.4, 99.6),
+        (0.4, 93.2), (99.6, 93.2), (99.6, 99.6), (0.4, 99.6),
     ]
     wind_zone_pts = [
         (65.2, 0.4), (89.6, 0.4), (89.6, 8.8), (65.2, 8.8),
@@ -3587,11 +3714,9 @@ def main():
         ("JOY1", "9"): "unconnected-(JOY1-SW_A2-Pad9)",
         ("J_USBC", "A8"): "unconnected-(J_USBC-SBU1-PadA8)",
         ("J_USBC", "B8"): "unconnected-(J_USBC-SBU2-PadB8)",
-        ("SW_PWR", "1"): "unconnected-(SW_PWR-OFF-Pad1)",
         ("U_ADS1", "2"): "unconnected-(U_ADS1-ALERT-Pad2)",
         ("U_ADS2", "2"): "unconnected-(U_ADS2-ALERT-Pad2)",
         ("U_C6", "22"): "unconnected-(U_C6-IO14-Pad22)",
-        ("U_C6", "25"): "unconnected-(U_C6-TXD0-Pad25)",
         ("U_CHG", "1"): "unconnected-(U_CHG-DM-Pad1)",
         ("U_CHG", "2"): "unconnected-(U_CHG-DP-Pad2)",
         ("U_CHG", "3"): "unconnected-(U_CHG-VSET-Pad3)",

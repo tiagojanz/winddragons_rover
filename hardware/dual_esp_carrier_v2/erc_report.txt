@@ -1,13 +1,7 @@
-ERC report (2026-11-23T10:30:16, Encoding UTF8)
+ERC report (2026-12-01T18:21:30, Encoding UTF8)
 Report includes: Errors, Warnings, Exclusions
 
 ***** Sheet /
-[isolated_pin_label]: Label connected to only one pin
-    ; warning
-    @(66.04 mm, 68.58 mm): Rótulo 'IO5_FREE'
-[isolated_pin_label]: Label connected to only one pin
-    ; warning
-    @(66.04 mm, 71.12 mm): Rótulo 'IO4_FREE'
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_PinHeader_2.54mm'
     ; warning
     @(78.74 mm, 78.74 mm): Símbolo J1 [Conn_01x09_L]
@@ -26,12 +20,6 @@ Report includes: Errors, Warnings, Exclusions
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_PinHeader_2.54mm'
     ; warning
     @(149.86 mm, 78.74 mm): Símbolo J2 [Conn_01x09_R]
-[isolated_pin_label]: Label connected to only one pin
-    ; warning
-    @(162.56 mm, 81.28 mm): Rótulo 'IO12_FREE'
-[isolated_pin_label]: Label connected to only one pin
-    ; warning
-    @(162.56 mm, 83.82 mm): Rótulo 'IO13_FREE'
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_Wire'
     ; warning
     @(172.72 mm, 467.36 mm): Símbolo J_WIND_SUB [Conn_01x04_R]
@@ -41,6 +29,9 @@ Report includes: Errors, Warnings, Exclusions
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Resistor_SMD'
     ; warning
     @(185.42 mm, 538.48 mm): Símbolo R_WPU [R_Vert]
+[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_PinHeader_2.54mm'
+    ; warning
+    @(190.50 mm, 91.44 mm): Símbolo J_EXP_WS [Conn_01x06_R]
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Capacitor_SMD'
     ; warning
     @(203.20 mm, 462.28 mm): Símbolo C_W1 [C_Vert_Flip]
@@ -164,6 +155,9 @@ Report includes: Errors, Warnings, Exclusions
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Capacitor_SMD'
     ; warning
     @(396.24 mm, 83.82 mm): Símbolo C_LDO_OUT [C_Vert]
+[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_PinHeader_2.54mm'
+    ; warning
+    @(403.86 mm, 203.20 mm): Símbolo J_EXP_C6 [Conn_01x05_R]
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Resistor_SMD'
     ; warning
     @(457.20 mm, 492.76 mm): Símbolo R_I2C_SDA [R_Vert]
@@ -250,14 +244,14 @@ Report includes: Errors, Warnings, Exclusions
     @(645.16 mm, 335.28 mm): Símbolo C_BST2 [C_Horiz]
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'LED_SMD'
     ; warning
-    @(650.24 mm, 218.44 mm): Símbolo D_CHG [LED_Vert]
+    @(650.24 mm, 218.44 mm): Símbolo D_CHG [LED_Vert_Flip]
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'MountingHole'
     ; warning
     @(655.32 mm, 563.88 mm): Símbolo H4 [MountingHole]
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Capacitor_SMD'
     ; warning
     @(657.86 mm, 99.06 mm): Símbolo C_CHGIN [C_Vert]
-[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_PinHeader_2.54mm'
+[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_JST'
     ; warning
     @(662.94 mm, 502.92 mm): Símbolo J_WINCH_HUB [Conn_01x06_R]
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Resistor_SMD'
@@ -287,12 +281,9 @@ Report includes: Errors, Warnings, Exclusions
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Inductor_SMD'
     ; warning
     @(675.64 mm, 350.52 mm): Símbolo L2 [L_Horiz]
-[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Button_Switch_SMD'
+[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_JST'
     ; warning
-    @(680.72 mm, 274.32 mm): Símbolo SW_PWR [SW_SPDT_MSK12C02]
-[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_PinHeader_2.54mm'
-    ; warning
-    @(680.72 mm, 307.34 mm): Símbolo J_SW_EXT [Conn_01x02_L]
+    @(680.72 mm, 284.48 mm): Símbolo J_SW_EXT [Conn_01x02_L]
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'MountingHole'
     ; warning
     @(680.72 mm, 563.88 mm): Símbolo H_HALL [MountingHole]
@@ -362,6 +353,9 @@ Report includes: Errors, Warnings, Exclusions
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Jumper'
     ; warning
     @(792.48 mm, 294.64 mm): Símbolo JP_2S_ADC [SolderJumper_2]
+[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Diode_SMD'
+    ; warning
+    @(792.48 mm, 325.12 mm): Símbolo D_WS_5V [D_Schottky_Horiz]
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Capacitor_SMD'
     ; warning
     @(802.64 mm, 152.40 mm): Símbolo C_SYS2 [C_Vert]
@@ -378,7 +372,7 @@ Report includes: Errors, Warnings, Exclusions
     ; warning
     @(807.72 mm, 182.88 mm): Símbolo J_LIPO_2S [Conn_01x03_L]
 
- ** ERC messages: 125  Errors 0  Warnings 125
+ ** ERC messages: 123  Errors 0  Warnings 123
 
  ** Ignored checks:
     - Global label only appears once in the schematic

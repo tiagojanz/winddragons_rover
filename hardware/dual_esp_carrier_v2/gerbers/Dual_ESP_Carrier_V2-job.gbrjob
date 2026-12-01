@@ -5,13 +5,13 @@
       "Application": "Pcbnew",
       "Version": "10.0.6"
     },
-    "CreationDate": "2026-11-23T10:30:20+00:00"
+    "CreationDate": "2026-12-01T18:21:35+00:00"
   },
   "GeneralSpecs": {
     "ProjectId": {
       "Name": "Dual_ESP_Carrier_V2",
       "GUID": "4475616c-5f45-4535-905f-436172726965",
-      "Revision": "V2.0 - 2S Solar/USB-C + Onboard C6 + JOY1 PCBA"
+      "Revision": "V2.2 - 2S Solar/USB-C + Onboard C6 + JOY1 PCBA"
     },
     "Size": {
       "X": 100.15,
