@@ -11,10 +11,10 @@ Placa de suporte de **100.0 × 100.0 mm** (2 camadas, KiCad 10) com **`ESP32-C6-
    - Carregador boost **IP2326** (`U_CHG`) para bateria **LiPo 2S (7.4V / 8.4V)** com balanceamento ativo integrado ligado diretamente à ficha **JST-XH 3 pinos (`J_LIPO_2S`)** com resistência de balanceamento `R_BAL = 10R`, e LED de carga `D_CHG` em modo *active-low sink* correto no pino 6 (`LED`) do IP2326.
    - Proteção na descarga com fusível rearmável **1.5A / 16V PTC (`F1`, LCSC `C883133`)**, proteção contra inversão de polaridade com **PMOS AO3401A (`Q_PROT`)**, ficha polarizada em ângulo reto **`J_SW_EXT` (`JST S2B-XH-A`)** na borda direita para interruptor estanque externo no casco (o antigo `SW_PWR` SMD foi removido na V2.2) com divisor `R_SW_PU = 100k / R_SW_PD = 100k` (`4.20V` máx. no pino `EN` `< 6.0V` máx.), conversor buck síncrono **MT2492 (`U_BUCK`, `5.00V 2A`)** exclusivo para os ESP32 / LoRa / GPS / sensores, e díodo anti-retorno **`D_WS_5V` (`B5819W`, `C8598`)** entre `/+5V` e `J1:9` (`/+5V_WS`) para evitar conflito quando a Waveshare está ligada por USB-C.
    - Os servos e ESC continuam completamente isolados do buck da eletrónica, alimentados pelo BEC externo em **`J_PWR_SRV` (`BEC IN`)**.
-2. **Sub-placa destacável estendida a toda a largura (`100.0 × 7.2 mm`) para Guincho + Anchor Hall + `J_WINCH_HUB` JST-XH 6P (`S6B-XH-A-1`)**
-   - Sub-placa de largura total **`100.0 × 7.2 mm`** (`X = 0.0..100.0 mm`, `Y = 92.8..100.0 mm`) destacável por ranhuras de `1.20 mm` (`Y = 91.6..92.8 mm`) e 3 abas (`X = 18..22`, `48..52`, `78..82`) com 15 micro-furos (`STAMP1..15`) em `Y = 92.20 mm`.
+2. **Sub-placa destacável compacta para encaixe diagonal sem parafusos (`54.0 × 7.2 mm`) + `J_WINCH_HUB` JST-XH 6P (`S6B-XH-A-1`)**
+   - Sub-placa compacta **`54.0 × 7.2 mm`** (`X = 36.0..90.0 mm`, `Y = 92.8..100.0 mm`) destacável da placa principal (aresta inferior completa de `100.0 mm`) por ranhura de `1.20 mm` (`Y = 91.6..92.8 mm`) e 2 abas (`X = 48..52` e `78..82`) com 10 micro-furos (`STAMP1..10`) em `Y = 92.20 mm`.
    - Os furos de montagem inferiores da placa principal (**`H3 = (4.5, 87.5)`** e **`H4 = (95.5, 87.5)`**) foram puxados para cima dentro da placa principal (`Y <= 91.6 mm`), eliminando as abas nos cantos e deixando a aresta inferior contínua e limpa.
-   - Mantém exatamente o furo **M3 (`H_HALL`) em `(54.0, 96.4)`** e o sensor Hall omnipolar contínuo **`DRV5033FAQDBZR` (`U_HALL`, 30 kHz, open-drain, ±3.5 mT) em `(86.5, 96.4)`**.
+   - **Montagem 45° sem parafusos no guincho compacto (`01_Chassi_Guincho_V2`)**: a sub-placa desliza a **45°** numa calha cativa em C imprimível a **0% de suportes**, sem furo M3 nem parafusos, ficando 100% dentro da face lateral do chassi (`u_max = 160.4 mm <= 168.5 mm`) com **`U_HALL` (`DRV5033FAQDBZR`, `(72.0, 96.4)`)** alinhado ao centro do íman `Ø 11.0 × 2.5 mm` do tambor (`r = 24.0 mm, θ = -45°`).
    - Integra headers para os dois servos da assembly do guincho (**`SRV_WIN`** e **`SRV_RCK`**), condensador de desacoplamento `C_SRV` (22uF) e conector **`J_WINCH_SUB`** (1×6 pins, 2.54 mm) ligado ao **`J_WINCH_HUB` (`JST S6B-XH-A-1`, P2.50 mm a 90° voltado para sul em `X=14.5..27.0, Y=81.8`)** na placa principal por **um único cabo de 6 fios**.
    - **Correção crítica de pinagem na V2**: o footprint `U_HALL` foi corrigido para o pinout oficial Texas Instruments SOT-23 (`DBZ`) do `DRV5033FAQDBZR` (`Pin 1 = 3V3`, `Pin 2 = OUT`, `Pin 3 = GND`).
 3. **Headers de Expansão para Pinos Livres (`J_EXP_WS` + `J_EXP_C6`)**
@@ -133,11 +133,11 @@ Para dispensar o Power Module externo e monitorizar **célula a célula** bateri
 ## 5. Verificação & Ficheiros Gerados
 
 - **ERC Esquemático (`kicad-cli sch erc --severity-all`)**:
-  - **`0 errors`** (todas as **123 instâncias, 416 pinos e 96 nets** mapeados com paridade total em [`Dual_ESP_Carrier_V2.kicad_sch`](./Dual_ESP_Carrier_V2.kicad_sch)).
+  - **`0 errors`** (todas as **122 instâncias, 416 pinos e 96 nets** mapeados com paridade total em [`Dual_ESP_Carrier_V2.kicad_sch`](./Dual_ESP_Carrier_V2.kicad_sch)).
 - **DRC PCB + Paridade com Esquemático (`kicad-cli pcb drc --schematic-parity --refill-zones`)**:
   - **`0 errors`**
   - **`0 unconnected pads`**
-  - **`0 Footprint errors`** (paridade 100% entre PCB e esquemático, incluindo os pinos `<NC>` com `no_connect` — entre eles `~RESET` e `DIO1..DIO5` do `U_LORA`, `OUT` do `U_WDIR`, `OSCO`/`~INT` do `U_WCNT`, `IO14` pino 22 do `U_C6` — e furos `H1..H4`, `H_HALL`, `STAMP1..STAMP25`; `0 silk_edge_clearance` com o logótipo `B.SilkS` relocalizado)
+  - **`0 Footprint errors`** (paridade 100% entre PCB e esquemático, incluindo os pinos `<NC>` com `no_connect` — entre eles `~RESET` e `DIO1..DIO5` do `U_LORA`, `OUT` do `U_WDIR`, `OSCO`/`~INT` do `U_WCNT`, `IO14` pino 22 do `U_C6` — e furos `H1..H4`, `STAMP1..STAMP20`; `0 silk_edge_clearance` com o logótipo `B.SilkS` relocalizado)
   - Sem trilhos soltos (`0 track_dangling`), sem vias soltas (`0 via_dangling`), sem sobreposição de courtyards (`0 courtyards_overlap`) e sem pontes de máscara de solda (`0 solder_mask_bridge`).
 - **Auditoria DFM (`hardware/audit_dfm.py --assembly smd-reflow`)**:
   - **`0 DANGER`**, `4 WARNING` (apenas ranhuras `J_USBC:SH` `0.65mm` aceites na JLCPCB), `10 INFO` (`hole_to_hole` e `trace_geometry` = **PASS**).
@@ -170,7 +170,7 @@ Todos os ficheiros prontos para upload encontram-se em [`jlcpcb_pcba/`](./jlcpcb
    - **PCBA Type**: **Economic / Standard PCBA** conforme indicado na cotação JLCPCB para os módulos `ESP32-C6-WROOM-1-N8` e `Ra-02` e soldadura THT mista de `JOY1` e das patilhas de `J_USBC`.
    - **Já incluídos de fábrica na montagem JLCPCB (`BOM.csv` + `CPL.csv`)**:
      - **`U_C6`** (`ESP32-C6-WROOM-1-N8`, **LCSC `C5366877`**): MCU escravo onboard montado na face Top (com zona *keepout* livre sob a antena PCB).
-     - **`U_LORA`** (`Ai-Thinker Ra-02`, SX1278 433 MHz, **LCSC `C90039`**) + **`C_LORA`** (`100nF`, **LCSC `C49678`**): rádio LoRa onboard com conector coaxial **IPEX / U.FL** integrado na face Top *(usar pigtail IPEX→SMA; **nunca alimentar ou transmitir sem antena 433 MHz ligada ao U.FL**)*.
+     - **`U_LORA`** (`Ai-Thinker Ra-02`, SX1278 433 MHz, **LCSC `C90039`**) + **`C_LORA`** (`100nF`, **LCSC `C49678`**): rádio LoRa onboard com conector coaxial **IPEX / U.FL** integrado na face Top *(usar pigtail IPEX1→RP-SMA fêmea + antena 433 MHz reta fixa RP-SMA macho — distinto do SMA do GPS para evitar troca na montagem; **nunca alimentar ou transmitir sem antena 433 MHz ligada ao U.FL**)*.
      - **`U_LDO`** (`LDL1117S33R`, SOT-223, **LCSC `C435835`**) + **`D_LDO_USB` / `D_LDO_5V` / `D_WS_5V`** (`B5819W`, **LCSC `C8598`**), `22uF` (`C_LDO_IN`, `C_LDO_OUT`, `C_C6_VDD`), `1uF` (`C_C6_EN`, `C28323`), `R_C6_EN` / `R_IO8_PU` (`10k`).
      - **`D_USB` / `D_SOL`** (`SS34` 3A/40V SMA, **LCSC `C8678`**) + **`R_ISET`** (`120k`, **LCSC `C17436`**).
      - **`JOY1`** (`RKJXV122400R`, Alps THT na face Top, **LCSC `C918854`**): joystick PS5 completo montado de fábrica.
@@ -204,5 +204,8 @@ Todos os ficheiros prontos para upload encontram-se em [`jlcpcb_pcba/`](./jlcpcb
 - **`J_BAL_MOT`** (`PinHeader 1×7` em ângulo reto **90° lateral**, 2.54 mm) — Balanceamento LiPo Motor 3S–6S na borda esquerda junto aos botões (`GND` em baixo, `1S..6S` a subir)
 - **`J1` / `J2`** (1×9, 2.54 mm) — Waveshare ESP32-C6-LCD-1.47 (Master, Front side em 2× sockets fêmea 1×9, `36.37 × 20.32 mm` — 100% compatível pino-a-pino; nota: a Waveshare recomenda brilho contínuo do backlight <= 50%)
 - **`J6`** (1×7, 2.54 mm) — GPS Quectel LC29H (Back side)
-- **Antena LoRa**: Pigtail coaxial **IPEX (U.FL) → SMA fêmea** ligado diretamente à ficha U.FL do módulo **`U_LORA` (`Ra-02`)** na face Top.
+- **Antena LoRa (cadeia RF completa em 2 troços no Rover)**:
+  1. **Pigtail interno na caixa**: coaxial **IPEX1 (U.FL) → RP-SMA fêmea bulkhead (pino central)** ligado à ficha U.FL do `U_LORA` (`Ra-02`) até ao furo `LORA 433` da caixa `C.A.T.A.P.U.L.T.`.
+  2. **Cabo extensão Caixa ↔ Casco (Rover)**: coaxial **RG316 ~200 mm RP-SMA macho (90° ou reto, furo central) → RP-SMA fêmea bulkhead com O-ring (pino central)** montado no apoio estanque do casco (`Q1`).
+  3. **Antena 433 MHz**: **TE `ANT-433-CW-QW` reta fixa (~173 mm, sem dobradiça) RP-SMA macho (furo central)** no topo do casco *(ou direta na caixa na Base; RP-SMA propositado para não trocar com o SMA do GPS)*.
 - **Headers 2.54 mm** — Bloco **`3×5` em ângulo reto 90° (3 filas sobrepostas `- / + / S`)** na borda esquerda para `ESC`, `RUD`, `WIN`, `RCK`, `STRB` (ex.: strip `3×40` a 90° cortado a 5 colunas), **`J_EXP_WS`** (`1×6` vertical expansão Waveshare), **`J_EXP_C6`** (`1×5` vertical expansão C6), `J_PWR_ESP` (`1×2` vertical `5V AUX`) e na sub-placa `J_WINCH_SUB` (`1×6`), `SRV_WIN` (`1×3`), `SRV_RCK` (`1×3`).

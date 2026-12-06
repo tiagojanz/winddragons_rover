@@ -1,4 +1,4 @@
-ERC report (2026-12-01T18:21:30, Encoding UTF8)
+ERC report (2026-12-01T21:28:27, Encoding UTF8)
 Report includes: Errors, Warnings, Exclusions
 
 ***** Sheet /
@@ -284,9 +284,6 @@ Report includes: Errors, Warnings, Exclusions
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Connector_JST'
     ; warning
     @(680.72 mm, 284.48 mm): Símbolo J_SW_EXT [Conn_01x02_L]
-[footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'MountingHole'
-    ; warning
-    @(680.72 mm, 563.88 mm): Símbolo H_HALL [MountingHole]
 [footprint_link_issues]: A configuração atual não inclui a biblioteca de footprints 'Capacitor_SMD'
     ; warning
     @(688.34 mm, 78.74 mm): Símbolo C_VIN [C_Vert]
@@ -372,7 +369,7 @@ Report includes: Errors, Warnings, Exclusions
     ; warning
     @(807.72 mm, 182.88 mm): Símbolo J_LIPO_2S [Conn_01x03_L]
 
- ** ERC messages: 123  Errors 0  Warnings 123
+ ** ERC messages: 122  Errors 0  Warnings 122
 
  ** Ignored checks:
     - Global label only appears once in the schematic

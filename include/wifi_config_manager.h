@@ -435,9 +435,11 @@ public:
     if (pass)
       _apPass = pass;
 
-    WiFi.mode(WIFI_AP);
+    WiFi.setAutoReconnect(false);
+    WiFi.disconnect(true, false);
     delay(50);
-    WiFi.disconnect(false);
+    WiFi.mode(WIFI_AP);
+    WiFi.setSleep(false);
     delay(50);
 
     // IP padrão 192.168.4.1

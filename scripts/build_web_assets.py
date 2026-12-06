@@ -1093,6 +1093,11 @@ function pollGlobalStatus() {
       if (baseMacEl && (data.station_id || data.mac_address)) {
         baseMacEl.innerText = data.station_id || data.mac_address;
       }
+      const roverMac = data.mac_address || (data.wifi && data.wifi.mac);
+      const cfgMacInp = document.getElementById('cfg_mac');
+      if (cfgMacInp && roverMac && (!cfgMacInp.value || cfgMacInp.value.startsWith('--'))) {
+        cfgMacInp.value = roverMac;
+      }
       const baseNameEl = document.getElementById('baseStationName');
       if (baseNameEl && data.station_name) {
         baseNameEl.innerText = data.station_name;
@@ -3200,8 +3205,24 @@ function zeroAnchorCounter() {
 }
 
 function sendEmergencyStop() {
-  setThrottle(0);
-  setRudder(0);
+  if (typeof _roverSliderTimer !== 'undefined' && _roverSliderTimer) {
+    clearTimeout(_roverSliderTimer);
+    _roverSliderTimer = null;
+  }
+  isUserDraggingThr = false;
+  isUserDraggingRud = false;
+  curThr = 0;
+  curRud = 0;
+  const thr = document.getElementById('throttleSlider');
+  const rud = document.getElementById('rudderSlider');
+  if (thr) thr.value = 0;
+  if (rud) rud.value = 0;
+  const tv = document.getElementById('thrVal');
+  const rv = document.getElementById('rudVal');
+  if (tv) tv.innerText = '0%';
+  if (rv) rv.innerText = '0%';
+  if (typeof drawJoystickPad === 'function') drawJoystickPad(0, 0);
+  if (typeof updateJoyBadge === 'function') updateJoyBadge(0, 0);
   sendAction(2);
 }
 
@@ -3546,6 +3567,24 @@ CONFIG_CONTENT = """
         <label class="stat-label">Tipo de Equipamento:</label>
         <input type="text" disabled value="WindDragons Autonomous Surface Rover / Buoy" style="background:#0b1120;color:var(--muted);cursor:not-allowed;">
         <small style="color:var(--muted);font-size:0.75rem;margin-top:4px;display:block;">Hardware: ESP32-C6 + ST7789 1.47" + LoRa SX1278 + MicroSD</small>
+      </div>
+    </div>
+    <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--card-border);display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+      <div class="form-group" style="flex:1;min-width:240px;margin-bottom:0;">
+        <label class="stat-label" for="cfg_mac"><i class="fa-solid fa-fingerprint"></i> Endereço MAC de Hardware (Wi-Fi / Portal WindDragons):</label>
+        <div style="display:flex;gap:6px;margin-top:6px;">
+          <input type="text" id="cfg_mac" readonly value="--:--:--:--:--:--" style="margin-top:0;font-family:monospace;font-size:1.05rem;font-weight:700;letter-spacing:0.06em;color:var(--primary);background:var(--stat-box-bg);cursor:text;">
+          <button type="button" onclick="copyRoverMac()" class="btn btn-secondary" style="padding:0 14px;white-space:nowrap;font-size:0.85rem;" title="Copiar Endereço MAC">
+            <i class="fa-regular fa-copy"></i> Copiar
+          </button>
+        </div>
+        <small style="color:var(--muted);font-size:0.75rem;margin-top:4px;display:block;">
+          Identificador único de hardware utilizado para associar este Rover na Base Station e no portal WindDragons.
+        </small>
+      </div>
+      <div id="roverMacQrBox" style="text-align:center;flex-shrink:0;">
+        <img id="roverMacQr" src="/api/mac/qr.svg" alt="QR Code MAC Address" width="96" height="96" style="border-radius:10px;display:block;margin:0 auto;" onerror="document.getElementById('roverMacQrBox').style.display='none';">
+        <div style="font-size:0.7rem;color:var(--muted);margin-top:4px;"><i class="fa-solid fa-qrcode"></i> QR MAC</div>
       </div>
     </div>
   </div>
@@ -4188,6 +4227,33 @@ function showStatus(msg, isErr = false) {
   d.style.color = isErr ? '#fecaca' : '#a7f3d0';
   d.innerHTML = (isErr ? '<i class="fa-solid fa-triangle-exclamation"></i> ' : '<i class="fa-solid fa-circle-check"></i> ') + msg;
   setTimeout(() => { d.style.display = 'none'; }, 4000);
+}
+
+function fallbackCopyInput(inputEl, onSuccess) {
+  try {
+    inputEl.focus();
+    inputEl.select();
+    inputEl.setSelectionRange(0, 99999);
+    if (document.execCommand('copy')) { onSuccess(); return; }
+  } catch (e) {}
+  showStatus('Selecione e copie o MAC manualmente: ' + inputEl.value, true);
+}
+function copyRoverMac() {
+  const el = document.getElementById('cfg_mac');
+  const val = el ? el.value.trim() : '';
+  if (!val || val.startsWith('--')) {
+    showStatus('Endereço MAC ainda não disponível.', true);
+    return;
+  }
+  const onCopied = () => {
+    if (typeof showToast === 'function') showToast('MAC Address copiado: ' + val);
+    showStatus('MAC Address copiado: ' + val);
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(val).then(onCopied).catch(() => fallbackCopyInput(el, onCopied));
+  } else {
+    fallbackCopyInput(el, onCopied);
+  }
 }
 
 function updateRackBadge(inv) {
@@ -4874,6 +4940,9 @@ function loadConfig() {
         document.getElementById('cfg_id').value = data.rover_id || 1;
         updateIdPreview(data.rover_id || 1);
       }
+      if (data.mac_address && document.getElementById('cfg_mac')) {
+        document.getElementById('cfg_mac').value = data.mac_address;
+      }
       if (document.getElementById('cfg_bright')) {
         document.getElementById('cfg_bright').value = data.screen_brightness ?? 80;
         const dVal = document.getElementById('brightDisplayVal');
@@ -5488,17 +5557,37 @@ function scanNetworks() {
         tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--yellow);">Nenhuma rede encontrada. Tente novamente.</td></tr>';
         return;
       }
-      let html = '';
+      tbody.innerHTML = '';
       networks.forEach(n => {
-        const lockIcon = n.secure ? '<i class="fa-solid fa-lock" style="color:var(--yellow);"></i> Protegida' : '<i class="fa-solid fa-lock-open" style="color:var(--muted);"></i> Aberta';
-        html += '<tr>';
-        html += '<td><strong>' + n.ssid + '</strong></td>';
-        html += '<td>' + n.rssi + ' dBm</td>';
-        html += '<td>' + lockIcon + '</td>';
-        html += '<td><button onclick="openConnectModal(\\'' + n.ssid + '\\')" class="btn btn-primary" style="padding:4px 10px;font-size:0.75rem;"><i class="fa-solid fa-plug"></i> Conectar</button></td>';
-        html += '</tr>';
+        const tr = document.createElement('tr');
+
+        const tdSsid = document.createElement('td');
+        const strong = document.createElement('strong');
+        strong.textContent = n.ssid;
+        tdSsid.appendChild(strong);
+        tr.appendChild(tdSsid);
+
+        const tdRssi = document.createElement('td');
+        tdRssi.textContent = n.rssi + ' dBm';
+        tr.appendChild(tdRssi);
+
+        const tdSec = document.createElement('td');
+        tdSec.innerHTML = n.secure
+          ? '<i class="fa-solid fa-lock" style="color:var(--yellow);"></i> Protegida'
+          : '<i class="fa-solid fa-lock-open" style="color:var(--muted);"></i> Aberta';
+        tr.appendChild(tdSec);
+
+        const tdAct = document.createElement('td');
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-primary';
+        btn.style.cssText = 'padding:4px 10px;font-size:0.75rem;';
+        btn.innerHTML = '<i class="fa-solid fa-plug"></i> Conectar';
+        btn.addEventListener('click', () => openConnectModal(n.ssid));
+        tdAct.appendChild(btn);
+        tr.appendChild(tdAct);
+
+        tbody.appendChild(tr);
       });
-      tbody.innerHTML = html;
     })
     .catch(() => {
       status.style.display = 'none';
@@ -5525,13 +5614,14 @@ function submitConnect(e) {
   fetch('/api/wifi/save', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ssid: ssid, pass: pass })
+    body: JSON.stringify({ ssid: ssid, password: pass })
   })
   .then(r => r.json())
   .then(res => {
     showToast(res.msg || 'Rede guardada!');
     loadSavedNetworks();
-  });
+  })
+  .catch(() => showToast('Erro ao guardar rede Wi-Fi.'));
 }
 
 function loadSavedNetworks() {
@@ -6511,8 +6601,14 @@ function sendAction(a) {
 }
 
 function sendEmergencyStop() {
-  setThrottle(0);
-  setRudder(0);
+  const thr = document.getElementById('throttleSlider');
+  const rud = document.getElementById('rudderSlider');
+  if (thr) thr.value = 0;
+  if (rud) rud.value = 0;
+  const tv = document.getElementById('thrVal');
+  const rv = document.getElementById('rudVal');
+  if (tv) tv.innerText = '0%';
+  if (rv) rv.innerText = '0%';
   sendAction(2);
 }
 
@@ -8048,6 +8144,8 @@ BASE_MISSION_CONTENT = """
   gap: 6px;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
   padding: 2px 0;
   flex: 1;
   min-width: 0;
@@ -8066,6 +8164,7 @@ BASE_MISSION_CONTENT = """
   align-items: center;
   gap: 6px;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.15s ease;
   min-height: 36px;
   user-select: none;
@@ -8184,6 +8283,10 @@ BASE_MISSION_CONTENT = """
 }
 .map-hud-bar::-webkit-scrollbar { display: none; }
 .hud-select {
+  width: auto;
+  min-width: 86px;
+  flex-shrink: 0;
+  margin-top: 0;
   background: #090e1a;
   color: var(--primary);
   font-weight: 700;
@@ -8505,6 +8608,9 @@ BASE_MISSION_CONTENT = """
 
 /* Responsive tweaks for phones */
 @media (max-width: 640px) {
+  .mission-top-bar { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 10px; }
+  .mission-top-meta { width: 100%; justify-content: space-between; }
+  .fleet-scroll { width: 100%; flex: none; flex-wrap: wrap; overflow-x: visible; }
   .mission-tabs { grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 3px; }
   .m-tab-btn { font-size: 0.68rem; padding: 6px 2px; min-height: 44px; }
   .m-tab-btn i { font-size: 0.95rem; }
@@ -8522,9 +8628,12 @@ BASE_MISSION_CONTENT = """
       <i class="fa-solid fa-sailboat"></i> R1 <span class="dot online"></span> <b>--%</b>
     </span>
   </div>
-  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+  <div class="mission-top-meta" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
     <span class="badge" id="topCircuitBadge" style="background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.35);color:var(--primary);font-size:0.75rem;text-transform:none;">
       <i class="fa-solid fa-route"></i> <span id="topCircuitText">Percurso de Regata</span>
+    </span>
+    <span class="badge" id="topTideBadge" onclick="syncBaseNoGoZones()" style="display:none;cursor:pointer;background:rgba(14,165,233,0.14);border:1px solid rgba(14,165,233,0.38);color:#38bdf8;font-size:0.74rem;text-transform:none;" title="Maré e Zonas Interditas (clique para atualizar)">
+      🌊 --
     </span>
     <button type="button" class="state-pill-btn" id="stateBadgePill" onclick="toggleStateModal()" title="Toque para mudar o Estado da Base">
       <i class="fa-solid fa-flag"></i> <span id="topStateText">STORAGE</span> <i class="fa-solid fa-chevron-down" style="font-size:0.7rem;margin-left:2px;"></i>
@@ -8753,13 +8862,20 @@ BASE_MISSION_CONTENT = """
   <div class="card">
     <div class="card-title">
       <span><i class="fa-solid fa-compass"></i> Modos de Navegação & Segurança</span>
+      <span id="cmdHomeBadge" class="badge" style="background:rgba(100,116,139,0.25);color:var(--muted);border:1px solid var(--card-border);font-size:0.7rem;">HOME RTL: --</span>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;">
+      <button type="button" onclick="sendAction(2)" class="btn" style="background:#475569;color:#fff;padding:12px 10px;">
+        <i class="fa-solid fa-pause"></i> IDLE / Parar
+      </button>
       <button type="button" onclick="sendAction(1)" class="btn" style="background:#0284c7;color:#fff;padding:12px 10px;">
         <i class="fa-solid fa-location-crosshairs"></i> Hold Station
       </button>
       <button type="button" onclick="sendAction(7)" class="btn" style="background:#7c3aed;color:#fff;padding:12px 10px;">
         <i class="fa-solid fa-house"></i> RTL (Regresso)
+      </button>
+      <button type="button" onclick="sendAction(19)" class="btn" style="background:#0d9488;color:#fff;padding:12px 10px;">
+        <i class="fa-solid fa-house-flag"></i> Definir Home (RTL)
       </button>
       <button type="button" onclick="sendAction(10)" class="btn btn-secondary" style="padding:12px 10px;">
         <i class="fa-solid fa-gamepad"></i> Modo Manual
@@ -8964,6 +9080,11 @@ BASE_MISSION_CONTENT = """
         <span style="font-size:1rem;font-weight:700;"><i class="fa-solid fa-rocket"></i> Go</span>
         <span style="font-size:0.75rem;color:var(--muted);margin-top:2px;">In mission (Ativo)</span>
       </button>
+
+      <button type="button" onclick="sendAllRtl()" id="btnStateRTL_ALL" class="btn" style="display:flex;flex-direction:column;align-items:flex-start;padding:12px;background:rgba(124,58,237,0.22);color:#fff;border:1px solid #8b5cf6;">
+        <span style="font-size:1rem;font-weight:700;"><i class="fa-solid fa-house"></i> Return Home</span>
+        <span style="font-size:0.75rem;color:#ddd6fe;margin-top:2px;">Recolher todas as bóias (RTL)</span>
+      </button>
     </div>
   </div>
 
@@ -9043,6 +9164,9 @@ BASE_MISSION_CONTENT = """
       <button type="button" onclick="setState('GO')" class="btn" style="background:#047857;color:#fff;justify-content:flex-start;padding:12px;">
         <i class="fa-solid fa-rocket"></i> <strong>GO</strong> &mdash; In mission (Ativo)
       </button>
+      <button type="button" onclick="sendAllRtl()" class="btn" style="background:#6d28d9;color:#fff;justify-content:flex-start;padding:12px;">
+        <i class="fa-solid fa-house"></i> <strong>RETURN HOME</strong> &mdash; Recolher todas as bóias (RTL)
+      </button>
     </div>
   </div>
 </div>
@@ -9107,6 +9231,11 @@ let targetLines = {};
 let circuitBuoyMarkers = {};
 let circuitCourseLine = null;
 let hasCenteredInitial = false;
+let noGoLayerGroup = null;
+let lastNoGoRev = -1;
+let noGoZonesCache = [];
+let roverRouteLines = {};
+let roverRouteWps = {};
 
 // --- GESTÃO DE ABAS / TABS ---
 function switchMissionTab(tabId) {
@@ -9246,11 +9375,25 @@ function sendActuators() {
   fetch('/api/control/actuator', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({throttle: t, rudder: r})
+    body: JSON.stringify({rover_id: selectedRoverId, throttle: t, rudder: r})
   });
 }
 
 function sendAction(a) {
+  if (_baseSliderTimer) {
+    clearTimeout(_baseSliderTimer);
+    _baseSliderTimer = null;
+  }
+  if ([1, 2, 3, 4, 7, 10].includes(a)) {
+    const thr = document.getElementById('throttleSlider');
+    const rud = document.getElementById('rudderSlider');
+    if (thr) thr.value = 0;
+    if (rud) rud.value = 0;
+    const tv = document.getElementById('thrVal');
+    const rv = document.getElementById('rudVal');
+    if (tv) tv.innerText = '0%';
+    if (rv) rv.innerText = '0%';
+  }
   fetch('/api/control/action', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
@@ -9261,10 +9404,37 @@ function sendAction(a) {
 }
 
 function sendEmergencyStop() {
-  setThrottle(0);
-  setRudder(0);
+  if (_baseSliderTimer) {
+    clearTimeout(_baseSliderTimer);
+    _baseSliderTimer = null;
+  }
+  const thr = document.getElementById('throttleSlider');
+  const rud = document.getElementById('rudderSlider');
+  if (thr) thr.value = 0;
+  if (rud) rud.value = 0;
+  const tv = document.getElementById('thrVal');
+  const rv = document.getElementById('rudVal');
+  if (tv) tv.innerText = '0%';
+  if (rv) rv.innerText = '0%';
   sendAction(2); // ACTION_STOP
   showToast('🛑 PARAGEM DE EMERGÊNCIA ENVIADA!', true);
+}
+
+function sendAllRtl() {
+  if (!confirm('Ativar RETURN HOME (RTL) para TODAS as bóias da frota?')) return;
+  fetch('/api/control/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 7, rover_id: 255 })
+  })
+  .then(r => r.json())
+  .then(res => {
+    const m = document.getElementById('stateModal');
+    if (m) m.style.display = 'none';
+    showToast(res.msg || 'RETURN HOME (RTL) enviado para todas as bóias!');
+    loadAllData();
+  })
+  .catch(() => showToast('Erro ao enviar Return Home para a frota', true));
 }
 
 // ============================================================================
@@ -9385,6 +9555,8 @@ function initMap() {
     }, () => {}, { timeout: 3000, enableHighAccuracy: false });
   }
 
+  noGoLayerGroup = L.layerGroup().addTo(map);
+  fetchBaseNoGoZones();
   loadAllData();
 }
 
@@ -9765,12 +9937,84 @@ function createTargetIconHtml(rover) {
   return `<div class=\"target-pin\" title=\"Alvo ${code}\">🎯</div>`;
 }
 
-function sendNewCoordinates(roverId, lat, lng) {
+function syncBaseNoGoZones() {
+  fetch('/api/no-go-zones/sync', { method: 'POST' })
+    .then(r => r.json())
+    .then(() => {
+      showToast('🌊 A sincronizar maré e zonas interditas com o Portal...');
+      setTimeout(() => { fetchBaseNoGoZones(); loadAllData(); }, 1500);
+    })
+    .catch(() => showToast('⚠️ Erro ao pedir sincronização ao servidor', true));
+}
+
+function renderNoGoZonesOnFleetMap(zones) {
+  if (!map) return;
+  if (!noGoLayerGroup) noGoLayerGroup = L.layerGroup().addTo(map);
+  noGoLayerGroup.clearLayers();
+  if (!Array.isArray(zones) || zones.length === 0) return;
+
+  zones.forEach(z => {
+    if (!Array.isArray(z.polygon) || z.polygon.length < 3) return;
+    const isAct = !!z.active_now;
+    const poly = L.polygon(z.polygon, {
+      color: isAct ? '#ef4444' : '#10b981',
+      weight: isAct ? 2.5 : 1.8,
+      fillColor: isAct ? '#ef4444' : '#10b981',
+      fillOpacity: isAct ? 0.34 : 0.12,
+      dashArray: isAct ? null : '5, 5'
+    }).addTo(noGoLayerGroup);
+    const tideRule = z.is_tidal ? ('Maré mín.: ' + Number(z.min_safe_tide_m || 0).toFixed(2) + 'm') : 'Permanente';
+    const stTxt = isAct ? '<b style=\"color:#ef4444\">INTERDITA AGORA</b>' : '<b style=\"color:#10b981\">Navegável</b>';
+    poly.bindPopup(`<b>${z.name || 'Zona'}</b><br>${stTxt}<br><small>${tideRule} • Margem ${Number(z.buffer_m || 0).toFixed(0)}m</small>`);
+  });
+}
+
+function fetchBaseNoGoZones() {
+  fetch('/api/no-go-zones')
+    .then(r => r.json())
+    .then(data => {
+      if (data && Array.isArray(data.zones)) {
+        noGoZonesCache = data.zones;
+        if (typeof data.rev === 'number') lastNoGoRev = data.rev;
+        renderNoGoZonesOnFleetMap(noGoZonesCache);
+      }
+    })
+    .catch(() => {});
+}
+
+function updateRoverRouteDisplay(rov) {
+  if (!map) return;
+  const id = rov.id;
+  if (roverRouteLines[id]) { map.removeLayer(roverRouteLines[id]); delete roverRouteLines[id]; }
+  if (roverRouteWps[id]) { roverRouteWps[id].forEach(m => map.removeLayer(m)); delete roverRouteWps[id]; }
+
+  if (!rov.route_active || !Array.isArray(rov.route_waypoints) || rov.route_waypoints.length < 2) return;
+  const coords = [];
+  if (rov.lat || rov.lng) coords.push([rov.lat, rov.lng]);
+  const wIdx = rov.route_wp_idx || 0;
+  for (let i = wIdx; i < rov.route_waypoints.length; i++) {
+    coords.push(rov.route_waypoints[i]);
+  }
+  if (coords.length >= 2) {
+    roverRouteLines[id] = L.polyline(coords, { color: '#10b981', weight: 3.5, opacity: 0.9 }).addTo(map);
+  }
+  const markers = [];
+  for (let i = wIdx; i < rov.route_waypoints.length - 1; i++) {
+    const m = L.circleMarker(rov.route_waypoints[i], {
+      radius: 5, color: '#ffffff', weight: 2, fillColor: '#10b981', fillOpacity: 1
+    }).addTo(map).bindTooltip('Desvio WP ' + (i + 1));
+    markers.push(m);
+  }
+  roverRouteWps[id] = markers;
+}
+
+function sendNewCoordinates(roverId, lat, lng, force = false) {
   const body = {
     rover_id: roverId,
     action: 6, // ACTION_NAVIGATE
     lat: parseFloat(lat.toFixed(6)),
-    lng: parseFloat(lng.toFixed(6))
+    lng: parseFloat(lng.toFixed(6)),
+    force: !!force
   };
 
   fetch('/api/control/action', {
@@ -9778,15 +10022,29 @@ function sendNewCoordinates(roverId, lat, lng) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body)
   })
-  .then(r => r.json())
-  .then(res => {
-    showToast(`📡 R${roverId}: Alvo enviado (${lat.toFixed(5)}, ${lng.toFixed(5)})`);
+  .then(async r => ({ status: r.status, data: await r.json() }))
+  .then(({ status, data: res }) => {
+    if (status === 409 && res && res.requires_force) {
+      if (confirm((res.msg || 'Destino em zona interdita ativa!') + ' Deseja forçar a ida para este ponto mesmo assim?')) {
+        sendNewCoordinates(roverId, lat, lng, true);
+      } else {
+        showToast('⚠️ Navegação cancelada: destino em zona interdita (' + (res.zone || 'perigo') + ')', true);
+        loadAllData();
+      }
+      return;
+    }
+    if (res && res.detour) {
+      showToast(`🛡️ R${roverId}: Desvio seguro (${res.waypoints || 2} waypoints de contorno)`);
+    } else {
+      showToast(`📡 R${roverId}: Alvo enviado (${lat.toFixed(5)}, ${lng.toFixed(5)})`);
+    }
     const rov = currentRoversData.find(r => r.id === roverId);
     if (rov) {
       rov.target_lat = lat;
       rov.target_lng = lng;
       updateRoverTargetDisplay(rov);
     }
+    loadAllData();
   })
   .catch(() => showToast('⚠️ Erro ao enviar coordenadas', true));
 }
@@ -9809,6 +10067,18 @@ function sendHoldStation() {
 }
 
 function sendStopRover() {
+  if (_baseSliderTimer) {
+    clearTimeout(_baseSliderTimer);
+    _baseSliderTimer = null;
+  }
+  const thr = document.getElementById('throttleSlider');
+  const rud = document.getElementById('rudderSlider');
+  if (thr) thr.value = 0;
+  if (rud) rud.value = 0;
+  const tv = document.getElementById('thrVal');
+  const rv = document.getElementById('rudVal');
+  if (tv) tv.innerText = '0%';
+  if (rv) rv.innerText = '0%';
   fetch('/api/control/action', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -9857,6 +10127,7 @@ function updateRoverTargetDisplay(rov) {
         isDragging = false;
         document.getElementById('dragHint').style.display = 'none';
         const p = e.target.getLatLng();
+        if (selectedRoverId !== id) changeRover(id);
         sendNewCoordinates(id, p.lat, p.lng);
       });
 
@@ -10105,6 +10376,31 @@ function loadAllData(forceMapCenter = false) {
         topCircuitEl.innerText = (cId > 0 ? ('#' + cId + ' • ') : '') + cName;
       }
 
+      const tideBadge = document.getElementById('topTideBadge');
+      const ngMeta = data.no_go_zones_meta || null;
+      if (tideBadge) {
+        const hasTide = data.tide && data.tide.valid;
+        const activeZ = ngMeta ? (ngMeta.active || 0) : 0;
+        const totalZ = ngMeta ? (ngMeta.total || 0) : 0;
+        if (hasTide || totalZ > 0) {
+          tideBadge.style.display = 'inline-flex';
+          const tTxt = hasTide
+            ? ('🌊 ' + Number(data.tide.height_m || 0).toFixed(2) + 'm (' + (data.tide.status || '') + ')')
+            : '🌊 Sem maré';
+          const zTxt = totalZ > 0 ? (' • ' + activeZ + '/' + totalZ + ' interdita(s)') : '';
+          tideBadge.innerText = tTxt + zTxt;
+          tideBadge.style.borderColor = activeZ > 0 ? 'rgba(239,68,68,0.55)' : 'rgba(14,165,233,0.38)';
+          tideBadge.style.background = activeZ > 0 ? 'rgba(239,68,68,0.16)' : 'rgba(14,165,233,0.14)';
+          tideBadge.style.color = activeZ > 0 ? '#fca5a5' : '#38bdf8';
+        } else {
+          tideBadge.style.display = 'none';
+        }
+      }
+      if (ngMeta && typeof ngMeta.rev === 'number' && ngMeta.rev !== lastNoGoRev) {
+        lastNoGoRev = ngMeta.rev;
+        fetchBaseNoGoZones();
+      }
+
       // Dropdowns e Chips
       let chipHtml = '';
       let optHtml = '';
@@ -10122,12 +10418,23 @@ function loadAllData(forceMapCenter = false) {
       });
 
       const chipsEl = document.getElementById('fleetChipsBar');
-      if (chipsEl) {
-        chipsEl.innerHTML = chipHtml || '<span style="color:var(--muted);font-size:0.8rem;padding:4px 8px;">Sem rovers na frota</span>';
+      const finalChipHtml = chipHtml || '<span style="color:var(--muted);font-size:0.8rem;padding:4px 8px;">Sem rovers na frota</span>';
+      if (chipsEl && chipsEl.dataset.lastHtml !== finalChipHtml) {
+        const prevScroll = chipsEl.scrollLeft;
+        chipsEl.innerHTML = finalChipHtml;
+        chipsEl.dataset.lastHtml = finalChipHtml;
+        chipsEl.scrollLeft = prevScroll;
       }
+      const finalOptHtml = optHtml || '<option value="0">Sem Rovers</option>';
       ['mapRoverSelect', 'targetRoverSelect', 'batRoverSelect'].forEach(selId => {
         const el = document.getElementById(selId);
-        if (el) el.innerHTML = optHtml || '<option value="0">Sem Rovers</option>';
+        if (el) {
+          if (el.dataset.lastHtml !== finalOptHtml) {
+            el.innerHTML = finalOptHtml;
+            el.dataset.lastHtml = finalOptHtml;
+          }
+          if (selectedRoverId > 0) el.value = String(selectedRoverId);
+        }
       });
 
       // Atualiza HUD do Mapa
@@ -10170,6 +10477,14 @@ function loadAllData(forceMapCenter = false) {
         document.getElementById('curAnchor').innerText = sel.anchor_status !== undefined ? sel.anchor_status : 'retracted';
         document.getElementById('curDepth').innerText = (sel.anchor_depth_m || 0).toFixed(1) + ' m';
         document.getElementById('curRssi').innerText = (sel.rssi || 0) + ' dBm';
+        const cmdHomeEl = document.getElementById('cmdHomeBadge');
+        if (cmdHomeEl) {
+          const hmOk = !!sel.home_set;
+          cmdHomeEl.innerText = hmOk ? 'HOME RTL: OK' : 'HOME RTL: --';
+          cmdHomeEl.style.color = hmOk ? '#6ee7b7' : '#fcd34d';
+          cmdHomeEl.style.background = hmOk ? 'rgba(16,185,129,0.2)' : 'rgba(245,158,11,0.15)';
+          cmdHomeEl.style.borderColor = hmOk ? 'var(--green)' : 'var(--yellow)';
+        }
         const hdg = sel.heading_deg || 0;
         const dirs = ['N','NE','E','SE','S','SO','O','NO'];
         const cardDir = dirs[Math.round(((hdg % 360) + 360) % 360 / 45) % 8];
@@ -10288,6 +10603,18 @@ function loadAllData(forceMapCenter = false) {
             delete targetLines[k];
           }
         });
+        Object.keys(roverRouteLines).forEach(k => {
+          if (!activeRoverIds.has(String(k))) {
+            map.removeLayer(roverRouteLines[k]);
+            delete roverRouteLines[k];
+          }
+        });
+        Object.keys(roverRouteWps).forEach(k => {
+          if (!activeRoverIds.has(String(k))) {
+            roverRouteWps[k].forEach(m => map.removeLayer(m));
+            delete roverRouteWps[k];
+          }
+        });
 
         let validCoords = [];
         currentRoversData.forEach(r => {
@@ -10295,6 +10622,7 @@ function loadAllData(forceMapCenter = false) {
           const hasFix = (r.lat !== 0 || r.lng !== 0);
           if (!hasFix) {
             updateRoverTargetDisplay(r);
+            updateRoverRouteDisplay(r);
             return;
           }
 
@@ -10342,6 +10670,7 @@ function loadAllData(forceMapCenter = false) {
           }
 
           updateRoverTargetDisplay(r);
+          updateRoverRouteDisplay(r);
         });
 
         const hasCircuitCoords = (currentCircuitBuoys || []).some(b => b.lat || b.lng);
@@ -11114,7 +11443,7 @@ ROVER_CFG_MENU_CONTENT = """
         <span class="badge" style="background:#1e3a8a;color:#bfdbfe;">SISTEMA</span>
       </div>
       <p style="color:var(--muted);font-size:0.86rem;margin-bottom:12px;">
-        ID do Rover (1 a 254), Brilho do ecrã LCD ST7789 (5% a 100%) e Nome/Password do Ponto de Acesso Wi-Fi local (AP).
+        ID do Rover (1 a 254), Endereço MAC de hardware, Brilho do ecrã LCD ST7789 (5% a 100%) e Nome/Password do Ponto de Acesso Wi-Fi local (AP).
       </p>
     </div>
     <div style="color:#60a5fa;font-weight:800;font-size:0.9rem;display:flex;align-items:center;justify-content:space-between;">

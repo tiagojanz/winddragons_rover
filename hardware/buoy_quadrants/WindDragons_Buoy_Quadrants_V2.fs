@@ -11,10 +11,12 @@ RUDDER_GEAR::import(path : "95345844bc45dd6f1a0c4c29", version : "f61c170097c5be
  * 26T + 52T herringbone rudder gears live from "rudder gear" (95345844bc45dd6f1a0c4c29).
  *
  * Quadrants Produced:
- *   01_Quadrante_Bateria : +X/+Y quadrant (untouched clean battery bay)
- *   02_Quadrante_Ancora  : +X/-Y quadrant (existing anchor winch mount preserved)
- *   03_Quadrante_Placa   : -X/+Y quadrant (custom raised cradle for Carrier_V1_Case_3D 107.6x107.6x50 mm)
- *   04_Quadrante_Motor   : -X/-Y quadrant (wide Ø23.6 mm waterproof standpipe + guided -25 deg sliding rail base & M3 jacking screw wall)
+ *   01_Quadrante_Bateria : +X/+Y quadrant (raised -18 deg cradle for Carrier_V1_Case_3D + waterproof LoRa RP-SMA antenna boss)
+ *   02_Quadrante_Ancora  : +X/-Y quadrant (Compact Winch V2 captive 22.6 deg dovetail rail)
+ *   03_Quadrante_Placa   : -X/+Y quadrant (clean open battery bay)
+ *   04_Quadrante_Motor   : -X/-Y quadrant (wide Ø23.6 mm waterproof standpipe + guided -45 deg sliding rail base & M3 jacking screw wall)
+ *   All 4 quadrants share symmetric bulkhead walls (4.0 mm default), 28 mm upper sloped seam band with 45-deg
+ *   anti-warp L-flange rib, continuous male/female tongue-and-groove alignment, and 2x concentric M4 seam bolts.
  *
  * Printable Quick-Release Motor/Rudder Parts (1:2 overdrive: 52T servo -> 26T shaft for 360 deg from 180 deg servo):
  *   05_Engrenagem_26T_V2        : Permanent 26T herringbone gear on standpipe (self-retained by 52T double-helix + spigot)
@@ -37,6 +39,21 @@ export const SEAL_INT_BOUNDS   = { (millimeter) : [-0.2, 0.1, 0.4] } as LengthBo
 export const WELL_ID_BOUNDS    = { (millimeter) : [104.0, 134.0, 138.0] } as LengthBoundSpec;
 export const WELL_LIFT_BOUNDS  = { (millimeter) : [0.0, 20.0, 25.0] } as LengthBoundSpec;
 export const WELL_WALL_BOUNDS  = { (millimeter) : [80.0, 85.0, 125.0] } as LengthBoundSpec;
+export const ANT_RAD_BOUNDS    = { (millimeter) : [138.0, 148.0, 175.0] } as LengthBoundSpec;
+export const ANT_BORE_BOUNDS   = { (millimeter) : [6.2, 6.5, 7.0] } as LengthBoundSpec;
+export const BULKHEAD_T_BOUNDS = { (millimeter) : [3.0, 4.0, 5.0] } as LengthBoundSpec;
+export const SEAM_BAND_BOUNDS  = { (millimeter) : [22.0, 28.0, 36.0] } as LengthBoundSpec;
+export const SEAM_CLR_BOUNDS   = { (millimeter) : [0.10, 0.20, 0.40] } as LengthBoundSpec;
+
+export enum AntennaMountQuad
+{
+    annotation { "Name" : "Q1 Electronics Cradle (+X/+Y, 45 deg)" }
+    Q1_ELECTRONICS,
+    annotation { "Name" : "Q3 Orange Bay (-X/+Y, 135 deg)" }
+    Q3_ORANGE,
+    annotation { "Name" : "None (Disabled)" }
+    NONE
+}
 
 annotation { "Feature Type Name" : "WindDragons Buoy Quadrants V2" }
 export const windDragonsBuoyQuadrantsV2 = defineFeature(function(context is Context, id is Id, definition is map)
@@ -86,6 +103,30 @@ export const windDragonsBuoyQuadrantsV2 = defineFeature(function(context is Cont
 
         annotation { "Name" : "Use Compact Winch V2 Dovetail Rail (Q2)", "Default" : true }
         definition.useCompactWinchV2 is boolean;
+
+        annotation { "Name" : "LoRa RP-SMA Antenna Boss Quadrant", "Default" : AntennaMountQuad.Q1_ELECTRONICS }
+        definition.antennaQuad is AntennaMountQuad;
+
+        annotation { "Name" : "LoRa Antenna Boss Radial Distance" }
+        isLength(definition.antRadius, ANT_RAD_BOUNDS);
+
+        annotation { "Name" : "LoRa RP-SMA Bulkhead Bore Dia" }
+        isLength(definition.antBoreDia, ANT_BORE_BOUNDS);
+
+        annotation { "Name" : "Bulkhead Wall Thickness (Symmetric)" }
+        isLength(definition.bulkheadThick, BULKHEAD_T_BOUNDS);
+
+        annotation { "Name" : "Upper Seam Band Width (Anti-Warp)" }
+        isLength(definition.seamBandWidth, SEAM_BAND_BOUNDS);
+
+        annotation { "Name" : "Seam Tongue-and-Groove Clearance" }
+        isLength(definition.seamJointClr, SEAM_CLR_BOUNDS);
+
+        annotation { "Name" : "Add 45-deg Anti-Warp L-Flange Rib", "Default" : true }
+        definition.addAntiWarpRib is boolean;
+
+        annotation { "Name" : "Add Male/Female Seam Tongue-and-Groove", "Default" : true }
+        definition.addSeamInterlock is boolean;
     }
     {
         const zAxis = line(vector(0, 0, 0) * millimeter, vector(0, 0, 1));
@@ -227,21 +268,39 @@ export const windDragonsBuoyQuadrantsV2 = defineFeature(function(context is Cont
             const zCollarTop = 187.0 * millimeter + definition.wellLift;
 
             var qBatUpg = upgradeQuadrantWellAndCollar(context, id + "upgQ1", qBateria, 1, 1, 6.399 * degree,
-                wellRIn, wellROut, zWellTop, zCollarTop);
+                wellRIn, wellROut, zWellTop, zCollarTop,
+                definition.bulkheadThick, definition.seamBandWidth, definition.seamJointClr,
+                definition.addAntiWarpRib, definition.addSeamInterlock);
             var qBatOut = buildElectronicsQuadrant(context, id + "placa", qBatUpg, definition.caseClear);
+            if (definition.antennaQuad == AntennaMountQuad.Q1_ELECTRONICS)
+            {
+                qBatOut = addLoraAntennaBoss(context, id + "antBossQ1", qBatOut,
+                    definition.antRadius, 45 * degree, definition.antBoreDia);
+            }
             nameAndColor(context, qBatOut, "01_Quadrante_Bateria", color(0.18, 0.34, 0.62));
 
             var qAncUpg = upgradeQuadrantWellAndCollar(context, id + "upgQ2", qAncoraBase, 1, -1, -83.601 * degree,
-                wellRIn, wellROut, zWellTop, zCollarTop);
+                wellRIn, wellROut, zWellTop, zCollarTop,
+                definition.bulkheadThick, definition.seamBandWidth, definition.seamJointClr,
+                definition.addAntiWarpRib, definition.addSeamInterlock);
             var qAncOut = buildAnchorWinchQuadrant(context, id + "winchPed", qAncUpg, wellROut, definition.useCompactWinchV2);
             nameAndColor(context, qAncOut, "02_Quadrante_Ancora", color(0.88, 0.45, 0.08));
 
             var qPlacaOut = upgradeQuadrantWellAndCollar(context, id + "upgQ3", qPlaca, -1, 1, 96.399 * degree,
-                wellRIn, wellROut, zWellTop, zCollarTop);
+                wellRIn, wellROut, zWellTop, zCollarTop,
+                definition.bulkheadThick, definition.seamBandWidth, definition.seamJointClr,
+                definition.addAntiWarpRib, definition.addSeamInterlock);
+            if (definition.antennaQuad == AntennaMountQuad.Q3_ORANGE)
+            {
+                qPlacaOut = addLoraAntennaBoss(context, id + "antBossQ3", qPlacaOut,
+                    definition.antRadius, 135 * degree, definition.antBoreDia);
+            }
             nameAndColor(context, qPlacaOut, "03_Quadrante_Placa", color(0.92, 0.50, 0.12));
 
             var qMotUpg = upgradeQuadrantWellAndCollar(context, id + "upgQ4", qMotorBase, -1, -1, -173.601 * degree,
-                wellRIn, wellROut, zWellTop, zCollarTop);
+                wellRIn, wellROut, zWellTop, zCollarTop,
+                definition.bulkheadThick, definition.seamBandWidth, definition.seamJointClr,
+                definition.addAntiWarpRib, definition.addSeamInterlock);
             qMotorOut = buildMotorQuadrant(context, id + "motor", qMotUpg,
                 xs, ys, servoFrame, definition.pipeBoreDia, pipeOD, spigotOD, zShoulder, zSpigotTop);
             nameAndColor(context, qMotorOut, "04_Quadrante_Motor", color(0.45, 0.58, 0.72));
@@ -309,7 +368,8 @@ export const windDragonsBuoyQuadrantsV2 = defineFeature(function(context is Cont
         if (definition.includeReferenceHardware)
         {
             buildReferenceHardware(context, id + "ref", xs, ys, servoFrame, servoSledFrame,
-                definition.meshOffset, definition.testIslandMode);
+                definition.meshOffset, definition.testIslandMode,
+                definition.antennaQuad, definition.antRadius);
         }
     });
 
@@ -426,6 +486,38 @@ function makeRoundedBoxY(context is Context, id is Id,
     return doUnion(context, id + "u", parts);
 }
 
+function makeRoundedBoxX(context is Context, id is Id,
+                         xMin is ValueWithUnits, xMax is ValueWithUnits,
+                         yMin is ValueWithUnits, yMax is ValueWithUnits,
+                         zMin is ValueWithUnits, zMax is ValueWithUnits,
+                         r is ValueWithUnits) returns Query
+{
+    fCuboid(context, id + "b1", {
+        "corner1" : vector(xMin, yMin + r, zMin),
+        "corner2" : vector(xMax, yMax - r, zMax)
+    });
+    fCuboid(context, id + "b2", {
+        "corner1" : vector(xMin, yMin, zMin + r),
+        "corner2" : vector(xMax, yMax, zMax - r)
+    });
+    var parts = [
+        qCreatedBy(id + "b1", EntityType.BODY),
+        qCreatedBy(id + "b2", EntityType.BODY)
+    ];
+    const cy = [yMin + r, yMax - r, yMin + r, yMax - r];
+    const cz = [zMin + r, zMin + r, zMax - r, zMax - r];
+    for (var i = 0; i < 4; i += 1)
+    {
+        fCylinder(context, id + ("c" ~ i), {
+            "bottomCenter" : vector(xMin, cy[i], cz[i]),
+            "topCenter" : vector(xMax, cy[i], cz[i]),
+            "radius" : r
+        });
+        parts = append(parts, qCreatedBy(id + ("c" ~ i), EntityType.BODY));
+    }
+    return doUnion(context, id + "u", parts);
+}
+
 function makePillZ(context is Context, id is Id,
                    cx is ValueWithUnits, cy is ValueWithUnits,
                    lengthX is ValueWithUnits, widthY is ValueWithUnits,
@@ -535,15 +627,127 @@ function getElectronicsBoxTransform() returns Transform
 }
 
 /* -------------------------------------------------------------------------
- * 1C. Shared Quadrant Upgrade: Enlarged/Raised Central Well + Continuous 32.7-deg Hull Slope to Collar
- * Continues the exact original upper hull slope (dR/dZ = -1.557349, 32.7 deg) all the way to the collar
- * (R_in = 110.0 @ Z = 196.06 mm, R_out = 113.0 @ Z = 197.70 mm), eliminating 100% of the flat inner ceiling
- * overhang (0% printer supports!) while keeping total quadrant height unchanged at Z = 207.0 mm (208.35 mm)!
+ * 1C. Shared Quadrant Upgrade: Symmetric Bulkheads, Anti-Warp L-Rib, Tongue-and-Groove Seam,
+ *     Enlarged/Raised Central Well + Continuous 32.7-deg Hull Slope to Collar
+ * Thickens original asymmetric (3.0/2.0 mm) bulkheads inward to symmetric tWall (4.0 mm default),
+ * widens the upper sloped seam band (28.0 mm) with a 0%-support 45-deg anti-warp L-flange rib,
+ * adds continuous CW-male / CCW-female trapezoidal tongue-and-groove seam indexing, and drills 2x M4
+ * seam bolt holes (R=119 mm near collar + R=160 mm) while keeping the top collar at Z = 207.0 mm.
  * ------------------------------------------------------------------------- */
+function thickenBulkheadFace(context is Context, id is Id, qTarget is Query,
+                             inDir is Vector, origT is ValueWithUnits, deltaT is ValueWithUnits) returns Query
+{
+    if (deltaT <= 0.05 * millimeter)
+    {
+        return qTarget;
+    }
+
+    var matchFaces = [];
+    for (var f in evaluateQuery(context, qOwnedByBody(qTarget, EntityType.FACE)))
+    {
+        var pl = try silent(evPlane(context, { "face" : f }));
+        if (pl != undefined &&
+            dot(pl.normal, inDir) > 0.999 &&
+            abs(dot(pl.origin, inDir) - origT) < 0.25 * millimeter)
+        {
+            var bb = evBox3d(context, { "topology" : f, "tight" : true });
+            var rMinAxis = (abs(inDir[1]) > 0.5)
+                ? min(abs(bb.minCorner[0]), abs(bb.maxCorner[0]))
+                : min(abs(bb.minCorner[1]), abs(bb.maxCorner[1]));
+            if (rMinAxis < 225.0 * millimeter)
+            {
+                matchFaces = append(matchFaces, f);
+            }
+        }
+    }
+
+    if (size(matchFaces) == 0)
+    {
+        return qTarget;
+    }
+
+    var offsetOk = false;
+    try silent
+    {
+        opOffsetFace(context, id + "off", {
+            "moveFaces" : qUnion(matchFaces),
+            "offsetDistance" : deltaT
+        });
+        offsetOk = true;
+    }
+    if (offsetOk)
+    {
+        return qTarget;
+    }
+
+    var addBodies = [qTarget];
+    for (var i = 0; i < size(matchFaces); i += 1)
+    {
+        opExtrude(context, id + ("ext" ~ i), {
+            "entities" : matchFaces[i],
+            "direction" : inDir,
+            "endBound" : BoundingType.BLIND,
+            "endDepth" : deltaT + 0.1 * millimeter
+        });
+        var b = qCreatedBy(id + ("ext" ~ i), EntityType.BODY);
+        opTransform(context, id + ("mv" ~ i), {
+            "bodies" : b,
+            "transform" : transform(-0.1 * millimeter * inDir)
+        });
+        addBodies = append(addBodies, b);
+    }
+    return doUnion(context, id + "u", addBodies);
+}
+
+function makeSlopedProfileLoft(context is Context, id is Id, isYBulkhead is boolean,
+                               xSign is number, ySign is number,
+                               r0 is ValueWithUnits, r1 is ValueWithUnits,
+                               slopeRate is number, cCut is number,
+                               ptsLocalUZ is array) returns Query
+{
+    const plNormal = isYBulkhead ? vector(ySign, 0, 0) : vector(0, -xSign, 0);
+    const plX      = isYBulkhead ? vector(0, ySign, 0) : vector(xSign, 0, 0);
+    const radii    = [r0, r1];
+
+    for (var k = 0; k < 2; k += 1)
+    {
+        const rVal = radii[k];
+        const zB = ((cCut - (rVal / millimeter)) / slopeRate) * millimeter;
+        const origin = isYBulkhead
+            ? vector(xSign * rVal, 0 * millimeter, 0 * millimeter)
+            : vector(0 * millimeter, ySign * rVal, 0 * millimeter);
+        const skPlane = plane(origin, plNormal, plX);
+
+        var sk = newSketchOnPlane(context, id + ("sk" ~ k), { "sketchPlane" : skPlane });
+        var pts = [];
+        for (var p in ptsLocalUZ)
+        {
+            pts = append(pts, vector(p[0], zB + p[1]));
+        }
+        skPolyline(sk, "prof", { "points" : pts });
+        skSolve(sk);
+    }
+
+    opLoft(context, id + "loft", {
+        "profileSubqueries" : [qSketchRegion(id + "sk0"), qSketchRegion(id + "sk1")],
+        "bodyType" : ToolBodyType.SOLID
+    });
+    opDeleteBodies(context, id + "delSk", {
+        "entities" : qUnion([
+            qCreatedBy(id + "sk0", EntityType.BODY),
+            qCreatedBy(id + "sk1", EntityType.BODY)
+        ])
+    });
+    return qCreatedBy(id + "loft", EntityType.BODY);
+}
+
 function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Query,
                                       xSign is number, ySign is number, bossAngle is ValueWithUnits,
                                       wellRIn is ValueWithUnits, wellROut is ValueWithUnits,
-                                      zWellTop is ValueWithUnits, zCollarTop is ValueWithUnits) returns Query
+                                      zWellTop is ValueWithUnits, zCollarTop is ValueWithUnits,
+                                      tWall is ValueWithUnits, bandW is ValueWithUnits,
+                                      jointClr is ValueWithUnits,
+                                      addAntiWarpRib is boolean, addSeamInterlock is boolean) returns Query
 {
     const zAxis   = line(vector(0, 0, 0) * millimeter, vector(0, 0, 1));
     const xzPlane = plane(vector(0, 0, 0) * millimeter, vector(0, -1, 0), vector(1, 0, 0));
@@ -560,9 +764,18 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
     const slopeRate  = 1.557349;
     const zInCollar  = (122.7643 + (224.1426 - 110.0) / slopeRate) * millimeter; // 196.0572 mm (R_in = 110.0)
     const zOutCollar = (124.4276 + (227.1048 - 113.0) / slopeRate) * millimeter; // 197.6962 mm (R_out = 113.0)
-    // Exact asymmetric bulkhead thicknesses per quadrant (from original Q1: Y=3.0 mm, X=2.0 mm, rotated 90 deg per quad)
-    const tY = (xSign * ySign > 0) ? 3.0 * millimeter : 2.0 * millimeter;
-    const tX = (xSign * ySign > 0) ? 2.0 * millimeter : 3.0 * millimeter;
+
+    // Original asymmetric bulkhead thicknesses (from Q1: Y=3.0 mm, X=2.0 mm, rotated 90 deg per quadrant)
+    // + CW-male / CCW-female parity so every mated seam pairs one Male face with one Female face
+    const tYOrig  = (xSign * ySign > 0) ? 3.0 * millimeter : 2.0 * millimeter;
+    const tXOrig  = (xSign * ySign > 0) ? 2.0 * millimeter : 3.0 * millimeter;
+    const isMaleY = (xSign * ySign > 0); // Q1/Q4 CW face on Y=0 -> Male; Q2/Q3 CCW -> Female
+    const isMaleX = (xSign * ySign < 0); // Q2/Q3 CW face on X=0 -> Male; Q1/Q4 CCW -> Female
+
+    const normLen = sqrt(1.0 + slopeRate * slopeRate);
+    const cHullIn = 224.1426 + slopeRate * 122.7643;
+    const cCut    = cHullIn - (bandW / millimeter) * normLen;
+    const cBolt   = cHullIn - 9.0 * normLen; // 9.0 mm perpendicular from inner hull cone
 
     // 1. Cut away the old Ø104/110 well wall & old M3 boss (everything inside R = wellRIn)
     var initCuts = [];
@@ -600,6 +813,10 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
     }
 
     var qCut = doSubtract(context, id + "subOldWell", qBody, initCuts);
+
+    // Thicken original asymmetric bulkheads inward to symmetric tWall (preserves seam mating planes X=0, Y=0)
+    qCut = thickenBulkheadFace(context, id + "thkY", qCut, vector(0, ySign, 0), tYOrig, tWall - tYOrig);
+    qCut = thickenBulkheadFace(context, id + "thkX", qCut, vector(xSign, 0, 0), tXOrig, tWall - tXOrig);
 
     // 2. Build 90-deg quadrant sector of new well tube (R = wellRIn..wellROut, Z = 0..zWellTop)
     fCylinder(context, id + "wOut", {
@@ -659,8 +876,13 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
 
     var addList = [qCut, qWellSector, qCreatedBy(id + "bossCyl", EntityType.BODY), qCreatedBy(id + "extB", EntityType.BODY)];
 
+    const yStart = (ySign > 0) ? 0.0 * millimeter : -tWall;
+    const xStart = (xSign > 0) ? 0.0 * millimeter : -tWall;
+
     // 4. Continuous 32.7-deg upper hull slope all the way to the collar (0.000 mm flat overhang -> 0% supports!)
-    //    + vertical collar (R=110..113, Z=196.06/197.70..207.0) + exact-thickness (3.0 / 2.0 mm) seam closure webs!
+    //    + vertical collar (R=110..113, Z=196.06/197.70..207.0)
+    //    + symmetric full-slope upper seam closure webs (R=110..215, width bandW, thickness tWall)
+    //    + 45-deg anti-warp L-flange rib + male trapezoidal seam tongue
     if (lift > 0.05 * millimeter)
     {
         const rOutBase = (227.1048 - slopeRate * (162.5 - 124.4276)) * millimeter; // 167.8128 mm @ Z=162.5
@@ -696,22 +918,25 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
         });
         addList = append(addList, qUnion([qCreatedBy(id + "revTop", EntityType.BODY), qCreatedBy(id + "tSector", EntityType.BODY)]));
 
-        // Exact-thickness seam closure webs: flush with R=110.000 collar inner wall & buried mid-wall inside cone (zero protruding edge!)
-        const zSeamBot = 160.0 * millimeter;
-        const zMidTop  = 0.5 * (zInCollar + zOutCollar); // 196.877 mm dead-center of collar/cone junction
-        const rMidBot  = 0.5 * ((224.1426 - slopeRate * (160.0 - 122.7643)) + (227.1048 - slopeRate * (160.0 - 124.4276))) * millimeter;
+        // Full-slope symmetric upper seam closure webs (R = 110.0..215.0 mm, exact thickness tWall, width bandW)
+        const zCut110 = ((cCut - 110.0) / slopeRate) * millimeter;
+        const zCut215 = ((cCut - 215.0) / slopeRate) * millimeter;
+        const zIn215  = (122.7643 + (224.1426 - 215.0) / slopeRate) * millimeter;
+        const zOut215 = (124.4276 + (227.1048 - 215.0) / slopeRate) * millimeter;
+        const zMid215 = 0.5 * (zIn215 + zOut215);
+        const zMidTop = 0.5 * (zInCollar + zOutCollar); // 196.877 mm dead-center of collar/cone junction
         const seamPts = [
-            vector(110.0 * millimeter, zSeamBot),
-            vector(rMidBot,            zSeamBot),
+            vector(110.0 * millimeter, zCut110),
+            vector(215.0 * millimeter, zCut215),
+            vector(215.0 * millimeter, zMid215),
             vector(111.5 * millimeter, zMidTop),
             vector(110.0 * millimeter, zInCollar),
-            vector(110.0 * millimeter, zSeamBot)
+            vector(110.0 * millimeter, zCut110)
         ];
 
-        // Web along Y = 0 (exact thickness tY = 3.0 mm in Q1/Q4, 2.0 mm in Q2/Q3)
+        // Web along Y = 0 (symmetric thickness tWall)
         const yDirX = vector(xSign, 0, 0);
         const yNorm = vector(0, -xSign, 0);
-        const yStart = (ySign > 0) ? 0.0 * millimeter : -tY;
         const plSeamY = plane(vector(0 * millimeter, yStart, 0 * millimeter), yNorm, yDirX);
         var skSy = newSketchOnPlane(context, id + "skSy", { "sketchPlane" : plSeamY });
         skPolyline(skSy, "sy", { "points" : seamPts });
@@ -720,15 +945,14 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
             "entities" : qSketchRegion(id + "skSy"),
             "direction" : vector(0, 1, 0),
             "endBound" : BoundingType.BLIND,
-            "endDepth" : tY
+            "endDepth" : tWall
         });
         opDeleteBodies(context, id + "delSkSy", { "entities" : qCreatedBy(id + "skSy", EntityType.BODY) });
         addList = append(addList, qCreatedBy(id + "extSy", EntityType.BODY));
 
-        // Web along X = 0 (exact thickness tX = 2.0 mm in Q1/Q4, 3.0 mm in Q2/Q3)
+        // Web along X = 0 (symmetric thickness tWall)
         const xDirY = vector(0, ySign, 0);
         const xNorm = vector(ySign, 0, 0);
-        const xStart = (xSign > 0) ? 0.0 * millimeter : -tX;
         const plSeamX = plane(vector(xStart, 0 * millimeter, 0 * millimeter), xNorm, xDirY);
         var skSx = newSketchOnPlane(context, id + "skSx", { "sketchPlane" : plSeamX });
         skPolyline(skSx, "sx", { "points" : seamPts });
@@ -737,35 +961,81 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
             "entities" : qSketchRegion(id + "skSx"),
             "direction" : vector(1, 0, 0),
             "endBound" : BoundingType.BLIND,
-            "endDepth" : tX
+            "endDepth" : tWall
         });
         opDeleteBodies(context, id + "delSkSx", { "entities" : qCreatedBy(id + "skSx", EntityType.BODY) });
         addList = append(addList, qCreatedBy(id + "extSx", EntityType.BODY));
 
-        // Plug old inner M4 seam bolt hole at (R=156.977, Z=146.113) before extending cutout slope
-        // (exact bulkhead thickness -> 100% coplanar with bulkhead faces; relocated cleanly higher in the 20 mm band below)
+        // Plug old inner M4 seam bolt hole at (R=156.977, Z=146.113) (safe fallback across band widths)
         if (lift >= 8.0 * millimeter)
         {
             fCylinder(context, id + "plugOldY", {
-                "bottomCenter" : vector(xSign * 156.977 * millimeter, yStart,      146.113 * millimeter),
-                "topCenter"    : vector(xSign * 156.977 * millimeter, yStart + tY, 146.113 * millimeter),
+                "bottomCenter" : vector(xSign * 156.977 * millimeter, yStart,         146.113 * millimeter),
+                "topCenter"    : vector(xSign * 156.977 * millimeter, yStart + tWall, 146.113 * millimeter),
                 "radius"       : 2.40 * millimeter
             });
             fCylinder(context, id + "plugOldX", {
-                "bottomCenter" : vector(xStart,      ySign * 156.977 * millimeter, 146.113 * millimeter),
-                "topCenter"    : vector(xStart + tX, ySign * 156.977 * millimeter, 146.113 * millimeter),
+                "bottomCenter" : vector(xStart,         ySign * 156.977 * millimeter, 146.113 * millimeter),
+                "topCenter"    : vector(xStart + tWall, ySign * 156.977 * millimeter, 146.113 * millimeter),
                 "radius"       : 2.40 * millimeter
             });
             addList = append(addList, qCreatedBy(id + "plugOldY", EntityType.BODY));
             addList = append(addList, qCreatedBy(id + "plugOldX", EntityType.BODY));
+        }
+
+        // 45-deg chamfered Anti-Warp L-Flange Rib along lower seam band edge (0% supports when printed upside-down)
+        if (lift >= 8.0 * millimeter && addAntiWarpRib)
+        {
+            const ribW = 6.0 * millimeter;
+            const ribH = 9.5 * millimeter;
+            const ribPts = [
+                vector(tWall - 0.5 * millimeter, 0.0 * millimeter),
+                vector(tWall,                    0.0 * millimeter),
+                vector(tWall + ribW,             ribW),
+                vector(tWall + ribW,             ribH),
+                vector(tWall - 0.5 * millimeter, ribH),
+                vector(tWall - 0.5 * millimeter, 0.0 * millimeter)
+            ];
+            addList = append(addList, makeSlopedProfileLoft(context, id + "ribY", true,
+                xSign, ySign, 110.0 * millimeter, 214.0 * millimeter, slopeRate, cCut, ribPts));
+            addList = append(addList, makeSlopedProfileLoft(context, id + "ribX", false,
+                xSign, ySign, 110.0 * millimeter, 214.0 * millimeter, slopeRate, cCut, ribPts));
+        }
+
+        // Male Trapezoidal Tongue (Macho, 0% supports) on CW mating face
+        if (lift >= 8.0 * millimeter && addSeamInterlock)
+        {
+            const tDepth = 2.0 * millimeter;
+            const dzClr  = jointClr * 1.45;
+            const zT0    = 2.20 * millimeter + dzClr;
+            const zT3    = 9.80 * millimeter - dzClr;
+            const tonguePts = [
+                vector( 0.5 * millimeter, zT0),
+                vector( 0.0 * millimeter, zT0),
+                vector(-tDepth,           zT0 + tDepth),
+                vector(-tDepth,           zT3 - tDepth),
+                vector( 0.0 * millimeter, zT3),
+                vector( 0.5 * millimeter, zT3),
+                vector( 0.5 * millimeter, zT0)
+            ];
+            if (isMaleY)
+            {
+                addList = append(addList, makeSlopedProfileLoft(context, id + "tongueY", true,
+                    xSign, ySign, 113.5 * millimeter, 204.5 * millimeter, slopeRate, cCut, tonguePts));
+            }
+            if (isMaleX)
+            {
+                addList = append(addList, makeSlopedProfileLoft(context, id + "tongueX", false,
+                    xSign, ySign, 113.5 * millimeter, 204.5 * millimeter, slopeRate, cCut, tonguePts));
+            }
         }
     }
 
     var merged = doUnion(context, id + "upgU", addList);
 
     // 5. Drill clean Ø 3.0 mm M3 mounting bore (25 mm deep) in the new boss + clear well bore
-    //    + continue bulkhead lower cutout slope (32.7 deg, exact 20.0 mm band) straight to R=110 collar
-    //    + drill relocated Ø 4.0 mm M4 seam bolt hole dead-center in the upper 20.0 mm sloped band
+    //    + female trapezoidal seam groove (Femea, 0% supports) on CCW mating face
+    //    + 2x concentric Ø 4.0 mm M4 seam bolt holes (R=119 mm near collar & R=160 mm)
     fCylinder(context, id + "bossHole", {
         "bottomCenter" : vector(bx, by, zWellTop - 25.0 * millimeter),
         "topCenter"    : vector(bx, by, zWellTop + 2.0 * millimeter),
@@ -783,24 +1053,21 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
 
     if (lift >= 8.0 * millimeter)
     {
-        const normLen = sqrt(1.0 + slopeRate * slopeRate);
-        const cHullIn = 224.1426 + slopeRate * 122.7643;
-        const cCut    = cHullIn - 20.0 * normLen; // Exact 20.000 mm parallel offset from inner hull cone (matches original cutout!)
-        const cMid    = cHullIn - 10.0 * normLen; // Exact 10.000 mm centerline of 20.0 mm sloped bulkhead band
-
-        const rCutBot = 162.0;
-        const zCutBot = (cCut - rCutBot) / slopeRate; // 138.899 mm (coplanar with original (161.843, 139.000) slope)
-        const rCutTop = 108.0;
-        const zCutTopRaw = (cCut - rCutTop) / slopeRate; // 173.573 mm (hits R=110.0 at Z=172.289 mm -> 23.77 mm web under Z=196.06 cone!)
-        const zRoofCap = (zInCollar / millimeter) - 7.5;
+        // Trim leftover bulkhead triangle from the original flat-roof cutout below the new sloped seam band
+        const rCutBot    = 165.0;
+        const zCutBot    = (cCut - rCutBot) / slopeRate;
+        const rCutTop    = 108.0;
+        const zCutTopRaw = (cCut - rCutTop) / slopeRate;
+        const zRoofCap   = (zInCollar / millimeter) - 7.5;
+        const zCutFloor  = 115.0;
         var cutPts = [];
         if (zCutTopRaw <= zRoofCap)
         {
             cutPts = [
                 vector(rCutBot, zCutBot) * millimeter,
                 vector(rCutTop, zCutTopRaw) * millimeter,
-                vector(rCutTop, 137.0) * millimeter,
-                vector(rCutBot, 137.0) * millimeter,
+                vector(rCutTop, zCutFloor) * millimeter,
+                vector(rCutBot, zCutFloor) * millimeter,
                 vector(rCutBot, zCutBot) * millimeter
             ];
         }
@@ -811,16 +1078,13 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
                 vector(rCutBot, zCutBot) * millimeter,
                 vector(rCap,    zRoofCap) * millimeter,
                 vector(rCutTop, zRoofCap) * millimeter,
-                vector(rCutTop, 137.0) * millimeter,
-                vector(rCutBot, 137.0) * millimeter,
+                vector(rCutTop, zCutFloor) * millimeter,
+                vector(rCutBot, zCutFloor) * millimeter,
                 vector(rCutBot, zCutBot) * millimeter
             ];
         }
 
-        const yDirX  = vector(xSign, 0, 0);
-        const yNorm  = vector(0, -xSign, 0);
-        const yStart = (ySign > 0) ? 0.0 * millimeter : -tY;
-        const plCutY = plane(vector(0 * millimeter, yStart - 1.0 * millimeter, 0 * millimeter), yNorm, yDirX);
+        const plCutY = plane(vector(0 * millimeter, yStart - 1.5 * millimeter, 0 * millimeter), vector(0, -xSign, 0), vector(xSign, 0, 0));
         var skCutY = newSketchOnPlane(context, id + "skCutY", { "sketchPlane" : plCutY });
         skPolyline(skCutY, "cy", { "points" : cutPts });
         skSolve(skCutY);
@@ -828,15 +1092,12 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
             "entities" : qSketchRegion(id + "skCutY"),
             "direction" : vector(0, 1, 0),
             "endBound" : BoundingType.BLIND,
-            "endDepth" : tY + 2.0 * millimeter
+            "endDepth" : tWall + 3.0 * millimeter
         });
         opDeleteBodies(context, id + "delSkCutY", { "entities" : qCreatedBy(id + "skCutY", EntityType.BODY) });
         finalCuts = append(finalCuts, qCreatedBy(id + "extCutY", EntityType.BODY));
 
-        const xDirY  = vector(0, ySign, 0);
-        const xNorm  = vector(ySign, 0, 0);
-        const xStart = (xSign > 0) ? 0.0 * millimeter : -tX;
-        const plCutX = plane(vector(xStart - 1.0 * millimeter, 0 * millimeter, 0 * millimeter), xNorm, xDirY);
+        const plCutX = plane(vector(xStart - 1.5 * millimeter, 0 * millimeter, 0 * millimeter), vector(ySign, 0, 0), vector(0, ySign, 0));
         var skCutX = newSketchOnPlane(context, id + "skCutX", { "sketchPlane" : plCutX });
         skPolyline(skCutX, "cx", { "points" : cutPts });
         skSolve(skCutX);
@@ -844,28 +1105,57 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
             "entities" : qSketchRegion(id + "skCutX"),
             "direction" : vector(1, 0, 0),
             "endBound" : BoundingType.BLIND,
-            "endDepth" : tX + 2.0 * millimeter
+            "endDepth" : tWall + 3.0 * millimeter
         });
         opDeleteBodies(context, id + "delSkCutX", { "entities" : qCreatedBy(id + "skCutX", EntityType.BODY) });
         finalCuts = append(finalCuts, qCreatedBy(id + "extCutX", EntityType.BODY));
 
-        // Relocated Ø 4.0 mm M4 seam bolt hole centered in the 20.0 mm sloped band near upper shoulder
-        // (R=136.000, Z=167.479) -> 8.0 mm solid wall to cutout & inner hull, concentric across all 4 quadrants!
-        const rHoleNew = 136.000 * millimeter;
-        const zHoleNew = ((cMid - 136.000) / slopeRate) * millimeter;
+        if (addSeamInterlock)
+        {
+            const gDepth = 2.0 * millimeter + jointClr;
+            const zG0    = 2.20 * millimeter;
+            const zG3    = 9.80 * millimeter;
+            const groovePts = [
+                vector(-0.5 * millimeter, zG0),
+                vector( 0.0 * millimeter, zG0),
+                vector( gDepth,           zG0 + gDepth),
+                vector( gDepth,           zG3 - gDepth),
+                vector( 0.0 * millimeter, zG3),
+                vector(-0.5 * millimeter, zG3),
+                vector(-0.5 * millimeter, zG0)
+            ];
+            if (!isMaleY)
+            {
+                finalCuts = append(finalCuts, makeSlopedProfileLoft(context, id + "grooveY", true,
+                    xSign, ySign, 113.0 * millimeter, 205.0 * millimeter, slopeRate, cCut, groovePts));
+            }
+            if (!isMaleX)
+            {
+                finalCuts = append(finalCuts, makeSlopedProfileLoft(context, id + "grooveX", false,
+                    xSign, ySign, 113.0 * millimeter, 205.0 * millimeter, slopeRate, cCut, groovePts));
+            }
+        }
 
-        fCylinder(context, id + "newM4Y", {
-            "bottomCenter" : vector(xSign * rHoleNew, yStart - 1.5 * millimeter,      zHoleNew),
-            "topCenter"    : vector(xSign * rHoleNew, yStart + tY + 1.5 * millimeter, zHoleNew),
-            "radius"       : 2.00 * millimeter
-        });
-        fCylinder(context, id + "newM4X", {
-            "bottomCenter" : vector(xStart - 1.5 * millimeter,      ySign * rHoleNew, zHoleNew),
-            "topCenter"    : vector(xStart + tX + 1.5 * millimeter, ySign * rHoleNew, zHoleNew),
-            "radius"       : 2.00 * millimeter
-        });
-        finalCuts = append(finalCuts, qCreatedBy(id + "newM4Y", EntityType.BODY));
-        finalCuts = append(finalCuts, qCreatedBy(id + "newM4X", EntityType.BODY));
+        // 2x concentric Ø 4.0 mm M4 seam bolt holes along the upper sloped band (R=119 near collar & R=160)
+        const boltRadii = [119.0 * millimeter, 160.0 * millimeter];
+        for (var i = 0; i < size(boltRadii); i += 1)
+        {
+            const rB    = boltRadii[i];
+            const zBolt = ((cBolt - (rB / millimeter)) / slopeRate) * millimeter;
+
+            fCylinder(context, id + ("newM4Y" ~ i), {
+                "bottomCenter" : vector(xSign * rB, yStart - 1.5 * millimeter,         zBolt),
+                "topCenter"    : vector(xSign * rB, yStart + tWall + 1.5 * millimeter, zBolt),
+                "radius"       : 2.00 * millimeter
+            });
+            fCylinder(context, id + ("newM4X" ~ i), {
+                "bottomCenter" : vector(xStart - 1.5 * millimeter,         ySign * rB, zBolt),
+                "topCenter"    : vector(xStart + tWall + 1.5 * millimeter, ySign * rB, zBolt),
+                "radius"       : 2.00 * millimeter
+            });
+            finalCuts = append(finalCuts, qCreatedBy(id + ("newM4Y" ~ i), EntityType.BODY));
+            finalCuts = append(finalCuts, qCreatedBy(id + ("newM4X" ~ i), EntityType.BODY));
+        }
     }
 
     return doSubtract(context, id + "upgFinal", merged, finalCuts);
@@ -1043,19 +1333,20 @@ function buildElectronicsQuadrant(context is Context, id is Id, qPlaca is Query,
     var innerPocket = makeRoundedBoxZ(context, id + "cradlePocket",
         -innerHalf, innerHalf, -innerHalf, innerHalf, zBedTop, zWallTop + 2.0 * millimeter, rIn);
 
-    // Finger grip cutouts on tangential sides (+Y / -Y in local frame)
-    var fingerCut = makeRoundedBoxY(context, id + "fingerCut",
-        -22.0 * millimeter, 22.0 * millimeter,
+    // Wide 80 mm openings on all 4 walls flush to bed (z = 0 mm, R=2 mm base fillet)
+    // Allows 05_Gaveta_Bateria (42.5 mm wide incl. pinch pads, +/-15 mm off-center, bottom at z=3.2 mm)
+    // to open unobstructed in any of the 4 case orientations while keeping solid 14.2 mm inner corner L-brackets
+    var openWallsY = makeRoundedBoxY(context, id + "openWallsY",
+        -40.0 * millimeter, 40.0 * millimeter,
         -outerHalf - 2.0 * millimeter, outerHalf + 2.0 * millimeter,
-        4.0 * millimeter, zWallTop + 4.0 * millimeter,
-        3.0 * millimeter);
+        zBedTop, zWallTop + 4.0 * millimeter,
+        2.0 * millimeter);
 
-    // +X radial outer wall notch for 05_Gaveta_Bateria ergonomic pinch-pull tabs
-    var drawerTabCut = makeRoundedBoxZ(context, id + "drawerTabCut",
-        innerHalf - 1.0 * millimeter, outerHalf + 3.0 * millimeter,
-        -7.5 * millimeter, 37.5 * millimeter,
-        7.5 * millimeter, zWallTop + 2.0 * millimeter,
-        2.5 * millimeter);
+    var openWallsX = makeRoundedBoxX(context, id + "openWallsX",
+        -outerHalf - 2.0 * millimeter, outerHalf + 2.0 * millimeter,
+        -40.0 * millimeter, 40.0 * millimeter,
+        zBedTop, zWallTop + 4.0 * millimeter,
+        2.0 * millimeter);
 
     // 2x Velcro strap pass-through tunnels beneath bed (along local X and local Y)
     fCuboid(context, id + "strapX", {
@@ -1069,8 +1360,8 @@ function buildElectronicsQuadrant(context is Context, id is Id, qPlaca is Query,
 
     var cradle = doSubtract(context, id + "cradleCut", outerBlock, [
         innerPocket,
-        fingerCut,
-        drawerTabCut,
+        openWallsY,
+        openWallsX,
         qCreatedBy(id + "strapX", EntityType.BODY),
         qCreatedBy(id + "strapY", EntityType.BODY)
     ]);
@@ -1145,6 +1436,112 @@ function buildElectronicsQuadrant(context is Context, id is Id, qPlaca is Query,
     var cradleFinal = qUnion([cradleTrimmed, qCreatedBy(id + "hullTrim", EntityType.BODY)]);
 
     return doUnion(context, id + "mergePlaca", [qPlaca, cradleFinal]);
+}
+
+/* -------------------------------------------------------------------------
+ * 2B. Waterproof RP-SMA LoRa Antenna Bulkhead Boss (ANT-433-CW-QW 173 mm)
+ * Mounts on the 32.7 deg upper hull slope (0% supports when printed upside-down):
+ *   - Ø 23.0 mm boss -> 1.0 mm 45 deg top bevel -> Ø 21.0 mm flat sealing deck (ANT-433-CW-QW base Ø 14.5 mm)
+ *   - Inner cone trimmed flush (0% ceiling overhang inside hull)
+ *   - Internal Ø 14.5 mm nut/washer counterbore + 2-step sequential bridge (0.25 + 0.25 mm) -> D-flat RP-SMA bore
+ * ------------------------------------------------------------------------- */
+function addLoraAntennaBoss(context is Context, id is Id, qQuad is Query,
+                            rAnt is ValueWithUnits, angAnt is ValueWithUnits,
+                            boreDia is ValueWithUnits) returns Query
+{
+    const zAxis     = line(vector(0, 0, 0) * millimeter, vector(0, 0, 1));
+    const slopeRate = 1.557349;
+    const rBoss     = 11.5 * millimeter;
+    const rUphill   = rAnt - rBoss;
+    const rDownhill = rAnt + rBoss;
+
+    const zOutUphill   = (124.4276 + (227.1048 - (rUphill / millimeter)) / slopeRate) * millimeter;
+    const zOutDownhill = (124.4276 + (227.1048 - (rDownhill / millimeter)) / slopeRate) * millimeter;
+    const zTop         = zOutUphill + 2.0 * millimeter;
+    const zSeat        = zTop - 4.0 * millimeter; // 4.0 mm clamping diaphragm for RP-SMA bulkhead nut/washer
+
+    const cx = rAnt * cos(angAnt);
+    const cy = rAnt * sin(angAnt);
+
+    // Outer boss cylinder + 1.0 mm 45 deg top bevel
+    fCylinder(context, id + "bossCyl", {
+        "bottomCenter" : vector(cx, cy, zOutDownhill - 10.0 * millimeter),
+        "topCenter"    : vector(cx, cy, zTop - 1.0 * millimeter),
+        "radius"       : rBoss
+    });
+    fCone(context, id + "bossBevel", {
+        "bottomCenter" : vector(cx, cy, zTop - 1.0 * millimeter),
+        "topCenter"    : vector(cx, cy, zTop),
+        "bottomRadius" : rBoss,
+        "topRadius"    : rBoss - 1.0 * millimeter
+    });
+    var bossRaw = doUnion(context, id + "bossU", [
+        qCreatedBy(id + "bossCyl", EntityType.BODY),
+        qCreatedBy(id + "bossBevel", EntityType.BODY)
+    ]);
+
+    // Trim boss cleanly flush with the 32.7 deg inner hull cone (0% overhang inside hull)
+    fCone(context, id + "innerCone", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, 122.7643 * millimeter),
+        "topCenter"    : vector(0 * millimeter, 0 * millimeter, 196.0572 * millimeter),
+        "bottomRadius" : 224.1426 * millimeter,
+        "topRadius"    : 110.0000 * millimeter
+    });
+    var bossTrimmed = doSubtract(context, id + "bossTrim", bossRaw, [
+        qCreatedBy(id + "innerCone", EntityType.BODY)
+    ]);
+    var qWithBoss = doUnion(context, id + "mergeAntBoss", [qQuad, bossTrimmed]);
+
+    // Local tools centered at (0, 0), transformed to (cx, cy) aligned with radial angAnt
+    const rBore = boreDia / 2;
+    const xFlat = (boreDia - 0.65 * millimeter) - rBore;
+
+    // 1) Internal Ø 14.5 mm nut/washer counterbore up to flat horizontal zSeat
+    fCylinder(context, id + "cbore", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zSeat - 25.0 * millimeter),
+        "topCenter"    : vector(0 * millimeter, 0 * millimeter, zSeat),
+        "radius"       : 7.25 * millimeter
+    });
+    // 2) 2-step sequential bridge (0.25 + 0.25 mm) for 0%-support upside-down printing
+    fCuboid(context, id + "bridge1", {
+        "corner1" : vector(-7.25 * millimeter, -rBore, zSeat),
+        "corner2" : vector( 7.25 * millimeter,  rBore, zSeat + 0.25 * millimeter)
+    });
+    fCuboid(context, id + "bridge2", {
+        "corner1" : vector(-xFlat, -rBore, zSeat + 0.25 * millimeter),
+        "corner2" : vector( rBore,  rBore, zSeat + 0.50 * millimeter)
+    });
+    // 3) D-flat RP-SMA anti-rotation bore through top clamping wall
+    fCylinder(context, id + "boreCyl", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zSeat + 0.50 * millimeter),
+        "topCenter"    : vector(0 * millimeter, 0 * millimeter, zTop + 2.0 * millimeter),
+        "radius"       : rBore
+    });
+    fCuboid(context, id + "boreFlatTrim", {
+        "corner1" : vector(-rBore - 2.0 * millimeter, -rBore - 2.0 * millimeter, zSeat),
+        "corner2" : vector(-xFlat, rBore + 2.0 * millimeter, zTop + 3.0 * millimeter)
+    });
+    var dFlatBore = doSubtract(context, id + "dFlatSub",
+        qCreatedBy(id + "boreCyl", EntityType.BODY),
+        [qCreatedBy(id + "boreFlatTrim", EntityType.BODY)]);
+
+    var antTools = qUnion([
+        qCreatedBy(id + "cbore", EntityType.BODY),
+        qCreatedBy(id + "bridge1", EntityType.BODY),
+        qCreatedBy(id + "bridge2", EntityType.BODY),
+        dFlatBore
+    ]);
+    const antXform = transform(vector(cx, cy, 0 * millimeter)) * rotationAround(zAxis, angAnt);
+    opTransform(context, id + "placeAntTools", {
+        "bodies"    : antTools,
+        "transform" : antXform
+    });
+
+    var qFinal = doSubtract(context, id + "cutAntBore", qWithBoss, [antTools]);
+    addNamedMC(context, id + "mcAnt", qFinal,
+        coordSystem(vector(cx, cy, zTop), vector(cos(angAnt), sin(angAnt), 0), vector(0, 0, 1)),
+        "MC_Antena_LoRa");
+    return qFinal;
 }
 
 /* -------------------------------------------------------------------------
@@ -1759,12 +2156,13 @@ function buildQuickCoupler(context is Context, id is Id,
 }
 
 /* -------------------------------------------------------------------------
- * 7. Reference Hardware (Carrier V1 Box, Carbon Tube, MR60-M, MG996R, M3 Adjust Screws)
+ * 7. Reference Hardware (Carrier V1 Box, LoRa Antenna, Carbon Tube, MR60-M, MG996R, M3 Adjust Screws)
  * ------------------------------------------------------------------------- */
 function buildReferenceHardware(context is Context, id is Id,
                                 xs is ValueWithUnits, ys is ValueWithUnits,
                                 servoFrame is Transform, servoSledFrame is Transform,
-                                meshOffset is ValueWithUnits, skipElectronicsBox is boolean)
+                                meshOffset is ValueWithUnits, skipElectronicsBox is boolean,
+                                antennaQuad is AntennaMountQuad, antRadius is ValueWithUnits)
 {
     // 1. REF_Caixa_V1 (107.6 x 107.6 x 60.0 mm seated in tilted electronics cradle)
     if (!skipElectronicsBox)
@@ -1779,6 +2177,45 @@ function buildReferenceHardware(context is Context, id is Id,
             "transform" : getElectronicsBoxTransform()
         });
         nameAndColor(context, refBox, "REF_Caixa_V1", color(0.22, 0.25, 0.29, 0.55));
+    }
+
+    // 1B. REF_Antena_LoRa_433 (TE Connectivity ANT-433-CW-QW 173.0 mm straight RP-SMA whip)
+    if (!skipElectronicsBox && antennaQuad != AntennaMountQuad.NONE)
+    {
+        const angAnt = (antennaQuad == AntennaMountQuad.Q1_ELECTRONICS) ? (45 * degree) : (135 * degree);
+        const zTop   = (124.4276 + (227.1048 - ((antRadius - 11.5 * millimeter) / millimeter)) / 1.557349) * millimeter + 2.0 * millimeter;
+        const cxAnt  = antRadius * cos(angAnt);
+        const cyAnt  = antRadius * sin(angAnt);
+
+        var skAnt = newSketchOnPlane(context, id + "skAnt", {
+            "sketchPlane" : plane(vector(cxAnt, cyAnt, 0 * millimeter), vector(0, -1, 0), vector(1, 0, 0))
+        });
+        skPolyline(skAnt, "antProfile", {
+            "points" : [
+                vector(0.00 * millimeter, zTop),
+                vector(7.25 * millimeter, zTop),
+                vector(7.25 * millimeter, zTop + 4.50 * millimeter),
+                vector(6.90 * millimeter, zTop + 11.73 * millimeter),
+                vector(3.00 * millimeter, zTop + 52.00 * millimeter),
+                vector(3.00 * millimeter, zTop + 159.10 * millimeter),
+                vector(3.90 * millimeter, zTop + 160.00 * millimeter),
+                vector(3.90 * millimeter, zTop + 172.00 * millimeter),
+                vector(3.55 * millimeter, zTop + 172.48 * millimeter),
+                vector(0.00 * millimeter, zTop + 173.00 * millimeter),
+                vector(0.00 * millimeter, zTop)
+            ]
+        });
+        skSolve(skAnt);
+        opRevolve(context, id + "revAnt", {
+            "entities"     : qSketchRegion(id + "skAnt"),
+            "axis"         : line(vector(cxAnt, cyAnt, 0 * millimeter), vector(0, 0, 1)),
+            "angleForward" : 360 * degree
+        });
+        opDeleteBodies(context, id + "delSkAnt", {
+            "entities" : qCreatedBy(id + "skAnt", EntityType.BODY)
+        });
+        nameAndColor(context, qCreatedBy(id + "revAnt", EntityType.BODY),
+            "REF_Antena_LoRa_433", color(0.12, 0.12, 0.14));
     }
 
     // 2. REF_Tubo_Carbono_10x8 (Ø10 x Ø8 mm carbon shaft seated from Z=5 mm pill pocket top)

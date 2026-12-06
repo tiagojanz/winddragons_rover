@@ -3,6 +3,7 @@
 #include "config_common.h"
 #include "lora_protocol.h"
 #include "network_config.h"
+#include "no_go_zones.h"
 #include "sd_card_manager.h"
 #include "web_console.h"
 #include <Arduino.h>
@@ -26,6 +27,21 @@ inline const char *get_base_op_state_str(BaseOperationState state) {
     return "STORAGE";
   case BASE_OP_WAITING_ROVERS:
     return "WAITING ROVERS";
+  case BASE_OP_IDLE:
+    return "IDLE";
+  case BASE_OP_GO:
+    return "GO";
+  default:
+    return "STORAGE";
+  }
+}
+
+inline const char *get_base_op_state_api_str(BaseOperationState state) {
+  switch (state) {
+  case BASE_OP_STORAGE:
+    return "STORAGE";
+  case BASE_OP_WAITING_ROVERS:
+    return "WAITING_ROVER_LIST";
   case BASE_OP_IDLE:
     return "IDLE";
   case BASE_OP_GO:
@@ -164,6 +180,8 @@ struct FleetRover {
   uint8_t led_mode_anims[7]; // Bitmask de animação náutica por modo (0=IDLE..6=FAILSAFE)
   double target_lat;
   double target_lng;
+  double home_lat;
+  double home_lng;
 
   // Telemetria em tempo real
   double lat;
@@ -189,6 +207,7 @@ struct FleetRover {
   uint8_t anchor_status;
   float anchor_depth_m; // Profundidade real atingida (medida por encoder)
   int16_t rssi;
+  uint16_t last_cmd_id;
   uint32_t last_seen_ms;
   bool is_online;
   bool auto_registered;
@@ -205,15 +224,37 @@ struct QueuedCommand {
   int32_t target_lng;
 };
 
+struct ActiveCommandTrack {
+  bool active;
+  QueuedCommand cmd;
+  uint8_t retriesLeft;
+  uint32_t lastSentMs;
+};
+
+struct RoverActiveRoute {
+  bool active;
+  uint8_t rover_id;
+  uint8_t final_action;
+  uint8_t waypoint_count;
+  uint8_t current_idx;
+  GeoPoint waypoints[MAX_ROUTE_WAYPOINTS];
+  uint32_t last_advance_ms;
+};
+
 class FleetManager {
 public:
   FleetManager()
       : _sd(nullptr), _opState(BASE_OP_STORAGE), _circuitId(0),
         selectedRoverIndex(-1), _roversFromPortal(false),
-        _c6LedBrightness(80) {
+        _c6LedBrightness(80), _cmdSeq(1000), _noGoZoneCount(0),
+        _noGoZonesRev(0), _needZonesSync(true) {
     memset(_stationName, 0, sizeof(_stationName));
     memset(_raceId, 0, sizeof(_raceId));
     memset(_missionName, 0, sizeof(_missionName));
+    memset(_activeTracks, 0, sizeof(_activeTracks));
+    memset(&_tide, 0, sizeof(_tide));
+    memset(_noGoZones, 0, sizeof(_noGoZones));
+    memset(_roverRoutes, 0, sizeof(_roverRoutes));
     strncpy(_stationName, BASE_STATION_ID, sizeof(_stationName) - 1);
     strncpy(_raceId, "REGATA-DEFAULT", sizeof(_raceId) - 1);
     strncpy(_missionName, "Percurso de Regata", sizeof(_missionName) - 1);
@@ -536,6 +577,9 @@ public:
   const char *getOperationStateStr() const {
     return get_base_op_state_str(_opState);
   }
+  const char *getOperationStateApiStr() const {
+    return get_base_op_state_api_str(_opState);
+  }
   const char *getOperationStateBadge() const {
     return get_base_op_state_badge(_opState);
   }
@@ -660,8 +704,29 @@ public:
         r.anchor_status = pkt.anchor_status;
         r.anchor_depth_m = pkt.anchor_depth_cm / 100.0f;
         r.rssi = rssi;
+        r.last_cmd_id = pkt.last_cmd_id;
         r.last_seen_ms = millis();
         r.is_online = true;
+        if (r.home_set && r.home_lat == 0.0 && r.home_lng == 0.0 &&
+            (r.lat != 0.0 || r.lng != 0.0)) {
+          r.home_lat = r.lat;
+          r.home_lng = r.lng;
+        }
+        advanceRoverRouteIfNeeded(r);
+        if (pkt.last_cmd_id != 0) {
+          for (uint8_t t = 0; t < MAX_FLEET_ROVERS; ++t) {
+            if (_activeTracks[t].active &&
+                _activeTracks[t].cmd.target_rover_id == pkt.rover_id &&
+                _activeTracks[t].cmd.command_id == pkt.last_cmd_id) {
+              _activeTracks[t].active = false;
+              Serial.printf("[MISSION] ★ Comando #%u (%s) CONFIRMADO pelo Rover #%u (estado=%s)\n",
+                            _activeTracks[t].cmd.command_id,
+                            get_action_str(_activeTracks[t].cmd.action),
+                            pkt.rover_id,
+                            get_motor_status_str(pkt.motor_status));
+            }
+          }
+        }
         if (!hasSelectedRover()) {
           selectedRoverIndex = (int16_t)i;
         }
@@ -701,10 +766,25 @@ public:
       r.anchor_status = pkt.anchor_status;
       r.anchor_depth_m = pkt.anchor_depth_cm / 100.0f;
       r.rssi = rssi;
+      r.last_cmd_id = pkt.last_cmd_id;
       r.last_seen_ms = millis();
       r.is_online = true;
       r.auto_registered = true;
       rovers.push_back(r);
+      if (pkt.last_cmd_id != 0) {
+        for (uint8_t t = 0; t < MAX_FLEET_ROVERS; ++t) {
+          if (_activeTracks[t].active &&
+              _activeTracks[t].cmd.target_rover_id == pkt.rover_id &&
+              _activeTracks[t].cmd.command_id == pkt.last_cmd_id) {
+            _activeTracks[t].active = false;
+            Serial.printf("[MISSION] ★ Comando #%u (%s) CONFIRMADO pelo Rover #%u (estado=%s)\n",
+                          _activeTracks[t].cmd.command_id,
+                          get_action_str(_activeTracks[t].cmd.action),
+                          pkt.rover_id,
+                          get_motor_status_str(pkt.motor_status));
+          }
+        }
+      }
       if (!hasSelectedRover()) {
         selectedRoverIndex = (int16_t)(rovers.size() - 1);
       }
@@ -783,9 +863,124 @@ public:
   }
 
   // --- Fila de Comandos LoRa ---
+  uint16_t nextCommandId() {
+    ++_cmdSeq;
+    if (_cmdSeq == 0)
+      _cmdSeq = 1;
+    return _cmdSeq;
+  }
+
+  static bool isModeOrNavAction(uint8_t action) {
+    return action == ACTION_STOP || action == ACTION_MANUAL ||
+           action == ACTION_HOLD_STATION || action == ACTION_DROP_ANCHOR ||
+           action == ACTION_RETRIEVE_ANCHOR || action == ACTION_NAVIGATE ||
+           action == ACTION_RTL;
+  }
+
+  static bool isReliableTrackedAction(uint8_t action) {
+    return isModeOrNavAction(action) || action == ACTION_SET_HOME;
+  }
+
+  void cancelPendingForRover(uint8_t roverId, bool onlyModeActions = false,
+                             bool clearRoutes = true) {
+    for (auto it = commandQueue.begin(); it != commandQueue.end();) {
+      bool roverMatch =
+          (roverId == BROADCAST_ROVER_ID || it->target_rover_id == roverId);
+      bool actionMatch =
+          (!onlyModeActions || isModeOrNavAction(it->action));
+      if (roverMatch && actionMatch) {
+        it = commandQueue.erase(it);
+      } else {
+        ++it;
+      }
+    }
+    for (uint8_t i = 0; i < MAX_FLEET_ROVERS; ++i) {
+      if (!_activeTracks[i].active)
+        continue;
+      bool roverMatch = (roverId == BROADCAST_ROVER_ID ||
+                         _activeTracks[i].cmd.target_rover_id == roverId);
+      bool actionMatch =
+          (!onlyModeActions || isModeOrNavAction(_activeTracks[i].cmd.action));
+      if (roverMatch && actionMatch) {
+        _activeTracks[i].active = false;
+      }
+    }
+    if (clearRoutes) {
+      clearRoverRoute(roverId);
+    }
+  }
+
+  bool hasImmediateStopPending() const {
+    return !commandQueue.empty() && commandQueue.front().action == ACTION_STOP;
+  }
+
+  void trackDispatchedCommand(const QueuedCommand &cmd, uint32_t now) {
+    if (cmd.target_rover_id == 0 || cmd.target_rover_id == BROADCAST_ROVER_ID ||
+        cmd.command_id == 0 || !isReliableTrackedAction(cmd.action)) {
+      return;
+    }
+    int slotIdx = -1;
+    int oldestIdx = 0;
+    for (uint8_t i = 0; i < MAX_FLEET_ROVERS; ++i) {
+      if (_activeTracks[i].active &&
+          _activeTracks[i].cmd.target_rover_id == cmd.target_rover_id) {
+        slotIdx = (int)i;
+        break;
+      }
+      if (!_activeTracks[i].active && slotIdx < 0) {
+        slotIdx = (int)i;
+      }
+      if ((int32_t)(_activeTracks[i].lastSentMs -
+                    _activeTracks[oldestIdx].lastSentMs) < 0) {
+        oldestIdx = (int)i;
+      }
+    }
+    if (slotIdx < 0)
+      slotIdx = oldestIdx;
+    _activeTracks[slotIdx].active = true;
+    _activeTracks[slotIdx].cmd = cmd;
+    _activeTracks[slotIdx].retriesLeft =
+        (cmd.action == ACTION_STOP || cmd.action == ACTION_MANUAL ||
+         cmd.action == ACTION_RTL)
+            ? 10
+            : 8;
+    _activeTracks[slotIdx].lastSentMs = now;
+  }
+
+  bool popDueRetryCommand(uint32_t now, QueuedCommand &outCmd,
+                          uint32_t retryIntervalMs = 450) {
+    for (uint8_t i = 0; i < MAX_FLEET_ROVERS; ++i) {
+      if (!_activeTracks[i].active)
+        continue;
+      if ((uint32_t)(now - _activeTracks[i].lastSentMs) < retryIntervalMs)
+        continue;
+      if (_activeTracks[i].retriesLeft == 0) {
+        Serial.printf("[MISSION] ⚠ Comando #%u (%s) p/ Rover #%u sem "
+                      "confirmacao apos retries\n",
+                      _activeTracks[i].cmd.command_id,
+                      get_action_str(_activeTracks[i].cmd.action),
+                      _activeTracks[i].cmd.target_rover_id);
+        _activeTracks[i].active = false;
+        continue;
+      }
+      _activeTracks[i].retriesLeft--;
+      _activeTracks[i].lastSentMs = now;
+      outCmd = _activeTracks[i].cmd;
+      return true;
+    }
+    return false;
+  }
+
   void queueCommand(uint8_t roverId, uint16_t cmdId, uint8_t action,
                     uint16_t depthCm = 0, uint16_t durationS = 0,
-                    int32_t lat = 0, int32_t lng = 0) {
+                    int32_t lat = 0, int32_t lng = 0,
+                    bool keepActiveRoute = false) {
+    if (cmdId == 0) {
+      cmdId = nextCommandId();
+    }
+    if (isModeOrNavAction(action)) {
+      cancelPendingForRover(roverId, true, !keepActiveRoute);
+    }
     QueuedCommand cmd;
     cmd.target_rover_id = roverId;
     cmd.command_id = cmdId;
@@ -795,6 +990,336 @@ public:
     cmd.target_lat = lat;
     cmd.target_lng = lng;
     commandQueue.push_back(cmd);
+  }
+
+  void queueEmergencyStop(uint8_t roverId, uint16_t cmdId) {
+    if (cmdId == 0) {
+      cmdId = nextCommandId();
+    }
+    clearRoverRoute(roverId);
+    cancelPendingForRover(roverId, false, true);
+    QueuedCommand cmd;
+    cmd.target_rover_id = roverId;
+    cmd.command_id = cmdId;
+    cmd.action = ACTION_STOP;
+    cmd.depth_cm = 0;
+    cmd.duration_s = 0;
+    cmd.target_lat = 0;
+    cmd.target_lng = 0;
+    commandQueue.insert(commandQueue.begin(), cmd);
+  }
+
+  // --- Zonas Interditas por Maré & Encaminhamento Seguro por Waypoints ---
+  bool needsZonesSync() const { return _needZonesSync; }
+  void requestZonesSync() { _needZonesSync = true; }
+  const TideSummary &getTideSummary() const { return _tide; }
+  const NoGoZone *getNoGoZones() const { return _noGoZones; }
+  uint8_t getNoGoZoneCount() const { return _noGoZoneCount; }
+  uint32_t getNoGoZonesRev() const { return _noGoZonesRev; }
+
+  uint8_t getActiveNoGoZoneCount() const {
+    uint8_t cnt = 0;
+    for (uint8_t i = 0; i < _noGoZoneCount; ++i) {
+      if (_noGoZones[i].active_now)
+        cnt++;
+    }
+    return cnt;
+  }
+
+  const RoverActiveRoute *getRoverRoute(uint8_t roverId) const {
+    for (uint8_t i = 0; i < MAX_FLEET_ROVERS; ++i) {
+      if (_roverRoutes[i].active && _roverRoutes[i].rover_id == roverId) {
+        return &_roverRoutes[i];
+      }
+    }
+    return nullptr;
+  }
+
+  void clearRoverRoute(uint8_t roverId) {
+    for (uint8_t i = 0; i < MAX_FLEET_ROVERS; ++i) {
+      if (_roverRoutes[i].active &&
+          (roverId == BROADCAST_ROVER_ID ||
+           _roverRoutes[i].rover_id == roverId)) {
+        memset(&_roverRoutes[i], 0, sizeof(RoverActiveRoute));
+      }
+    }
+  }
+
+  void recordRoverHome(uint8_t roverId, double lat, double lng) {
+    if (roverId == BROADCAST_ROVER_ID) {
+      for (auto &rv : rovers) {
+        if (lat != 0.0 || lng != 0.0) {
+          rv.home_lat = lat;
+          rv.home_lng = lng;
+          rv.home_set = true;
+        } else if (rv.lat != 0.0 || rv.lng != 0.0) {
+          rv.home_lat = rv.lat;
+          rv.home_lng = rv.lng;
+          rv.home_set = true;
+        }
+      }
+      return;
+    }
+    FleetRover *rv = getRoverById(roverId);
+    if (!rv)
+      return;
+    if (lat != 0.0 || lng != 0.0) {
+      rv->home_lat = lat;
+      rv->home_lng = lng;
+      rv->home_set = true;
+    } else if (rv->lat != 0.0 || rv->lng != 0.0) {
+      rv->home_lat = rv->lat;
+      rv->home_lng = rv->lng;
+      rv->home_set = true;
+    }
+  }
+
+  void updateTideFromPortal(JsonObject tideObj) {
+    if (tideObj.isNull())
+      return;
+    _tide.valid = !tideObj["height_m"].isNull();
+    _tide.height_m = tideObj["height_m"] | 0.0f;
+    _tide.height_30m_m = tideObj["height_30m_m"] | _tide.height_m;
+    _tide.min_30m_m = tideObj["min_30m_m"] | _tide.height_m;
+    const char *st = tideObj["status"] | "estofo";
+    strncpy(_tide.status, st, sizeof(_tide.status) - 1);
+    _tide.status[sizeof(_tide.status) - 1] = '\0';
+    const char *nxType = tideObj["next_extreme_type"] | "";
+    strncpy(_tide.next_extreme_type, nxType,
+            sizeof(_tide.next_extreme_type) - 1);
+    _tide.next_extreme_type[sizeof(_tide.next_extreme_type) - 1] = '\0';
+    const char *nxTime = tideObj["next_extreme_time"] | "";
+    strncpy(_tide.next_extreme_time, nxTime,
+            sizeof(_tide.next_extreme_time) - 1);
+    _tide.next_extreme_time[sizeof(_tide.next_extreme_time) - 1] = '\0';
+    _tide.next_extreme_m = tideObj["next_extreme_m"] | 0.0f;
+    _tide.updated_ms = millis();
+  }
+
+  void updateNoGoZonesMetaFromPortal(JsonObject metaObj) {
+    if (metaObj.isNull())
+      return;
+    uint8_t total = metaObj["total"] | 0;
+    uint8_t expected = (total > MAX_NO_GO_ZONES) ? MAX_NO_GO_ZONES : total;
+    if (expected != _noGoZoneCount) {
+      _needZonesSync = true;
+      return;
+    }
+    JsonArray activeIds = metaObj["active_ids"].as<JsonArray>();
+    bool activeFlags[MAX_NO_GO_ZONES] = {false};
+    if (!activeIds.isNull()) {
+      for (JsonVariant v : activeIds) {
+        uint16_t aid = (uint16_t)(v.as<int>());
+        bool found = false;
+        for (uint8_t i = 0; i < _noGoZoneCount; ++i) {
+          if (_noGoZones[i].id == aid) {
+            activeFlags[i] = true;
+            found = true;
+            break;
+          }
+        }
+        if (!found && aid > 0) {
+          _needZonesSync = true;
+          return;
+        }
+      }
+    }
+    bool changed = false;
+    for (uint8_t i = 0; i < _noGoZoneCount; ++i) {
+      if (_noGoZones[i].active_now != activeFlags[i]) {
+        _noGoZones[i].active_now = activeFlags[i];
+        changed = true;
+      }
+    }
+    if (changed) {
+      _noGoZonesRev++;
+      Serial.printf("[NO-GO] Estado das zonas atualizado pela maré (%u/%u "
+                    "ativa(s))\n",
+                    getActiveNoGoZoneCount(), _noGoZoneCount);
+      webConsole.logf("[NO-GO] Maré %.2fm: %u/%u zona(s) interdita(s) ativa(s)",
+                      _tide.height_m, getActiveNoGoZoneCount(), _noGoZoneCount);
+      saveNoGoZonesToSD();
+    }
+  }
+
+  void updateNoGoZonesFromPortal(JsonArray zonesArr) {
+    if (zonesArr.isNull())
+      return;
+    memset(_noGoZones, 0, sizeof(_noGoZones));
+    uint8_t cnt = 0;
+    for (JsonObject zObj : zonesArr) {
+      if (cnt >= MAX_NO_GO_ZONES)
+        break;
+      JsonArray polyArr = zObj["polygon"].as<JsonArray>();
+      if (polyArr.isNull() || polyArr.size() < 3)
+        continue;
+      NoGoZone &z = _noGoZones[cnt];
+      z.id = (uint16_t)(zObj["id"] | (cnt + 1));
+      const char *nm = zObj["name"] | "Zona Interdita";
+      strncpy(z.name, nm, sizeof(z.name) - 1);
+      z.name[sizeof(z.name) - 1] = '\0';
+      const char *zt = zObj["type"] | (zObj["zone_type"] | "tidal");
+      z.is_tidal = (strcasecmp(zt, "permanent") != 0);
+      z.active_now = zObj["active_now"] | true;
+      z.min_safe_tide_m = zObj["min_safe_tide_m"] | 0.0f;
+      z.buffer_m = zObj["buffer_m"] | 8.0f;
+
+      uint8_t vCnt = 0;
+      for (JsonVariant pt : polyArr) {
+        if (vCnt >= MAX_NO_GO_VERTICES)
+          break;
+        if (pt.is<JsonArray>()) {
+          JsonArray pair = pt.as<JsonArray>();
+          if (pair.size() >= 2) {
+            z.vertices[vCnt].lat = pair[0].as<double>();
+            z.vertices[vCnt].lng = pair[1].as<double>();
+            vCnt++;
+          }
+        } else if (pt.is<JsonObject>()) {
+          JsonObject pObj = pt.as<JsonObject>();
+          z.vertices[vCnt].lat = pObj["lat"] | 0.0;
+          z.vertices[vCnt].lng = pObj["lng"] | 0.0;
+          vCnt++;
+        }
+      }
+      if (vCnt >= 3) {
+        z.vertex_count = vCnt;
+        cnt++;
+      }
+    }
+    _noGoZoneCount = cnt;
+    _needZonesSync = false;
+    _noGoZonesRev++;
+    Serial.printf("[NO-GO] Sincronizadas %u zona(s) interdita(s) do Portal "
+                  "(%u ativa(s))\n",
+                  _noGoZoneCount, getActiveNoGoZoneCount());
+    webConsole.logf("[PORTAL] %u zona(s) interdita(s) sincronizada(s) (%u ativa(s))",
+                    _noGoZoneCount, getActiveNoGoZoneCount());
+    saveNoGoZonesToSD();
+  }
+
+  bool queueSafeNavigate(uint8_t roverId, uint16_t cmdId, double targetLat,
+                         double targetLng, bool force, SafeRoutePlan &outPlan,
+                         const GeoPoint *precomputedWps = nullptr,
+                         uint8_t precomputedCount = 0) {
+    memset(&outPlan, 0, sizeof(outPlan));
+    FleetRover *rv = (roverId != BROADCAST_ROVER_ID) ? getRoverById(roverId)
+                                                     : nullptr;
+    if (rv && (targetLat != 0.0 || targetLng != 0.0)) {
+      rv->target_lat = targetLat;
+      rv->target_lng = targetLng;
+    }
+
+    if (precomputedWps && precomputedCount > 0) {
+      outPlan.safe = true;
+      outPlan.detour = (precomputedCount > 1);
+      outPlan.waypoint_count =
+          (precomputedCount > MAX_ROUTE_WAYPOINTS) ? MAX_ROUTE_WAYPOINTS
+                                                   : precomputedCount;
+      for (uint8_t i = 0; i < outPlan.waypoint_count; ++i) {
+        outPlan.waypoints[i] = precomputedWps[i];
+      }
+      if (outPlan.waypoint_count > 1) {
+        storeRoverRoute(roverId, ACTION_NAVIGATE, outPlan.waypoints,
+                        outPlan.waypoint_count);
+      } else {
+        clearRoverRoute(roverId);
+      }
+      int32_t wpLat7 = static_cast<int32_t>(round(outPlan.waypoints[0].lat * 10000000.0));
+      int32_t wpLng7 = static_cast<int32_t>(round(outPlan.waypoints[0].lng * 10000000.0));
+      queueCommand(roverId, cmdId, ACTION_NAVIGATE, 0, 0, wpLat7, wpLng7,
+                   outPlan.waypoint_count > 1);
+      return true;
+    }
+
+    GeoPoint toPt = {targetLat, targetLng};
+    bool hasRoverGps = (rv && (rv->lat != 0.0 || rv->lng != 0.0));
+    GeoPoint fromPt = hasRoverGps ? GeoPoint{rv->lat, rv->lng} : toPt;
+
+    if (getActiveNoGoZoneCount() > 0 && (targetLat != 0.0 || targetLng != 0.0)) {
+      NoGoNav::planSafeRoute(fromPt, toPt, _noGoZones, _noGoZoneCount, outPlan);
+      if (outPlan.target_blocked && !force) {
+        Serial.printf("[NO-GO] ★ Alvo para Rover #%u bloqueado por '%s'!\n",
+                      roverId, outPlan.blocked_zone_name);
+        webConsole.logf("[NO-GO] Alvo bloqueado para R%u: zona '%s'", roverId,
+                        outPlan.blocked_zone_name);
+        return false;
+      }
+      if (outPlan.safe && outPlan.detour && outPlan.waypoint_count > 1) {
+        storeRoverRoute(roverId, ACTION_NAVIGATE, outPlan.waypoints,
+                        outPlan.waypoint_count);
+        int32_t wpLat7 = static_cast<int32_t>(round(outPlan.waypoints[0].lat * 10000000.0));
+        int32_t wpLng7 = static_cast<int32_t>(round(outPlan.waypoints[0].lng * 10000000.0));
+        Serial.printf("[NO-GO] Desvio seguro p/ Rover #%u: %u waypoints "
+                      "(dist %um vs %um direta)\n",
+                      roverId, (unsigned)outPlan.waypoint_count,
+                      (unsigned)outPlan.total_dist_m,
+                      (unsigned)outPlan.direct_dist_m);
+        webConsole.logf("[NO-GO] R%u desvio seguro (%u wps, %um)", roverId,
+                        (unsigned)outPlan.waypoint_count,
+                        (unsigned)outPlan.total_dist_m);
+        queueCommand(roverId, cmdId, ACTION_NAVIGATE, 0, 0, wpLat7, wpLng7,
+                     true);
+        return true;
+      }
+    } else {
+      outPlan.safe = true;
+      outPlan.waypoint_count = 1;
+      outPlan.waypoints[0] = toPt;
+    }
+
+    clearRoverRoute(roverId);
+    int32_t latDeg7 = static_cast<int32_t>(round(targetLat * 10000000.0));
+    int32_t lngDeg7 = static_cast<int32_t>(round(targetLng * 10000000.0));
+    queueCommand(roverId, cmdId, ACTION_NAVIGATE, 0, 0, latDeg7, lngDeg7,
+                 false);
+    return true;
+  }
+
+  bool queueSafeRtl(uint8_t roverId, uint16_t cmdId, double overrideHomeLat,
+                    double overrideHomeLng, SafeRoutePlan &outPlan) {
+    memset(&outPlan, 0, sizeof(outPlan));
+    FleetRover *rv = (roverId != BROADCAST_ROVER_ID) ? getRoverById(roverId)
+                                                     : nullptr;
+    if (overrideHomeLat != 0.0 || overrideHomeLng != 0.0) {
+      recordRoverHome(roverId, overrideHomeLat, overrideHomeLng);
+    }
+
+    double hLat = (overrideHomeLat != 0.0 || overrideHomeLng != 0.0)
+                      ? overrideHomeLat
+                      : (rv ? rv->home_lat : 0.0);
+    double hLng = (overrideHomeLat != 0.0 || overrideHomeLng != 0.0)
+                      ? overrideHomeLng
+                      : (rv ? rv->home_lng : 0.0);
+
+    bool hasHomeCoords = (hLat != 0.0 || hLng != 0.0);
+    bool hasRoverGps = (rv && (rv->lat != 0.0 || rv->lng != 0.0));
+
+    if (hasHomeCoords && hasRoverGps && getActiveNoGoZoneCount() > 0) {
+      GeoPoint fromPt = {rv->lat, rv->lng};
+      GeoPoint toPt = {hLat, hLng};
+      NoGoNav::planSafeRoute(fromPt, toPt, _noGoZones, _noGoZoneCount, outPlan);
+      if (outPlan.safe && outPlan.detour && outPlan.waypoint_count > 1) {
+        storeRoverRoute(roverId, ACTION_RTL, outPlan.waypoints,
+                        outPlan.waypoint_count);
+        int32_t wpLat7 = static_cast<int32_t>(round(outPlan.waypoints[0].lat * 10000000.0));
+        int32_t wpLng7 = static_cast<int32_t>(round(outPlan.waypoints[0].lng * 10000000.0));
+        Serial.printf("[NO-GO] RTL com desvio seguro p/ Rover #%u (%u "
+                      "waypoints)\n",
+                      roverId, (unsigned)outPlan.waypoint_count);
+        webConsole.logf("[NO-GO] R%u RTL seguro (%u waypoints)", roverId,
+                        (unsigned)outPlan.waypoint_count);
+        queueCommand(roverId, cmdId, ACTION_NAVIGATE, 0, 0, wpLat7, wpLng7,
+                     true);
+        return true;
+      }
+    }
+
+    clearRoverRoute(roverId);
+    int32_t latDeg7 = static_cast<int32_t>(round(overrideHomeLat * 10000000.0));
+    int32_t lngDeg7 = static_cast<int32_t>(round(overrideHomeLng * 10000000.0));
+    queueCommand(roverId, cmdId, ACTION_RTL, 0, 0, latDeg7, lngDeg7, false);
+    return true;
   }
 
   bool hasPendingCommand() const { return !commandQueue.empty(); }
@@ -1118,6 +1643,7 @@ public:
           r.anchor_status = prev->anchor_status;
           r.anchor_depth_m = prev->anchor_depth_m;
           r.rssi = prev->rssi;
+          r.last_cmd_id = prev->last_cmd_id;
           r.last_seen_ms = prev->last_seen_ms;
           r.is_online = prev->is_online;
         }
@@ -1500,7 +2026,96 @@ public:
       saveMissionConfig();
     }
 
+    loadNoGoZonesFromSD();
     return loaded;
+  }
+
+  void loadNoGoZonesFromSD() {
+    if (!_sd || !_sd->isReady())
+      return;
+    if (!_sd->fileExists("/config/no_go_zones.json"))
+      return;
+    String jsonStr = _sd->readFile("/config/no_go_zones.json", 8192);
+    if (jsonStr.isEmpty())
+      return;
+    JsonDocument doc;
+    if (deserializeJson(doc, jsonStr))
+      return;
+    if (doc["zones"].is<JsonArray>()) {
+      JsonArray zArr = doc["zones"].as<JsonArray>();
+      memset(_noGoZones, 0, sizeof(_noGoZones));
+      uint8_t cnt = 0;
+      for (JsonObject zObj : zArr) {
+        if (cnt >= MAX_NO_GO_ZONES)
+          break;
+        JsonArray polyArr = zObj["polygon"].as<JsonArray>();
+        if (polyArr.isNull() || polyArr.size() < 3)
+          continue;
+        NoGoZone &z = _noGoZones[cnt];
+        z.id = (uint16_t)(zObj["id"] | (cnt + 1));
+        strncpy(z.name, zObj["name"] | "Zona Interdita", sizeof(z.name) - 1);
+        z.is_tidal = zObj["is_tidal"] | true;
+        // Fail-safe offline: zonas de maré ficam ativas até nova leitura da
+        // maré do Portal
+        z.active_now = z.is_tidal ? true : (zObj["active_now"] | true);
+        z.min_safe_tide_m = zObj["min_safe_tide_m"] | 0.0f;
+        z.buffer_m = zObj["buffer_m"] | 8.0f;
+        uint8_t vCnt = 0;
+        for (JsonVariant pt : polyArr) {
+          if (vCnt >= MAX_NO_GO_VERTICES)
+            break;
+          if (pt.is<JsonArray>() && pt.as<JsonArray>().size() >= 2) {
+            z.vertices[vCnt].lat = pt.as<JsonArray>()[0].as<double>();
+            z.vertices[vCnt].lng = pt.as<JsonArray>()[1].as<double>();
+            vCnt++;
+          }
+        }
+        if (vCnt >= 3) {
+          z.vertex_count = vCnt;
+          cnt++;
+        }
+      }
+      _noGoZoneCount = cnt;
+      _noGoZonesRev++;
+      Serial.printf("[NO-GO] Carregadas %u zona(s) do SD (modo fail-safe)\n",
+                    _noGoZoneCount);
+    }
+  }
+
+  bool saveNoGoZonesToSD() {
+    if (!_sd || !_sd->isReady())
+      return false;
+    if (!_sd->fileExists("/config")) {
+      _sd->createDir("/config");
+    }
+    JsonDocument doc;
+    doc["saved_ms"] = millis();
+    if (_tide.valid) {
+      JsonObject tObj = doc["tide"].to<JsonObject>();
+      tObj["height_m"] = _tide.height_m;
+      tObj["status"] = _tide.status;
+    }
+    JsonArray zArr = doc["zones"].to<JsonArray>();
+    for (uint8_t i = 0; i < _noGoZoneCount; ++i) {
+      const NoGoZone &z = _noGoZones[i];
+      JsonObject zObj = zArr.add<JsonObject>();
+      zObj["id"] = z.id;
+      zObj["name"] = z.name;
+      zObj["is_tidal"] = z.is_tidal;
+      zObj["active_now"] = z.active_now;
+      zObj["min_safe_tide_m"] = z.min_safe_tide_m;
+      zObj["buffer_m"] = z.buffer_m;
+      JsonArray pArr = zObj["polygon"].to<JsonArray>();
+      for (uint8_t v = 0; v < z.vertex_count; ++v) {
+        JsonArray pair = pArr.add<JsonArray>();
+        pair.add(serialized(String(z.vertices[v].lat, 6)));
+        pair.add(serialized(String(z.vertices[v].lng, 6)));
+      }
+    }
+    String jsonStr;
+    serializeJson(doc, jsonStr);
+    jsonStr += "\n";
+    return _sd->writeFile("/config/no_go_zones.json", jsonStr.c_str());
   }
 
   bool saveMissionConfig() {
@@ -1627,6 +2242,83 @@ public:
   }
 
 private:
+  void storeRoverRoute(uint8_t roverId, uint8_t finalAction,
+                       const GeoPoint *wps, uint8_t count) {
+    if (!wps || count == 0 || roverId == 0 || roverId == BROADCAST_ROVER_ID)
+      return;
+    int slot = -1;
+    for (uint8_t i = 0; i < MAX_FLEET_ROVERS; ++i) {
+      if (_roverRoutes[i].active && _roverRoutes[i].rover_id == roverId) {
+        slot = i;
+        break;
+      }
+      if (!_roverRoutes[i].active && slot < 0) {
+        slot = i;
+      }
+    }
+    if (slot < 0)
+      slot = 0;
+    RoverActiveRoute &rt = _roverRoutes[slot];
+    memset(&rt, 0, sizeof(rt));
+    rt.active = true;
+    rt.rover_id = roverId;
+    rt.final_action = finalAction;
+    rt.waypoint_count =
+        (count > MAX_ROUTE_WAYPOINTS) ? MAX_ROUTE_WAYPOINTS : count;
+    rt.current_idx = 0;
+    rt.last_advance_ms = millis();
+    for (uint8_t i = 0; i < rt.waypoint_count; ++i) {
+      rt.waypoints[i] = wps[i];
+    }
+  }
+
+  void advanceRoverRouteIfNeeded(FleetRover &r) {
+    if (r.lat == 0.0 && r.lng == 0.0)
+      return;
+    if (r.motor_status != MOTOR_MOVING_TO_TARGET &&
+        r.motor_status != MOTOR_HOLDING_STATION &&
+        r.motor_status != MOTOR_RTL) {
+      return;
+    }
+    for (uint8_t i = 0; i < MAX_FLEET_ROVERS; ++i) {
+      RoverActiveRoute &rt = _roverRoutes[i];
+      if (!rt.active || rt.rover_id != r.id || rt.current_idx >= rt.waypoint_count)
+        continue;
+      uint32_t now = millis();
+      if ((uint32_t)(now - rt.last_advance_ms) < 1500)
+        return;
+      double dist = NoGoNav::haversineMeters(
+          {r.lat, r.lng}, rt.waypoints[rt.current_idx]);
+      if (dist <= SAFE_ROUTE_CAPTURE_RADIUS_M) {
+        if (rt.current_idx + 1 < rt.waypoint_count) {
+          rt.current_idx++;
+          rt.last_advance_ms = now;
+          const GeoPoint &nxt = rt.waypoints[rt.current_idx];
+          bool isLast = (rt.current_idx + 1 == rt.waypoint_count);
+          uint8_t nextAction =
+              (isLast && rt.final_action == ACTION_RTL) ? ACTION_RTL
+                                                        : ACTION_NAVIGATE;
+          int32_t lat7 = static_cast<int32_t>(round(nxt.lat * 10000000.0));
+          int32_t lng7 = static_cast<int32_t>(round(nxt.lng * 10000000.0));
+          Serial.printf("[NO-GO] Rover #%u atingiu WP %u/%u -> Próximo (%.6f, "
+                        "%.6f)\n",
+                        r.id, (unsigned)rt.current_idx,
+                        (unsigned)rt.waypoint_count, nxt.lat, nxt.lng);
+          webConsole.logf("[NO-GO] R%u WP %u/%u -> a seguir para próximo ponto",
+                          r.id, (unsigned)rt.current_idx,
+                          (unsigned)rt.waypoint_count);
+          queueCommand(r.id, nextCommandId(), nextAction, 0, 0, lat7, lng7,
+                       true);
+        } else {
+          rt.active = false;
+          Serial.printf("[NO-GO] Rover #%u concluiu rota segura (%u WPs)\n",
+                        r.id, (unsigned)rt.waypoint_count);
+        }
+      }
+      return;
+    }
+  }
+
   SDCardManager *_sd;
   BaseOperationState _opState;
   int32_t _circuitId;
@@ -1638,10 +2330,18 @@ private:
   std::vector<CircuitBuoy> circuitBuoys;
   std::vector<uint8_t> _removedRoverIds;
   std::vector<QueuedCommand> commandQueue;
+  ActiveCommandTrack _activeTracks[MAX_FLEET_ROVERS];
+  uint16_t _cmdSeq;
   int16_t selectedRoverIndex;
   bool _roversFromPortal;
   uint8_t _c6LedBrightness;
   String _c6ModeColors[C6_LED_MODE_COUNT];
   uint8_t _roverLedModeAnims[7];
   String _portalApiKey;
+  TideSummary _tide;
+  NoGoZone _noGoZones[MAX_NO_GO_ZONES];
+  uint8_t _noGoZoneCount;
+  uint32_t _noGoZonesRev;
+  bool _needZonesSync;
+  RoverActiveRoute _roverRoutes[MAX_FLEET_ROVERS];
 };

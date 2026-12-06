@@ -52,7 +52,7 @@ const uint32_t CONTROL_TX_INTERVAL_MS = 100; // 10Hz stream de controlo
 
 // Modo de navegação e controlo UI (alinhado com MotorStatus 0..5)
 uint8_t currentNavMode = MOTOR_MANUAL;
-uint16_t localCmdId = 1000;
+uint8_t joyNeutralStopCount = 0;
 
 // Botão BOOT
 volatile bool flagPageChange = false;
@@ -224,6 +224,7 @@ void setup() {
     display.setJoystickScreenEnabled(true);
   }
   webServer.setDisplay(&display);
+  webServer.setCurrentNavModePtr(&currentNavMode);
   display.setWiFiConfigManager(&wifiConfig);
 
   // Finalizar ecrã de arranque -> vai para o Home Menu
@@ -236,32 +237,28 @@ void setup() {
   flagPageChange = false;
 }
 
-void transmitControlOrCommand() {
-  // Prioridade 1: Comandos de Ação pendentes (da Cloud, Web ou Menu LCD, ex:
-  // DROP_ANCHOR)
-  if (fleet.hasPendingCommand()) {
-    QueuedCommand qCmd = fleet.popPendingCommand();
-    uint8_t targetId = (qCmd.target_rover_id > 0) ? qCmd.target_rover_id
-                                                  : fleet.getSelectedRoverId();
-    if (targetId == 0)
-      targetId = 1;
-    // Encaminhar para o Coprocessador C6 via UART:
-    // CMD:ACTION:<target_id>:<action>:<cmd_id>:<depth>:<dur>:<lat7>:<lng7>
-    char cmdBuf[128];
-    snprintf(cmdBuf, sizeof(cmdBuf), "CMD:ACTION:%u:%u:%u:%u:%u:%ld:%ld\n",
-             targetId, qCmd.action, qCmd.command_id, qCmd.depth_cm,
-             qCmd.duration_s, (long)qCmd.target_lat, (long)qCmd.target_lng);
-    interSerial.print(cmdBuf);
-    interSerial.flush();
+static void dispatchActionOverUart(const QueuedCommand &qCmd, uint8_t targetId,
+                                   bool isRetry = false) {
+  // Encaminhar para o Coprocessador C6 via UART:
+  // CMD:ACTION:<target_id>:<action>:<cmd_id>:<depth>:<dur>:<lat7>:<lng7>
+  char cmdBuf[128];
+  snprintf(cmdBuf, sizeof(cmdBuf), "CMD:ACTION:%u:%u:%u:%u:%u:%ld:%ld\n",
+           targetId, qCmd.action, qCmd.command_id, qCmd.depth_cm,
+           qCmd.duration_s, (long)qCmd.target_lat, (long)qCmd.target_lng);
+  interSerial.print(cmdBuf);
+  interSerial.flush();
+  if (isRetry) {
+    printLog("[BASE LAFVIN] >>> Reenvio Comando #%u (%s) -> Rover #%u "
+             "(aguarda ACK)\n",
+             qCmd.command_id, get_action_str(qCmd.action), targetId);
+  } else {
     printLog("[BASE LAFVIN] >>> Disparado Comando de Acao #%u (%s) -> Rover "
              "#%u via UART C6\n",
              qCmd.command_id, get_action_str(qCmd.action), targetId);
-    return;
   }
+}
 
-  // Prioridade 2: Transmissão de controlo manual ao rover selecionado
-  // Apenas conduz o rover por joystick quando no ecrã de Comando Direto
-  // (BASE_PAGE_ROVER_CONTROL)
+void transmitControlOrCommand() {
   uint8_t targetRoverId = fleet.getSelectedRoverId();
   if (targetRoverId == 0)
     targetRoverId = 1;
@@ -274,13 +271,46 @@ void transmitControlOrCommand() {
   int8_t joyJog = inManualControlPage ? joystick.getAnchorJog() : 0;
   bool joyDeflected = (joyThr != 0 || joyRud != 0 || joyJog != 0);
 
-  static uint8_t joyNeutralStopCount = 0;
+  // Prioridade 1: Paragem de Emergência imediata (nunca bloqueada pelo joystick)
+  if (fleet.hasImmediateStopPending()) {
+    QueuedCommand qCmd = fleet.popPendingCommand();
+    uint8_t targetId =
+        (qCmd.target_rover_id > 0) ? qCmd.target_rover_id : targetRoverId;
+    joyNeutralStopCount = 0;
+    webServer.clearWebControl();
+    currentNavMode = MOTOR_IDLE;
+    fleet.trackDispatchedCommand(qCmd, millis());
+    dispatchActionOverUart(qCmd, targetId, false);
+    return;
+  }
+
+  // Prioridade 2: Comandos de Ação pendentes (exceto modos autónomos se o
+  // joystick físico estiver ativamente defletido em override manual)
+  if (fleet.hasPendingCommand()) {
+    if (joyDeflected) {
+      fleet.cancelPendingForRover(targetRoverId, true);
+    }
+    if (fleet.hasPendingCommand()) {
+      QueuedCommand qCmd = fleet.popPendingCommand();
+      uint8_t targetId =
+          (qCmd.target_rover_id > 0) ? qCmd.target_rover_id : targetRoverId;
+      fleet.trackDispatchedCommand(qCmd, millis());
+      dispatchActionOverUart(qCmd, targetId, false);
+      return;
+    }
+  }
+
+  // Prioridade 3: Transmissão de controlo manual ao rover alvo (override
+  // imediato sobre qualquer modo autónomo pendente ou em retry)
+  uint8_t ctrlTargetId = targetRoverId;
   int8_t thr = 0;
   int8_t rud = 0;
   int8_t jog = 0;
 
   if (joyDeflected) {
     webServer.clearWebControl();
+    fleet.cancelPendingForRover(ctrlTargetId, true);
+    currentNavMode = MOTOR_MANUAL;
     joyNeutralStopCount =
         3; // Garante envio de 3 pacotes neutros ao largar o joystick físico
     thr = joyThr;
@@ -292,20 +322,31 @@ void transmitControlOrCommand() {
     rud = 0;
     jog = 0;
   } else if (webServer.consumeWebControlBurst()) {
+    uint8_t webTargetId = webServer.getWebTargetRoverId();
+    if (webTargetId != 0)
+      ctrlTargetId = webTargetId;
+    fleet.cancelPendingForRover(ctrlTargetId, true);
+    currentNavMode = MOTOR_MANUAL;
     thr = webServer.getWebThrottle();
     rud = webServer.getWebRudder();
     jog = webServer.getWebAnchorJog();
   } else {
-    // Em repouso: não inunda o canal LoRa nem sobrescreve o ângulo de
-    // leme/estados do Rover
+    // Prioridade 4: Reenvio periódico de comandos de modo/ação não confirmados
+    QueuedCommand retryCmd;
+    if (fleet.popDueRetryCommand(millis(), retryCmd, 450)) {
+      uint8_t targetId =
+          (retryCmd.target_rover_id > 0) ? retryCmd.target_rover_id
+                                         : targetRoverId;
+      dispatchActionOverUart(retryCmd, targetId, true);
+    }
     return;
   }
 
   // Encaminhar para o Coprocessador C6 via UART:
   // CMD:CTRL:<target_id>:<thr>:<rud>:<jog>:<mode>
   char ctrlBuf[64];
-  snprintf(ctrlBuf, sizeof(ctrlBuf), "CMD:CTRL:%u:%d:%d:%d:%d\n", targetRoverId,
-           thr, rud, jog, currentNavMode);
+  snprintf(ctrlBuf, sizeof(ctrlBuf), "CMD:CTRL:%u:%d:%d:%d:%d\n", ctrlTargetId,
+           thr, rud, jog, MOTOR_MANUAL);
   interSerial.print(ctrlBuf);
 }
 
@@ -641,9 +682,11 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
   case BASE_PAGE_MISSION_SET_ALL_RTL:
     if (bootShort || bootLong) {
       if (display.getRtlConfirmIdx() == 0) {
-        fleet.queueCommand(BROADCAST_ROVER_ID, ++localCmdId, ACTION_SET_HOME);
+        fleet.recordRoverHome(BROADCAST_ROVER_ID, 0, 0);
+        fleet.queueCommand(BROADCAST_ROVER_ID, fleet.nextCommandId(),
+                           ACTION_SET_HOME);
         for (const auto &rv : fleet.getRovers()) {
-          fleet.queueCommand(rv.id, ++localCmdId, ACTION_SET_HOME);
+          fleet.queueCommand(rv.id, fleet.nextCommandId(), ACTION_SET_HOME);
         }
         display.showFeedback("SET ALL RTL ENVIADO!", 1500);
         printLog("[UI] ★ Missao -> SET ALL RTL confirmado e enviado (%u rovers "
@@ -668,7 +711,7 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
 
   case BASE_PAGE_MISSION_STATE:
     if (navY != 0) {
-      display.setStateCursorIdx((display.getStateCursorIdx() + 4 + navY) % 4);
+      display.setStateCursorIdx((display.getStateCursorIdx() + 5 + navY) % 5);
       forceDisplay = true;
     }
     if (navX == -1 || clickBack) {
@@ -676,15 +719,74 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
       forceDisplay = true;
       printLog("[UI] Estado -> Missao\n");
     } else if (navX == 1 || clickEnter) {
-      BaseOperationState newSt =
-          static_cast<BaseOperationState>(display.getStateCursorIdx());
-      fleet.setOperationState(newSt);
-      char fb[40];
-      snprintf(fb, sizeof(fb), "ESTADO: %s", fleet.getOperationStateStr());
-      display.showFeedback(fb, 1500);
+      uint8_t stIdx = display.getStateCursorIdx();
+      if (stIdx < 4) {
+        BaseOperationState newSt = static_cast<BaseOperationState>(stIdx);
+        fleet.setOperationState(newSt);
+        char fb[40];
+        snprintf(fb, sizeof(fb), "ESTADO: %s", fleet.getOperationStateStr());
+        display.showFeedback(fb, 1500);
+        forceDisplay = true;
+        printLog("[UI] Estado da Missao alterado para: %s\n",
+                 fleet.getOperationStateStr());
+      } else {
+        joystick.disarmNav();
+        joystick.wasShortClicked();
+        joystick.wasLongClicked();
+        display.setRtlConfirmIdx(0);
+        display.setPage(BASE_PAGE_MISSION_RTL_ALL);
+        forceDisplay = true;
+        printLog("[UI] Estado -> Confirmar RETURN HOME TODAS AS BOIAS\n");
+      }
+    }
+    break;
+
+  case BASE_PAGE_MISSION_RTL_ALL:
+    if (bootShort || bootLong) {
+      if (display.getRtlConfirmIdx() == 0) {
+        webServer.clearWebControl();
+        joyNeutralStopCount = 0;
+        currentNavMode = MOTOR_RTL;
+        bool hasZones = (fleet.getActiveNoGoZoneCount() > 0);
+        if (!hasZones) {
+          fleet.queueCommand(BROADCAST_ROVER_ID, fleet.nextCommandId(),
+                             ACTION_RTL);
+        }
+        bool anyMissingHome = false;
+        uint8_t detourCnt = 0;
+        for (const auto &rv : fleet.getRovers()) {
+          SafeRoutePlan rtlPlan;
+          fleet.queueSafeRtl(rv.id, fleet.nextCommandId(), 0, 0, rtlPlan);
+          if (rtlPlan.detour)
+            detourCnt++;
+          if (rv.is_online && !rv.home_set) {
+            anyMissingHome = true;
+          }
+        }
+        if (detourCnt > 0) {
+          display.showFeedback("RTL C/ DESVIO!", 1800);
+        } else {
+          display.showFeedback(
+              anyMissingHome ? "RTL TODAS (VER HOME!)" : "RTL TODAS ENVIADO!",
+              1800);
+        }
+        printLog("[UI] ★ Estado -> RETURN HOME TODAS confirmado e enviado (%u "
+                 "rovers | desvios=%u)\n",
+                 (unsigned)fleet.getRovers().size(), (unsigned)detourCnt);
+      } else {
+        printLog("[UI] RETURN HOME TODAS: Cancelar -> Estado\n");
+      }
+      joystick.disarmNav();
+      display.setPage(BASE_PAGE_MISSION_STATE);
       forceDisplay = true;
-      printLog("[UI] Estado da Missao alterado para: %s\n",
-               fleet.getOperationStateStr());
+    } else if (navY != 0 || navX != 0) {
+      display.setRtlConfirmIdx((display.getRtlConfirmIdx() + 1) % 2);
+      forceDisplay = true;
+    } else if (btnModeEdge) {
+      joystick.disarmNav();
+      display.setPage(BASE_PAGE_MISSION_STATE);
+      forceDisplay = true;
+      printLog("[UI] RETURN HOME TODAS cancelado -> Estado\n");
     }
     break;
 
@@ -717,7 +819,7 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
 
   case BASE_PAGE_ROVER_MENU:
     if (navY != 0) {
-      display.setRoverMenuIdx((display.getRoverMenuIdx() + 5 + navY) % 5);
+      display.setRoverMenuIdx((display.getRoverMenuIdx() + 6 + navY) % 6);
       forceDisplay = true;
     }
     if (navX == -1 || clickBack) {
@@ -725,7 +827,25 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
       forceDisplay = true;
       printLog("[UI] Rover Menu -> Lista de Rovers\n");
     } else if (navX == 1 || clickEnter) {
-      if (display.getRoverMenuIdx() == 0) {
+      uint8_t mMenuIdx = display.getRoverMenuIdx();
+      if (mMenuIdx == 0) {
+        uint8_t rId = fleet.getSelectedRoverId();
+        if (rId == 0 && !fleet.getRovers().empty()) {
+          uint8_t idx = display.getRoverListIdx();
+          rId = (idx < fleet.getRovers().size()) ? fleet.getRovers()[idx].id
+                                                 : fleet.getRovers()[0].id;
+        }
+        if (rId != 0) {
+          webServer.clearWebControl();
+          joyNeutralStopCount = 0;
+          currentNavMode = MOTOR_IDLE;
+          fleet.queueEmergencyStop(rId, fleet.nextCommandId());
+          display.showFeedback("PARAGEM EMERG. ENVIADA!", 1800);
+          printLog("[UI] ★ Rover Menu -> PARAGEM DE EMERGENCIA enviada ao Rover "
+                   "#%u\n",
+                   rId);
+        }
+      } else if (mMenuIdx == 1) {
         FleetRover *selR = fleet.getSelectedRover();
         uint8_t initMode =
             (selR && selR->motor_status < 6)
@@ -734,17 +854,24 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
         display.setRoverModeIdx(initMode);
         display.setPage(BASE_PAGE_ROVER_MODE);
         printLog("[UI] Rover Menu -> Modo\n");
-      } else if (display.getRoverMenuIdx() == 1) {
+      } else if (mMenuIdx == 2) {
         joystick.wasBootHeld3s();
         display.setControlExitPromptActive(false);
         display.setBootHoldProgressPct(0);
+        uint8_t rId = fleet.getSelectedRoverId();
+        if (rId != 0) {
+          webServer.clearWebControl();
+          joyNeutralStopCount = 0;
+          currentNavMode = MOTOR_MANUAL;
+          fleet.queueCommand(rId, fleet.nextCommandId(), ACTION_MANUAL);
+        }
         display.setPage(BASE_PAGE_ROVER_CONTROL);
         printLog("[UI] Rover Menu -> Comando\n");
-      } else if (display.getRoverMenuIdx() == 2) {
+      } else if (mMenuIdx == 3) {
         display.setRoverAnchorIdx(0);
         display.setPage(BASE_PAGE_ROVER_ANCHOR);
         printLog("[UI] Rover Menu -> Ancora\n");
-      } else if (display.getRoverMenuIdx() == 3) {
+      } else if (mMenuIdx == 4) {
         joystick.disarmNav();
         joystick.wasShortClicked();
         joystick.wasLongClicked();
@@ -782,26 +909,27 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
       uint8_t aIdx = display.getRoverAnchorIdx();
       if (rId != 0) {
         if (aIdx == 0) {
-          fleet.queueCommand(rId, ++localCmdId, ACTION_DROP_ANCHOR);
+          fleet.queueCommand(rId, fleet.nextCommandId(), ACTION_DROP_ANCHOR);
           display.showFeedback("LANCAR ANCORA ENVIADO!", 1500);
           printLog("[UI] ★ Ancora -> LANCAR (auto-lock) enviado ao Rover #%u\n",
                    rId);
         } else if (aIdx == 1) {
-          fleet.queueCommand(rId, ++localCmdId, ACTION_RELEASE_ANCHOR);
+          fleet.queueCommand(rId, fleet.nextCommandId(), ACTION_RELEASE_ANCHOR);
           display.showFeedback("LIBERTAR ENVIADO!", 1500);
           printLog(
               "[UI] ★ Ancora -> LIBERTAR (sem sensor) enviado ao Rover #%u\n",
               rId);
         } else if (aIdx == 2) {
-          fleet.queueCommand(rId, ++localCmdId, ACTION_ENGAGE_RACK);
+          fleet.queueCommand(rId, fleet.nextCommandId(), ACTION_ENGAGE_RACK);
           display.showFeedback("TRANCAR ENVIADO!", 1500);
           printLog("[UI] ★ Ancora -> TRANCAR enviado ao Rover #%u\n", rId);
         } else if (aIdx == 3) {
-          fleet.queueCommand(rId, ++localCmdId, ACTION_RETRIEVE_ANCHOR);
+          fleet.queueCommand(rId, fleet.nextCommandId(),
+                             ACTION_RETRIEVE_ANCHOR);
           display.showFeedback("RECOLHER ENVIADO!", 1500);
           printLog("[UI] ★ Ancora -> RECOLHER enviado ao Rover #%u\n", rId);
         } else {
-          fleet.queueCommand(rId, ++localCmdId, ACTION_STOP_ANCHOR);
+          fleet.queueCommand(rId, fleet.nextCommandId(), ACTION_STOP_ANCHOR);
           display.showFeedback("PARAR GUINCHO ENVIADO!", 1500);
           printLog("[UI] ★ Ancora -> PARAR GUINCHO enviado ao Rover #%u\n",
                    rId);
@@ -821,7 +949,8 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
                                                  : fleet.getRovers()[0].id;
         }
         if (rId != 0) {
-          fleet.queueCommand(rId, ++localCmdId, ACTION_SET_HOME);
+          fleet.recordRoverHome(rId, 0, 0);
+          fleet.queueCommand(rId, fleet.nextCommandId(), ACTION_SET_HOME);
           display.showFeedback("SET RTL ENVIADO!", 1500);
           printLog("[UI] ★ Rover Menu -> SET RTL confirmado e enviado ao Rover "
                    "#%u\n",
@@ -899,36 +1028,49 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
       uint8_t rId = fleet.getSelectedRoverId();
       uint8_t mIdx = display.getRoverModeIdx();
       if (mIdx == MOTOR_IDLE) {
+        webServer.clearWebControl();
+        joyNeutralStopCount = 0;
         currentNavMode = MOTOR_IDLE;
-        fleet.queueCommand(rId, ++localCmdId, ACTION_STOP);
+        fleet.queueEmergencyStop(rId, fleet.nextCommandId());
         display.showFeedback("MODO IDLE ENVIADO!", 1500);
         printLog("[UI] Modo #0 (IDLE / STOP) enviado ao Rover #%u\n", rId);
       } else if (mIdx == MOTOR_MANUAL) {
         currentNavMode = MOTOR_MANUAL;
-        fleet.queueCommand(rId, ++localCmdId, ACTION_MANUAL);
+        fleet.queueCommand(rId, fleet.nextCommandId(), ACTION_MANUAL);
         display.showFeedback("MODO MANUAL ENVIADO!", 1500);
         printLog("[UI] Modo #1 (MANUAL) enviado ao Rover #%u\n", rId);
       } else if (mIdx == MOTOR_HOLDING_STATION) {
         currentNavMode = MOTOR_HOLDING_STATION;
-        fleet.queueCommand(rId, ++localCmdId, ACTION_HOLD_STATION);
+        fleet.queueCommand(rId, fleet.nextCommandId(), ACTION_HOLD_STATION);
         display.showFeedback("MODO HOLD ENVIADO!", 1500);
         printLog("[UI] Modo #2 (HOLD) enviado ao Rover #%u\n", rId);
       } else if (mIdx == MOTOR_ANCHORED) {
         currentNavMode = MOTOR_ANCHORED;
-        fleet.queueCommand(rId, ++localCmdId, ACTION_DROP_ANCHOR);
+        fleet.queueCommand(rId, fleet.nextCommandId(), ACTION_DROP_ANCHOR);
         display.showFeedback("MODO ANCHOR ENVIADO!", 1500);
         printLog("[UI] Modo #3 (ANCHORED) enviado ao Rover #%u\n", rId);
       } else if (mIdx == MOTOR_MOVING_TO_TARGET) {
         FleetRover *r = fleet.getSelectedRover();
         if (r && (r->target_lat != 0.0 || r->target_lng != 0.0)) {
-          currentNavMode = MOTOR_MOVING_TO_TARGET;
-          int32_t latDeg7 = static_cast<int32_t>(round(r->target_lat * 10000000.0));
-          int32_t lngDeg7 = static_cast<int32_t>(round(r->target_lng * 10000000.0));
-          fleet.queueCommand(rId, ++localCmdId, ACTION_NAVIGATE, 0, 0, latDeg7,
-                             lngDeg7);
-          display.showFeedback("MODO GOTO ENVIADO!", 1500);
-          printLog("[UI] Modo #4 (GOTO) enviado ao Rover #%u (%.6f, %.6f)\n",
-                   rId, r->target_lat, r->target_lng);
+          SafeRoutePlan navPlan;
+          bool ok = fleet.queueSafeNavigate(rId, fleet.nextCommandId(),
+                                            r->target_lat, r->target_lng, false,
+                                            navPlan);
+          if (!ok && navPlan.target_blocked) {
+            display.showFeedback("ALVO INTERDITO!", 1800);
+            printLog("[UI] Modo #4 (GOTO) bloqueado por zona interdita: %s\n",
+                     navPlan.blocked_zone_name);
+          } else {
+            currentNavMode = MOTOR_MOVING_TO_TARGET;
+            if (navPlan.detour) {
+              display.showFeedback("DESVIO SEGURO!", 1600);
+            } else {
+              display.showFeedback("MODO GOTO ENVIADO!", 1500);
+            }
+            printLog("[UI] Modo #4 (GOTO) enviado ao Rover #%u (%.6f, %.6f | "
+                     "detour=%d)\n",
+                     rId, r->target_lat, r->target_lng, navPlan.detour ? 1 : 0);
+          }
         } else {
           display.showFeedback("SEM ALVO GPS!", 1500);
           printLog("[UI] Modo #4 (GOTO) ignorado: Rover #%u sem alvo GPS\n",
@@ -951,12 +1093,23 @@ void handleInputsAndMenu(uint32_t now, bool &forceDisplay) {
     if (bootShort || bootLong) {
       if (display.getRtlConfirmIdx() == 0) {
         uint8_t rId = fleet.getSelectedRoverId();
+        webServer.clearWebControl();
+        joyNeutralStopCount = 0;
         currentNavMode = MOTOR_RTL;
-        fleet.queueCommand(rId, ++localCmdId, ACTION_RTL);
-        display.showFeedback("RETURN HOME ENVIADO!", 1500);
+        SafeRoutePlan rtlPlan;
+        fleet.queueSafeRtl(rId, fleet.nextCommandId(), 0, 0, rtlPlan);
+        FleetRover *r = fleet.getSelectedRover();
+        if (rtlPlan.detour) {
+          display.showFeedback("RTL DESVIO SEGURO!", 1800);
+        } else {
+          display.showFeedback(
+              (r && !r->home_set) ? "RTL ENVIADO (SEM HOME!)" : "RETURN HOME ENVIADO!",
+              1800);
+        }
         printLog(
-            "[UI] ★ Modo RETURN HOME (RTL) confirmado e enviado ao Rover #%u\n",
-            rId);
+            "[UI] ★ Modo RETURN HOME (RTL) confirmado e enviado ao Rover #%u "
+            "(home_set=%d | detour=%d)\n",
+            rId, (r && r->home_set) ? 1 : 0, rtlPlan.detour ? 1 : 0);
       } else {
         printLog("[UI] RETURN HOME (RTL): Cancelar -> Modo\n");
       }

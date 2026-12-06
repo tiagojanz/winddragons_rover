@@ -1382,6 +1382,45 @@ void loop() {
   // 1. Processar clientes HTTP Web
   webServer.handleClient();
 
+  bool forceDisplay = false;
+
+  // 1b. Monitorização de ligação STA: se a rede WiFi configurada desaparecer,
+  // abortar sockets presos e ativar fallback automático para Modo AP após 15s
+  static uint32_t staLostSinceMs = 0;
+  if (!wifiConfig.isAPMode() && !webServer.isOtaActive()) {
+    if (WiFi.status() == WL_CONNECTED) {
+      staLostSinceMs = 0;
+    } else {
+      if (staLostSinceMs == 0) {
+        staLostSinceMs = now;
+        webServer.abortActiveClient();
+        printLog("[WIFI] ⚠ Rede WiFi STA indisponivel! Fallback para Modo AP "
+                 "em 15s...\n");
+      } else if (now - staLostSinceMs >= 15000) {
+        staLostSinceMs = 0;
+        String apSsid = roverConfig.getApSsid();
+        if (apSsid.length() == 0) {
+          char defAp[32];
+          snprintf(defAp, sizeof(defAp), "WINDDRAGONS-ROVER-%02d",
+                   roverConfig.getRoverId());
+          apSsid = defAp;
+        }
+        String apPass = roverConfig.getApPassword();
+        if (apPass.length() == 0) {
+          apPass = "winddragon";
+        }
+        wifiConfig.startAccessPoint(apSsid.c_str(), apPass.c_str());
+        roverDisplay.showFeedback("WIFI PERDIDO -> MODO AP", 2500);
+        forceDisplay = true;
+        printLog("[WIFI] ★ Fallback automatico para Modo AP: %s (%s)\n",
+                 wifiConfig.getSSID().c_str(),
+                 wifiConfig.getIPAddress().c_str());
+      }
+    }
+  } else {
+    staLostSinceMs = 0;
+  }
+
   // 2. Navegação de Menus (Joystick + Botões, idêntico ao firmware da Base)
   if (motorTestStopAtMs > 0 && now >= motorTestStopAtMs) {
     motorTestStopAtMs = 0;
@@ -1394,7 +1433,6 @@ void loop() {
   }
   joystick.setInvertX(roverConfig.isJoystickInvertX());
   joystick.setInvertY(roverConfig.isJoystickInvertY());
-  bool forceDisplay = false;
   if (!webServer.isOtaActive()) {
     handleRoverMenuInputs(now, forceDisplay);
   }
@@ -1632,6 +1670,11 @@ void loop() {
           interSerial.printf("CMD:WIND_CFG:%.1f:%.3f\n",
                              roverConfig.getWindDirOffsetDeg(),
                              roverConfig.getWindSpeedFactor());
+          if (gps.hasHome()) {
+            interSerial.printf("CMD:SET_HOME:%ld:%ld\n",
+                               (long)gps.getHomeLatDeg7(),
+                               (long)gps.getHomeLngDeg7());
+          }
           interSerial.flush();
         } else if (strncmp(rxBuf, "LED_MODES:", 10) == 0) {
           lastUartRxTime = now;
@@ -1742,13 +1785,16 @@ void loop() {
           }
         } else if (strncmp(rxBuf, "HOME_STAT:", 10) == 0) {
           lastUartRxTime = now;
+          static bool c6ReportedHome = false;
           int hmSet = 0;
           long hmLat7 = 0, hmLng7 = 0;
           if (sscanf(rxBuf + 10, "%d:%ld:%ld", &hmSet, &hmLat7, &hmLng7) >= 1) {
             if (hmSet != 0 && (hmLat7 != 0 || hmLng7 != 0)) {
+              c6ReportedHome = true;
               gps.setHome((double)hmLat7 / 10000000.0,
                           (double)hmLng7 / 10000000.0);
-            } else if (hmSet == 0) {
+            } else if (hmSet == 0 && c6ReportedHome) {
+              c6ReportedHome = false;
               gps.clearHome();
             }
           }

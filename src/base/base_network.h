@@ -44,7 +44,7 @@ public:
     // Em caso de falha de rede/cloud, aguarda 10s para não bloquear o servidor
     // Web nem os botões
     uint32_t syncInterval =
-        (consecutiveFails > 0) ? 10000 : TELEMETRY_SYNC_INTERVAL_MS;
+        (consecutiveFails > 0) ? 10000 : _dynamicSyncIntervalMs;
     if (now - lastSyncTime < syncInterval) {
       return;
     }
@@ -85,20 +85,26 @@ private:
       doc["station_id"] = macStr;
       doc["mac_address"] = macStr;
       doc["station_name"] = fleetManager.getStationName();
-      doc["operation_state"] = fleetManager.getOperationStateStr();
+      doc["operation_state"] = fleetManager.getOperationStateApiStr();
       doc["operation_state_id"] =
           static_cast<uint8_t>(fleetManager.getOperationState());
       doc["circuit_id"] = fleetManager.getCircuitId();
       doc["circuit_name"] = fleetManager.getMissionName();
       doc["race_id"] = fleetManager.getRaceId();
       doc["mission_name"] = fleetManager.getMissionName();
+      doc["zones_count"] = fleetManager.getNoGoZoneCount();
+      if (fleetManager.needsZonesSync()) {
+        doc["request_zones"] = true;
+      }
 
       JsonArray roversArray = doc["rovers"].to<JsonArray>();
+      uint8_t onlineCount = 0;
 
       // Only send active/online rovers
       for (const auto &r : fleetManager.getRovers()) {
         if (!r.is_online)
           continue;
+        onlineCount++;
 
         JsonObject rObj = roversArray.add<JsonObject>();
         rObj["rover_id"] = r.id;
@@ -133,7 +139,15 @@ private:
         rObj["anchor_status"] = get_anchor_status_str(r.anchor_status);
         rObj["anchor_depth_m"] = serialized(String(r.anchor_depth_m, 2));
         rObj["rssi"] = r.rssi;
+        rObj["home_set"] = r.home_set;
+        rObj["last_cmd_id"] = r.last_cmd_id;
+        const RoverActiveRoute *route = fleetManager.getRoverRoute(r.id);
+        if (route && route->active) {
+          rObj["route_active"] = true;
+          rObj["route_wp_idx"] = route->current_idx;
+        }
       }
+      doc["rovers_count"] = onlineCount;
 
       serializeJson(doc, requestBody);
     }
@@ -377,6 +391,34 @@ private:
       fleetManager.setOperationStateFromStr(opState);
     }
 
+    // 2.5. Maré e Zonas Interditas (Bancos de Areia)
+    if (respDoc["tide"].is<JsonObject>()) {
+      fleetManager.updateTideFromPortal(respDoc["tide"].as<JsonObject>());
+    }
+    if (respDoc["no_go_zones"].is<JsonArray>()) {
+      fleetManager.updateNoGoZonesFromPortal(
+          respDoc["no_go_zones"].as<JsonArray>());
+    } else if (respDoc["mission"].is<JsonObject>() &&
+               respDoc["mission"]["no_go_zones"].is<JsonArray>()) {
+      fleetManager.updateNoGoZonesFromPortal(
+          respDoc["mission"]["no_go_zones"].as<JsonArray>());
+    }
+    if (respDoc["no_go_zones_meta"].is<JsonObject>()) {
+      fleetManager.updateNoGoZonesMetaFromPortal(
+          respDoc["no_go_zones_meta"].as<JsonObject>());
+    }
+
+    // Intervalo de polling adaptativo sugerido pelo servidor (clamped 2s..30s)
+    if (respDoc["sync_interval_s"].is<int>() ||
+        respDoc["sync_interval_s"].is<float>()) {
+      int syncS = respDoc["sync_interval_s"].as<int>();
+      if (syncS < 2)
+        syncS = 2;
+      if (syncS > 30)
+        syncS = 30;
+      _dynamicSyncIntervalMs = static_cast<uint32_t>(syncS) * 1000UL;
+    }
+
     // 3. Processar comandos pendentes
     bool hasCommand = respDoc["has_command"] | false;
     if (!hasCommand) {
@@ -384,24 +426,22 @@ private:
       return;
     }
 
-    // Single pending command
-    if (respDoc["command"].is<JsonObject>()) {
-      processCommandObject(respDoc["command"].as<JsonObject>());
-    }
-
-    // Array of commands (if multiple)
-    if (respDoc["commands"].is<JsonArray>()) {
+    // Preferir commands[] (lista completa sem duplicar command = commands[0])
+    if (respDoc["commands"].is<JsonArray>() &&
+        respDoc["commands"].as<JsonArray>().size() > 0) {
       JsonArray cmdList = respDoc["commands"].as<JsonArray>();
       for (JsonObject c : cmdList) {
         processCommandObject(c);
       }
+    } else if (respDoc["command"].is<JsonObject>()) {
+      processCommandObject(respDoc["command"].as<JsonObject>());
     }
   }
 
   void processCommandObject(JsonObject c) {
     uint16_t cmdId = c["id"] | 0;
     const char *roverCode = c["rover_code"] | "";
-    const char *actionStr = c["action"] | "";
+    const char *actionStr = c["action"] | (c["command"] | "");
     float depthM = c["depth_m"] | 0.0f;
     uint16_t durationS = c["duration_s"] | 10;
     double targetLat = c["target_lat"] | 0.0;
@@ -409,6 +449,11 @@ private:
 
     uint8_t roverId =
         c["rover_id"] | fleetManager.resolveRoverCodeToId(roverCode);
+    if (cmdId != 0 && wasCloudCmdProcessed(cmdId)) {
+      Serial.printf("[CLOUD] Ignorado comando duplicado #%u (%s)\n", cmdId,
+                    actionStr);
+      return;
+    }
     uint8_t action = ACTION_NONE;
 
     if (strcmp(actionStr, "HOLD_STATION") == 0) {
@@ -416,7 +461,8 @@ private:
     } else if (strcmp(actionStr, "STOP") == 0 ||
                strcmp(actionStr, "STANDBY") == 0) {
       action = ACTION_STOP;
-    } else if (strcmp(actionStr, "DROP_ANCHOR") == 0) {
+    } else if (strcmp(actionStr, "DROP_ANCHOR") == 0 ||
+               strcmp(actionStr, "DEPLOY_ANCHOR") == 0) {
       action = ACTION_DROP_ANCHOR;
     } else if (strcmp(actionStr, "RELEASE_ANCHOR") == 0 ||
                strcmp(actionStr, "LIBERTAR") == 0 ||
@@ -428,7 +474,8 @@ private:
                strcmp(actionStr, "TRANCAR_ANCORA") == 0) {
       action = ACTION_ENGAGE_RACK;
     } else if (strcmp(actionStr, "RETRIEVE_ANCHOR") == 0 ||
-               strcmp(actionStr, "RETRACT_ANCHOR") == 0) {
+               strcmp(actionStr, "RETRACT_ANCHOR") == 0 ||
+               strcmp(actionStr, "WEIGH_ANCHOR") == 0) {
       action = ACTION_RETRIEVE_ANCHOR;
     } else if (strcmp(actionStr, "STOP_ANCHOR") == 0) {
       action = ACTION_STOP_ANCHOR;
@@ -449,18 +496,80 @@ private:
     }
 
     if (action != ACTION_NONE) {
+      if (cmdId != 0) {
+        markCloudCmdProcessed(cmdId);
+      }
       Serial.printf(
           "[CLOUD] Command #%u for %s -> %s (depth: %.1fm, dur: %us)\n", cmdId,
           roverCode, actionStr, depthM, durationS);
 
-      fleetManager.queueCommand(
-          roverId, cmdId, action, static_cast<uint16_t>(depthM * 100.0f),
-          durationS, static_cast<int32_t>(targetLat * 10000000.0),
-          static_cast<int32_t>(targetLng * 10000000.0));
+      if (action == ACTION_STOP) {
+        fleetManager.queueEmergencyStop(roverId, cmdId);
+      } else if (action == ACTION_NAVIGATE) {
+        GeoPoint wps[MAX_ROUTE_WAYPOINTS];
+        uint8_t wpCount = 0;
+        if (c["waypoints"].is<JsonArray>()) {
+          for (JsonVariant wp : c["waypoints"].as<JsonArray>()) {
+            if (wpCount >= MAX_ROUTE_WAYPOINTS)
+              break;
+            if (wp.is<JsonObject>()) {
+              wps[wpCount].lat = wp["lat"] | 0.0;
+              wps[wpCount].lng = wp["lng"] | 0.0;
+              if (wps[wpCount].lat != 0.0 || wps[wpCount].lng != 0.0)
+                wpCount++;
+            } else if (wp.is<JsonArray>() && wp.as<JsonArray>().size() >= 2) {
+              wps[wpCount].lat = wp.as<JsonArray>()[0].as<double>();
+              wps[wpCount].lng = wp.as<JsonArray>()[1].as<double>();
+              if (wps[wpCount].lat != 0.0 || wps[wpCount].lng != 0.0)
+                wpCount++;
+            }
+          }
+        }
+        SafeRoutePlan plan;
+        fleetManager.queueSafeNavigate(
+            roverId, cmdId, targetLat, targetLng, false, plan,
+            wpCount > 0 ? wps : nullptr, wpCount);
+      } else if (action == ACTION_RTL) {
+        SafeRoutePlan plan;
+        fleetManager.queueSafeRtl(roverId, cmdId, targetLat, targetLng, plan);
+      } else if (action == ACTION_SET_HOME) {
+        fleetManager.recordRoverHome(roverId, targetLat, targetLng);
+        fleetManager.queueCommand(
+            roverId, cmdId, action, static_cast<uint16_t>(depthM * 100.0f),
+            durationS, static_cast<int32_t>(targetLat * 10000000.0),
+            static_cast<int32_t>(targetLng * 10000000.0));
+      } else {
+        fleetManager.queueCommand(
+            roverId, cmdId, action, static_cast<uint16_t>(depthM * 100.0f),
+            durationS, static_cast<int32_t>(targetLat * 10000000.0),
+            static_cast<int32_t>(targetLng * 10000000.0));
+      }
     }
   }
 
+  bool wasCloudCmdProcessed(uint16_t cmdId) const {
+    if (cmdId == 0)
+      return false;
+    for (uint8_t i = 0; i < CLOUD_CMD_HIST_SIZE; ++i) {
+      if (recentCloudCmdIds[i] == cmdId)
+        return true;
+    }
+    return false;
+  }
+
+  void markCloudCmdProcessed(uint16_t cmdId) {
+    if (cmdId == 0)
+      return;
+    recentCloudCmdIds[recentCloudCmdIdx] = cmdId;
+    recentCloudCmdIdx = (recentCloudCmdIdx + 1) % CLOUD_CMD_HIST_SIZE;
+  }
+
+  static constexpr uint8_t CLOUD_CMD_HIST_SIZE = 16;
+  uint16_t recentCloudCmdIds[CLOUD_CMD_HIST_SIZE] = {};
+  uint8_t recentCloudCmdIdx = 0;
+
   uint32_t lastSyncTime;
+  uint32_t _dynamicSyncIntervalMs = TELEMETRY_SYNC_INTERVAL_MS;
   uint32_t successCount;
   uint32_t failCount;
   uint32_t consecutiveFails;

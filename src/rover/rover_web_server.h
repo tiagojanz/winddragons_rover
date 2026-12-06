@@ -16,6 +16,19 @@
 #include <ArduinoJson.h>
 #include <Update.h>
 #include <WebServer.h>
+#include <errno.h>
+#include <esp_task_wdt.h>
+#include <lwip/sockets.h>
+#undef read
+#undef write
+#undef close
+#undef connect
+#undef send
+#undef recv
+#undef select
+#undef bind
+#undef listen
+#undef accept
 
 struct RoverLoraDiagnostics {
   bool hwReady = false;
@@ -43,11 +56,29 @@ public:
   void begin() {
     setupRoutes();
     _server.begin();
+    _server.enableDelay(false);
     Serial.println("[ROVER HTTP] Servidor Web ativo na porta 80");
   }
 
+  void abortActiveClient() {
+    WiFiClient c = _server.client();
+    if (c) {
+      c.stop();
+    }
+    _isBusy = false;
+  }
+
   void handleClient() {
-    _server.handleClient();
+    bool staDown = (!_wifi.isAPMode() && WiFi.status() != WL_CONNECTED);
+    if (staDown) {
+      WiFiClient c = _server.client();
+      if (c) {
+        c.stop();
+        _server.handleClient();
+      }
+    } else {
+      _server.handleClient();
+    }
     _otaMgr.loop();
     if (_webMotorTestStopAtMs > 0 && millis() >= _webMotorTestStopAtMs) {
       _webMotorTestStopAtMs = 0;
@@ -190,6 +221,86 @@ private:
   uint32_t _restartScheduled = 0;
   uint32_t _webMotorTestStopAtMs = 0;
 
+  bool writeClientBounded(WiFiClient &client, const uint8_t *data, size_t len,
+                          uint32_t stallTimeoutMs = 800) {
+    int sock = client.fd();
+    if (sock < 0 || !client.connected()) {
+      return false;
+    }
+    size_t sent = 0;
+    uint32_t lastProgressMs = millis();
+    while (sent < len) {
+      if (!client.connected() ||
+          (!_wifi.isAPMode() && WiFi.status() != WL_CONNECTED)) {
+        client.stop();
+        return false;
+      }
+      if ((uint32_t)(millis() - lastProgressMs) >= stallTimeoutMs) {
+        client.stop();
+        return false;
+      }
+      fd_set wfds;
+      FD_ZERO(&wfds);
+      FD_SET(sock, &wfds);
+      struct timeval tv = {0, 50000};
+      int sel = lwip_select(sock + 1, nullptr, &wfds, nullptr, &tv);
+      if (sel < 0) {
+        client.stop();
+        return false;
+      }
+      if (sel > 0 && FD_ISSET(sock, &wfds)) {
+        ssize_t w = lwip_send(sock, data + sent, len - sent, MSG_DONTWAIT);
+        if (w > 0) {
+          sent += (size_t)w;
+          lastProgressMs = millis();
+        } else if (w < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+          client.stop();
+          return false;
+        }
+      }
+      esp_task_wdt_reset();
+      yield();
+    }
+    return true;
+  }
+
+  bool streamFileBounded(File &f, size_t fileSize, uint32_t maxDurationMs = 6000,
+                         uint32_t stallTimeoutMs = 800) {
+    WiFiClient client = _server.client();
+    client.setNoDelay(true);
+    client.setTimeout(1000);
+    static uint8_t buf[1024];
+    size_t remaining = fileSize;
+    uint32_t transferStartMs = millis();
+    bool ok = true;
+    while (remaining > 0 && client.connected()) {
+      if (!_wifi.isAPMode() && WiFi.status() != WL_CONNECTED) {
+        client.stop();
+        ok = false;
+        break;
+      }
+      if ((uint32_t)(millis() - transferStartMs) > maxDurationMs) {
+        client.stop();
+        ok = false;
+        break;
+      }
+      size_t toRead = (remaining < sizeof(buf)) ? remaining : sizeof(buf);
+      _sd.prepareBus();
+      size_t n = f.read(buf, toRead);
+      if (n == 0) {
+        client.stop();
+        ok = false;
+        break;
+      }
+      if (!writeClientBounded(client, buf, n, stallTimeoutMs)) {
+        ok = false;
+        break;
+      }
+      remaining -= n;
+    }
+    return ok;
+  }
+
   bool handleStaticFile(String path = "") {
     if (path.isEmpty()) {
       path = _server.uri();
@@ -212,6 +323,7 @@ private:
     if (!f || f.isDirectory()) {
       if (f)
         f.close();
+      digitalWrite(PIN_SD_CS, HIGH);
       _isBusy = false;
       return false;
     }
@@ -243,6 +355,7 @@ private:
       contentType = "application/json";
 
     _server.sendHeader("Access-Control-Allow-Origin", "*");
+    _server.sendHeader("Connection", "close");
     if (path.endsWith(".otf") || path.endsWith(".ttf") ||
         path.endsWith(".woff") || path.endsWith(".woff2")) {
       _server.sendHeader("Cache-Control",
@@ -259,16 +372,9 @@ private:
     _server.setContentLength(fileSize);
     _server.send(200, contentType, "");
 
-    WiFiClient client = _server.client();
-    client.setTimeout(5000);
-    uint8_t buf[2048];
-    while (f.available() && client.connected()) {
-      size_t n = f.read(buf, sizeof(buf));
-      if (n > 0) {
-        client.write(buf, n);
-      }
-    }
+    streamFileBounded(f, fileSize, 6000, 800);
     f.close();
+    digitalWrite(PIN_SD_CS, HIGH);
     _isBusy = false;
     return true;
   }
@@ -394,6 +500,12 @@ private:
                [this]() { handleApiRoverConfigReload(); });
     _server.on("/api/display/brightness", HTTP_POST,
                [this]() { handleApiDisplayBrightness(); });
+    _server.on("/api/mac/qr.svg", HTTP_GET, [this]() {
+      String mac = getDeviceMacAddress();
+      String qrSvg = generateQrCodeSvg(mac.c_str(), 140);
+      _server.sendHeader("Cache-Control", "public, max-age=3600");
+      _server.send(200, "image/svg+xml", qrSvg);
+    });
 
     // Configuração da Bateria (3S, 4S ou 6S e Capacidade mAh)
     _server.on("/api/battery/config", HTTP_GET,
@@ -2039,7 +2151,7 @@ private:
             "msg);});}";
     html += "function zeroAnchorCounter(){sendAction(15);}";
     html += "function "
-            "sendEmergencyStop(){setThrottle(0);setRudder(0);sendAction(2);}";
+            "sendEmergencyStop(){var ts=document.getElementById('throttleSlider');if(ts)ts.value=0;var rs=document.getElementById('rudderSlider');if(rs)rs.value=0;var tv=document.getElementById('thrVal');if(tv)tv.innerText='0%';var rv=document.getElementById('rudVal');if(rv)rv.innerText='0%';sendAction(2);}";
     html += "function "
             "cutWinchSignal(){sendAction(5);fetch('/api/control/"
             "winch',{method:'POST',headers:{'Content-Type':'application/"
@@ -2854,7 +2966,9 @@ private:
     _battery.update();
     JsonDocument doc;
 
+    String mac = getDeviceMacAddress();
     doc["rover_id"] = _roverId;
+    doc["mac_address"] = mac;
 
     JsonObject g = doc["gps"].to<JsonObject>();
     g["lat"] = _gps.getLatitude();
@@ -2973,6 +3087,7 @@ private:
     w["ssid"] = _wifi.getSSID();
     w["ip"] = _wifi.getIPAddress();
     w["rssi"] = _wifi.getRSSI();
+    w["mac"] = mac;
 
     JsonObject sd = doc["sd"].to<JsonObject>();
     sd["ready"] = _sd.isReady();
@@ -3449,15 +3564,16 @@ private:
   }
 
   void handleApiScan() {
-    int n = WiFi.scanNetworks();
+    const auto &scanned = _wifi.scanNetworks();
     JsonDocument doc;
     JsonArray arr = doc.to<JsonArray>();
 
-    for (int i = 0; i < n; ++i) {
+    for (const auto &sn : scanned) {
       JsonObject item = arr.add<JsonObject>();
-      item["ssid"] = WiFi.SSID(i);
-      item["rssi"] = WiFi.RSSI(i);
-      item["auth"] = WiFi.encryptionType(i);
+      item["ssid"] = sn.ssid;
+      item["rssi"] = sn.rssi;
+      item["secure"] = !sn.open;
+      item["auth"] = sn.open ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
     }
 
     String res;
@@ -3468,6 +3584,7 @@ private:
   void handleApiRoverConfigGet() {
     JsonDocument doc;
     doc["rover_id"] = _config.getRoverId();
+    doc["mac_address"] = getDeviceMacAddress();
     doc["ap_ssid"] = _config.getApSsid();
     doc["ap_password"] = _config.getApPassword();
     doc["screen_brightness"] = _config.getScreenBrightness();
@@ -3891,10 +4008,16 @@ private:
     }
 
     JsonDocument doc;
-    deserializeJson(doc, _server.arg("plain"));
+    DeserializationError err = deserializeJson(doc, _server.arg("plain"));
+    if (err) {
+      _server.send(400, "application/json", "{\"error\":\"Invalid JSON\"}");
+      return;
+    }
 
     String ssid = doc["ssid"] | "";
-    String pass = doc["password"] | "";
+    String pass = doc["password"].is<const char *>()
+                      ? String(doc["password"].as<const char *>())
+                      : String(doc["pass"] | "");
     bool isDefault = doc["is_default"] | false;
 
     if (ssid.length() == 0) {
@@ -4843,10 +4966,14 @@ private:
       return;
     }
 
+    _isBusy = true;
+    _sd.prepareBus();
     File f = _sd.openFile(path.c_str(), FILE_READ);
     if (!f || f.isDirectory()) {
       if (f)
         f.close();
+      digitalWrite(PIN_SD_CS, HIGH);
+      _isBusy = false;
       _server.send(400, "text/plain", "Ficheiro inválido ou é uma diretoria");
       return;
     }
@@ -4854,8 +4981,14 @@ private:
     String filename = path.substring(path.lastIndexOf('/') + 1);
     _server.sendHeader("Content-Disposition",
                        "attachment; filename=\"" + filename + "\"");
-    _server.streamFile(f, "application/octet-stream");
+    _server.sendHeader("Connection", "close");
+    size_t fileSize = f.size();
+    _server.setContentLength(fileSize);
+    _server.send(200, "application/octet-stream", "");
+    streamFileBounded(f, fileSize, 15000, 1200);
     f.close();
+    digitalWrite(PIN_SD_CS, HIGH);
+    _isBusy = false;
   }
 
   void handleApiSdSave() {

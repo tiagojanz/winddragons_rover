@@ -261,6 +261,96 @@ void printLog(const char *format, ...) {
   Serial0.print(buf);
 }
 
+bool readAndForwardLoRaTelemetry(uint32_t now, uint8_t *outRoverId = nullptr,
+                                 uint16_t *outCmdId = nullptr) {
+  packetReceived = false;
+  uint8_t buffer[64];
+  int len = radio.getPacketLength();
+  bool gotTelemetry = false;
+
+  if (len > 0 && len <= (int)sizeof(buffer)) {
+    int state = radio.readData(buffer, len);
+    if (state == RADIOLIB_ERR_NONE) {
+      if ((len == (int)sizeof(PacketTelemetry) ||
+           len == (int)LORA_V2_BNO_TELEMETRY_SIZE ||
+           len == (int)LORA_LEGACY_TELEMETRY_SIZE) &&
+          buffer[0] == LORA_MAGIC_BYTE && buffer[1] == MSG_TELEMETRY) {
+        PacketTelemetry pktVal;
+        memset(&pktVal, 0, sizeof(pktVal));
+        uint16_t rxChecksum = 0;
+        uint16_t calc = 0;
+        if (len == (int)sizeof(PacketTelemetry)) {
+          memcpy(&pktVal, buffer, sizeof(PacketTelemetry));
+          rxChecksum = pktVal.checksum;
+          calc = calculate_checksum(buffer, sizeof(PacketTelemetry) -
+                                                sizeof(pktVal.checksum));
+        } else {
+          // Pacote v2 (33 bytes, sem vento) ou legado (28 bytes, sem
+          // BNO055/vento)
+          size_t payloadLen = (size_t)len - sizeof(uint16_t);
+          memcpy(&pktVal, buffer, payloadLen);
+          memcpy(&rxChecksum, buffer + payloadLen, sizeof(uint16_t));
+          pktVal.checksum = rxChecksum;
+          calc = calculate_checksum(buffer, payloadLen);
+        }
+        PacketTelemetry *pkt = &pktVal;
+        if (pkt->checksum == 0 || calc == pkt->checksum) {
+          float rssi = radio.getRSSI();
+          float snr = radio.getSNR();
+
+          rxTelemCount++;
+          lastRxTelemMs = now;
+          lastRxRssi = rssi;
+          lastRxSnr = snr;
+          registerHeardRover(pkt->rover_id, now);
+          if (pkt->rover_id > 0 && pkt->rover_id != BROADCAST_ROVER_ID) {
+            selectedRoverTarget = pkt->rover_id;
+          }
+
+          if (outRoverId)
+            *outRoverId = pkt->rover_id;
+          if (outCmdId)
+            *outCmdId = pkt->last_cmd_id;
+          gotTelemetry = true;
+
+          // Transmitir telemetria do Rover para o Lafvin Master via UART:
+          // TELEM:<id>:<voltMv>:<pct>:<lat7>:<lng7>:<spdCmS>:<head10>:<sats>:<fix>:<motSt>:<ancSt>:<depthCm>:<cmdId>:<rssi>:<snr>:<roll10>:<pitch10>:<cmpFlags>:<wSpd10>:<wGust10>:<wDir10>:<wFlags>
+          char telemLine[256];
+          snprintf(
+              telemLine, sizeof(telemLine),
+              "TELEM:%u:%u:%u:%ld:%ld:%u:%u:%u:%u:%u:%u:%u:%u:%.1f:%.1f:"
+              "%d:%d:%u:%u:%u:%u:%u\n",
+              pkt->rover_id, pkt->battery_mv, pkt->battery_pct,
+              (long)pkt->lat_deg7, (long)pkt->lng_deg7, pkt->speed_cm_s,
+              pkt->heading_deg10, pkt->satellites, pkt->fix_quality,
+              pkt->motor_status, pkt->anchor_status, pkt->anchor_depth_cm,
+              pkt->last_cmd_id, rssi, snr, (int)pkt->roll_deg10,
+              (int)pkt->pitch_deg10, (unsigned)pkt->compass_flags,
+              (unsigned)pkt->wind_speed_kn10, (unsigned)pkt->wind_gust_kn10,
+              (unsigned)pkt->wind_dir_deg10, (unsigned)pkt->wind_flags);
+          interSerial.print(telemLine);
+          printLog(
+              "[BASE C6] <<< RF Telemetria Rover #%u (Proa: %.1f° [%s] "
+              "Vento: %.1fkn @ %.0f° [%s] | RSSI: %.1f dBm, SNR: %.1f dB) | "
+              "Total RX: %u\n",
+              pkt->rover_id, pkt->heading_deg10 / 10.0f,
+              unpack_compass_active(pkt->compass_flags) ? "BNO055" : "GPS",
+              pkt->wind_speed_kn10 / 10.0f, pkt->wind_dir_deg10 / 10.0f,
+              unpack_wind_active(pkt->wind_flags)
+                  ? (unpack_wind_true(pkt->wind_flags) ? "REAL" : "APAR")
+                  : "OFF",
+              rssi, snr, rxTelemCount);
+
+          sendLoraStatToMaster();
+        }
+      }
+    }
+  }
+  packetReceived = false;
+  radio.startReceive();
+  return gotTelemetry;
+}
+
 void performHttpOta(const char *ssid, const char *pass, const char *url) {
   printLog("\n[OTA] ==========================================\n");
   printLog("[OTA] Inicio de Atualizacao OTA no Coprocessador Base C6!\n");
@@ -425,19 +515,39 @@ void handleIncomingCommand(const char *cmdStr) {
         if (targetId != BROADCAST_ROVER_ID) {
           selectedRoverTarget = (uint8_t)targetId;
         }
+        int maxAttempts = (targetId == BROADCAST_ROVER_ID) ? 3 : 2;
+        bool acked = false;
+        int attemptsUsed = 0;
+        for (int attempt = 0; attempt < maxAttempts; attempt++) {
+          attemptsUsed = attempt + 1;
+          radio.standby();
+          radio.transmit(reinterpret_cast<uint8_t *>(&packet), sizeof(packet));
+          packetReceived = false;
+          radio.startReceive();
+
+          uint32_t waitStart = millis();
+          while (millis() - waitStart < 150) {
+            if (packetReceived || digitalRead(PIN_C6_LORA_DIO0) == HIGH) {
+              uint8_t rxId = 0;
+              uint16_t rxCmdId = 0;
+              if (readAndForwardLoRaTelemetry(millis(), &rxId, &rxCmdId) &&
+                  targetId != BROADCAST_ROVER_ID && rxId == targetId &&
+                  rxCmdId == (uint16_t)cmdId) {
+                acked = true;
+                break;
+              }
+            }
+            delay(2);
+          }
+          if (acked)
+            break;
+        }
         lastAutoPollMs =
             millis(); // Evita colisão de Poll logo após enviar comando de ação
-        radio.standby();
-        radio.transmit(reinterpret_cast<uint8_t *>(&packet), sizeof(packet));
-        delay(25);
-        // Retransmissão rápida para garantir entrega em canal half-duplex
-        radio.transmit(reinterpret_cast<uint8_t *>(&packet), sizeof(packet));
-        packetReceived = false;
-        radio.startReceive();
-        printLog("[BASE C6] >>> LoRa Acao enviada (2x): Rover #%u | Acao=%u "
+        printLog("[BASE C6] >>> LoRa Acao enviada (%dx%s): Rover #%u | Acao=%u "
                  "(%s) | CmdID=%u | Depth=%u\n",
-                 targetId, action, get_action_str((uint8_t)action), cmdId,
-                 depth);
+                 attemptsUsed, acked ? " ACK" : "", targetId, action,
+                 get_action_str((uint8_t)action), cmdId, depth);
       }
     }
   } else if (strncmp(cmdStr, "CMD:CTRL:", 9) == 0) {
@@ -470,6 +580,7 @@ void handleIncomingCommand(const char *cmdStr) {
         radio.transmit(reinterpret_cast<uint8_t *>(&packet), sizeof(packet));
         packetReceived = false;
         radio.startReceive();
+        lastAutoPollMs = millis();
         printLog("[BASE C6] >>> LoRa CTRL -> Rover #%d: Thr=%d%%, Rud=%d%%, "
                  "Jog=%d\n",
                  targetId, thr, rud, jog);
@@ -678,83 +789,7 @@ void loop() {
   }
 
   if (loraReady && hasPacket) {
-    packetReceived = false;
-    uint8_t buffer[64];
-    int len = radio.getPacketLength();
-    if (len > 0 && len <= (int)sizeof(buffer)) {
-      int state = radio.readData(buffer, len);
-      if (state == RADIOLIB_ERR_NONE) {
-        if ((len == (int)sizeof(PacketTelemetry) ||
-             len == (int)LORA_V2_BNO_TELEMETRY_SIZE ||
-             len == (int)LORA_LEGACY_TELEMETRY_SIZE) &&
-            buffer[0] == LORA_MAGIC_BYTE && buffer[1] == MSG_TELEMETRY) {
-          PacketTelemetry pktVal;
-          memset(&pktVal, 0, sizeof(pktVal));
-          uint16_t rxChecksum = 0;
-          uint16_t calc = 0;
-          if (len == (int)sizeof(PacketTelemetry)) {
-            memcpy(&pktVal, buffer, sizeof(PacketTelemetry));
-            rxChecksum = pktVal.checksum;
-            calc = calculate_checksum(buffer, sizeof(PacketTelemetry) -
-                                                  sizeof(pktVal.checksum));
-          } else {
-            // Pacote v2 (33 bytes, sem vento) ou legado (28 bytes, sem
-            // BNO055/vento)
-            size_t payloadLen = (size_t)len - sizeof(uint16_t);
-            memcpy(&pktVal, buffer, payloadLen);
-            memcpy(&rxChecksum, buffer + payloadLen, sizeof(uint16_t));
-            pktVal.checksum = rxChecksum;
-            calc = calculate_checksum(buffer, payloadLen);
-          }
-          PacketTelemetry *pkt = &pktVal;
-          if (pkt->checksum == 0 || calc == pkt->checksum) {
-            float rssi = radio.getRSSI();
-            float snr = radio.getSNR();
-
-            rxTelemCount++;
-            lastRxTelemMs = now;
-            lastRxRssi = rssi;
-            lastRxSnr = snr;
-            registerHeardRover(pkt->rover_id, now);
-            if (pkt->rover_id > 0 && pkt->rover_id != BROADCAST_ROVER_ID) {
-              selectedRoverTarget = pkt->rover_id;
-            }
-
-            // Transmitir telemetria do Rover para o Lafvin Master via UART:
-            // TELEM:<id>:<voltMv>:<pct>:<lat7>:<lng7>:<spdCmS>:<head10>:<sats>:<fix>:<motSt>:<ancSt>:<depthCm>:<cmdId>:<rssi>:<snr>:<roll10>:<pitch10>:<cmpFlags>:<wSpd10>:<wGust10>:<wDir10>:<wFlags>
-            char telemLine[256];
-            snprintf(
-                telemLine, sizeof(telemLine),
-                "TELEM:%u:%u:%u:%ld:%ld:%u:%u:%u:%u:%u:%u:%u:%u:%.1f:%.1f:"
-                "%d:%d:%u:%u:%u:%u:%u\n",
-                pkt->rover_id, pkt->battery_mv, pkt->battery_pct,
-                (long)pkt->lat_deg7, (long)pkt->lng_deg7, pkt->speed_cm_s,
-                pkt->heading_deg10, pkt->satellites, pkt->fix_quality,
-                pkt->motor_status, pkt->anchor_status, pkt->anchor_depth_cm,
-                pkt->last_cmd_id, rssi, snr, (int)pkt->roll_deg10,
-                (int)pkt->pitch_deg10, (unsigned)pkt->compass_flags,
-                (unsigned)pkt->wind_speed_kn10, (unsigned)pkt->wind_gust_kn10,
-                (unsigned)pkt->wind_dir_deg10, (unsigned)pkt->wind_flags);
-            interSerial.print(telemLine);
-            printLog(
-                "[BASE C6] <<< RF Telemetria Rover #%u (Proa: %.1f° [%s] "
-                "Vento: %.1fkn @ %.0f° [%s] | RSSI: %.1f dBm, SNR: %.1f dB) | "
-                "Total RX: %u\n",
-                pkt->rover_id, pkt->heading_deg10 / 10.0f,
-                unpack_compass_active(pkt->compass_flags) ? "BNO055" : "GPS",
-                pkt->wind_speed_kn10 / 10.0f, pkt->wind_dir_deg10 / 10.0f,
-                unpack_wind_active(pkt->wind_flags)
-                    ? (unpack_wind_true(pkt->wind_flags) ? "REAL" : "APAR")
-                    : "OFF",
-                rssi, snr, rxTelemCount);
-
-            sendLoraStatToMaster();
-          }
-        }
-      }
-    }
-    packetReceived = false;
-    radio.startReceive();
+    readAndForwardLoRaTelemetry(now);
   }
 
   // 2. Polling periódico de telemetria aos Rovers pelo ar (1 Hz)

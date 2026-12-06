@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Identidade, Ecrã LCD & AP - WindDragons Rover</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="/style.css?v=2.1.22">
+  <link rel="stylesheet" href="/style.css?v=2.1.25">
   <script>
     (function(){
       var t = localStorage.getItem('wd_theme') || 'dark';
       document.documentElement.setAttribute('data-theme', t);
     })();
   </script>
-  <script src="/app.js?v=2.1.22"></script>
+  <script src="/app.js?v=2.1.25"></script>
 </head>
 <body>
   <header class="navbar">
@@ -32,7 +32,7 @@
     </nav>
     <div class="nav-actions">
       <a href="/config" id="navVersionBadge" class="badge" style="background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.3);color:var(--primary);text-decoration:none;font-size:0.75rem;display:inline-flex;align-items:center;gap:6px;" title="Ver detalhes de firmware nas Configurações">
-        <i class="fa-solid fa-code-branch"></i> <span id="navLafvinVer">Lafvin: v2.1.22</span> &bull; <span id="navC6Ver">C6: ...</span>
+        <i class="fa-solid fa-code-branch"></i> <span id="navLafvinVer">Lafvin: v2.1.25</span> &bull; <span id="navC6Ver">C6: ...</span>
       </a>
       <span id="navWifiBadge" class="badge badge-sta">
         <i class="fa-solid fa-wifi"></i> A carregar...
@@ -95,6 +95,24 @@
         <label class="stat-label">Tipo de Equipamento:</label>
         <input type="text" disabled value="WindDragons Autonomous Surface Rover / Buoy" style="background:#0b1120;color:var(--muted);cursor:not-allowed;">
         <small style="color:var(--muted);font-size:0.75rem;margin-top:4px;display:block;">Hardware: ESP32-C6 + ST7789 1.47" + LoRa SX1278 + MicroSD</small>
+      </div>
+    </div>
+    <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--card-border);display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+      <div class="form-group" style="flex:1;min-width:240px;margin-bottom:0;">
+        <label class="stat-label" for="cfg_mac"><i class="fa-solid fa-fingerprint"></i> Endereço MAC de Hardware (Wi-Fi / Portal WindDragons):</label>
+        <div style="display:flex;gap:6px;margin-top:6px;">
+          <input type="text" id="cfg_mac" readonly value="--:--:--:--:--:--" style="margin-top:0;font-family:monospace;font-size:1.05rem;font-weight:700;letter-spacing:0.06em;color:var(--primary);background:var(--stat-box-bg);cursor:text;">
+          <button type="button" onclick="copyRoverMac()" class="btn btn-secondary" style="padding:0 14px;white-space:nowrap;font-size:0.85rem;" title="Copiar Endereço MAC">
+            <i class="fa-regular fa-copy"></i> Copiar
+          </button>
+        </div>
+        <small style="color:var(--muted);font-size:0.75rem;margin-top:4px;display:block;">
+          Identificador único de hardware utilizado para associar este Rover na Base Station e no portal WindDragons.
+        </small>
+      </div>
+      <div id="roverMacQrBox" style="text-align:center;flex-shrink:0;">
+        <img id="roverMacQr" src="/api/mac/qr.svg" alt="QR Code MAC Address" width="96" height="96" style="border-radius:10px;display:block;margin:0 auto;" onerror="document.getElementById('roverMacQrBox').style.display='none';">
+        <div style="font-size:0.7rem;color:var(--muted);margin-top:4px;"><i class="fa-solid fa-qrcode"></i> QR MAC</div>
       </div>
     </div>
   </div>
@@ -194,6 +212,33 @@ function showStatus(msg, isErr = false) {
   setTimeout(() => { d.style.display = 'none'; }, 4000);
 }
 
+function fallbackCopyInput(inputEl, onSuccess) {
+  try {
+    inputEl.focus();
+    inputEl.select();
+    inputEl.setSelectionRange(0, 99999);
+    if (document.execCommand('copy')) { onSuccess(); return; }
+  } catch (e) {}
+  showStatus('Selecione e copie o MAC manualmente: ' + inputEl.value, true);
+}
+function copyRoverMac() {
+  const el = document.getElementById('cfg_mac');
+  const val = el ? el.value.trim() : '';
+  if (!val || val.startsWith('--')) {
+    showStatus('Endereço MAC ainda não disponível.', true);
+    return;
+  }
+  const onCopied = () => {
+    if (typeof showToast === 'function') showToast('MAC Address copiado: ' + val);
+    showStatus('MAC Address copiado: ' + val);
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(val).then(onCopied).catch(() => fallbackCopyInput(el, onCopied));
+  } else {
+    fallbackCopyInput(el, onCopied);
+  }
+}
+
 
 function loadConfig() {
   fetch('/api/rover/config')
@@ -202,6 +247,9 @@ function loadConfig() {
       if (document.getElementById('cfg_id')) {
         document.getElementById('cfg_id').value = data.rover_id || 1;
         updateIdPreview(data.rover_id || 1);
+      }
+      if (data.mac_address && document.getElementById('cfg_mac')) {
+        document.getElementById('cfg_mac').value = data.mac_address;
       }
       if (document.getElementById('cfg_bright')) {
         document.getElementById('cfg_bright').value = data.screen_brightness ?? 80;
@@ -332,11 +380,11 @@ document.addEventListener('DOMContentLoaded', () => { if (typeof loadConfig === 
   <footer style="text-align:center;color:var(--muted);font-size:0.75rem;margin-top:24px;display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;padding:0 16px;">
     <span>WindDragons Autonomous Surface Rover / Buoy &copy; 2026</span>
     <span>&bull;</span>
-    <span>Master Lafvin: <b style="color:var(--green);" id="footerLafvinVer">v2.1.22</b></span>
+    <span>Master Lafvin: <b style="color:var(--green);" id="footerLafvinVer">v2.1.25</b></span>
     <span>&bull;</span>
     <span>Coprocessador C6: <b style="color:var(--yellow);" id="footerC6Ver">--</b></span>
     <span>&bull;</span>
-    <span>Pacote Bundle: <b style="color:var(--primary);" id="footerBundleVer">v2.1.22</b></span>
+    <span>Pacote Bundle: <b style="color:var(--primary);" id="footerBundleVer">v2.1.25</b></span>
   </footer>
 </body>
 </html>

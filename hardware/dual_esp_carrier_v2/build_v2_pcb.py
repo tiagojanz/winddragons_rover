@@ -1513,9 +1513,9 @@ def main():
     #   with 1.2mm milled slots (X=63.6..64.8, 90.0..91.2, Y=9.2..10.4) and 2x 4.0mm tabs:
     #   Tab A1: X=70.0..74.0, Tab A2: X=82.0..86.0
     # Top Right (91.2,0)-(100,0), Right (100,0)-(100,91.6), Left (0,91.6)-(0,0)
-    # Full-width Bottom Breakaway WINCH+HALL SUB (X=0.0..100.0, Y=92.8..100.0)
-    #   separated by 1.2mm milled slot along Y=91.6..92.8 with 3x 4.0mm tabs:
-    #   Tab 1: X=18.0..22.0, Tab 2: X=48.0..52.0, Tab 3: X=78.0..82.0
+    # Compact Bottom Breakaway WINCH+HALL SUB (X=36.0..90.0, Y=92.8..100.0 = 54.0x7.2mm, screwless 45-deg slide-in)
+    #   separated from full-width main board (Y=91.6) by 1.2mm milled slot along Y=91.6..92.8 with 2x 4.0mm tabs:
+    #   Tab 1: X=48.0..52.0, Tab 2: X=78.0..82.0
     edge_lines = [
         (0.0, 0.0, 63.6, 0.0),
         (63.6, 0.0, 63.6, 10.4),
@@ -1535,24 +1535,19 @@ def main():
         (82.0, 9.2, 82.0, 10.4),
         (82.0, 10.4, 74.0, 10.4),
         (74.0, 10.4, 74.0, 9.2),
-        # Right edge down to Y=91.6, open outer slot into Tab 3 (78..82), full-width sub-board (0..100, 92.8..100)
+        # Right edge down to Y=91.6, Tab 2 (78..82), Tab 1 (48..52), compact sub-board (36..90, 92.8..100)
         (100.0, 0.0, 100.0, 91.6),
         (100.0, 91.6, 82.0, 91.6),
         (82.0, 91.6, 82.0, 92.8),
-        (82.0, 92.8, 100.0, 92.8),
-        (100.0, 92.8, 100.0, 100.0),
-        (100.0, 100.0, 0.0, 100.0),
-        (0.0, 100.0, 0.0, 92.8),
-        (0.0, 92.8, 18.0, 92.8),
-        (18.0, 92.8, 18.0, 91.6),
-        (18.0, 91.6, 0.0, 91.6),
+        (82.0, 92.8, 90.0, 92.8),
+        (90.0, 92.8, 90.0, 100.0),
+        (90.0, 100.0, 36.0, 100.0),
+        (36.0, 100.0, 36.0, 92.8),
+        (36.0, 92.8, 48.0, 92.8),
+        (48.0, 92.8, 48.0, 91.6),
+        (48.0, 91.6, 0.0, 91.6),
         (0.0, 91.6, 0.0, 0.0),
-        # Enclosed bottom slot between Tab 1 (18..22) and Tab 2 (48..52)
-        (22.0, 91.6, 48.0, 91.6),
-        (48.0, 91.6, 48.0, 92.8),
-        (48.0, 92.8, 22.0, 92.8),
-        (22.0, 92.8, 22.0, 91.6),
-        # Enclosed bottom slot between Tab 2 (48..52) and Tab 3 (78..82)
+        # Enclosed bottom slot between Tab 1 (48..52) and Tab 2 (78..82)
         (52.0, 91.6, 78.0, 91.6),
         (78.0, 91.6, 78.0, 92.8),
         (78.0, 92.8, 52.0, 92.8),
@@ -1564,7 +1559,6 @@ def main():
     # Stamp holes (5 per bridge: bottom along Y=92.20, top along Y=9.80)
     stamp_pts = [
         (sx, 92.20) for sx in (
-            18.4, 19.2, 20.0, 20.8, 21.6,
             48.4, 49.2, 50.0, 50.8, 51.6,
             78.4, 79.2, 80.0, 80.8, 81.6,
         )
@@ -1797,11 +1791,11 @@ def main():
         new_blocks.append(make_rc_servo_slice_footprint(sref, sval, 4.40, sy, snet, include_3d=show_3d))
 
     # ==========================================================================
-    # C. EXTENDED BREAKAWAY WINCH + ANCHOR HALL SUB-BOARD (X=14..90, Y=92.8..100)
+    # C. COMPACT BREAKAWAY WINCH + ANCHOR HALL SUB-BOARD (X=36..90, Y=92.8..100 = 54.0x7.2mm, screwless)
     # ==========================================================================
     new_blocks.append(load_std_footprint(
         "Connector_PinHeader_2.54mm.pretty/PinHeader_1x06_P2.54mm_Vertical.kicad_mod",
-        "J_WINCH_SUB", "WINCH_6P_IN", 16.00, 96.40, rot=90,
+        "J_WINCH_SUB", "WINCH_6P_IN", 39.00, 96.40, rot=90,
         pad_nets={
             "1": "/HALL_GND",
             "2": "/HALL_VCC",
@@ -1814,45 +1808,35 @@ def main():
     ))
     new_blocks.append(load_std_footprint(
         "Capacitor_SMD.pretty/C_0805_2012Metric.kicad_mod",
-        "C_SRV", "22uF", 31.70, 96.40, rot=90,
+        "C_SRV", "22uF", 54.70, 96.40, rot=90,
         pad_nets={"1": "/SUB_5V", "2": "/HALL_GND"},
         ref_at=(0, -2.0, 90), ref_size=0.55, hide_ref=True, lcsc="C45783",
     ))
     new_blocks.append(load_std_footprint(
         "Connector_PinHeader_2.54mm.pretty/PinHeader_1x03_P2.54mm_Vertical.kicad_mod",
-        "SRV_WIN", "WINCH_SRV", 34.70, 96.40, rot=90,
+        "SRV_WIN", "WINCH_SRV", 57.70, 96.40, rot=90,
         pad_nets={"1": "/HALL_GND", "2": "/SUB_5V", "3": "/SUB_WIN"},
         ref_at=(2.54, -2.2, 90), ref_size=0.60, hide_ref=True, exclude_bom=True, exclude_pos=True,
     ))
-    new_blocks.append(load_std_footprint(
-        "Connector_PinHeader_2.54mm.pretty/PinHeader_1x03_P2.54mm_Vertical.kicad_mod",
-        "SRV_RCK", "RACK_SRV", 43.60, 96.40, rot=90,
-        pad_nets={"1": "/HALL_GND", "2": "/SUB_5V", "3": "/SUB_RCK"},
-        ref_at=(2.54, -2.2, 90), ref_size=0.60, hide_ref=True, exclude_bom=True, exclude_pos=True,
-    ))
-    # H_HALL M3 mounting hole @ exact (54.0, 96.4)
-    new_blocks.append(f"""\t(footprint "MountingHole:MountingHole_3.2mm_M3"
-\t\t(layer "F.Cu")
-\t\t(uuid "{new_uuid()}")
-\t\t(at 54.00 96.40)
-\t\t(property "Reference" "H_HALL" (at 0 -2.4 0) (layer "F.SilkS") (hide yes) (uuid "{new_uuid()}") (effects (font (size 0.65 0.65) (thickness 0.12))))
-\t\t(property "Value" "M3" (at 0 2.4 0) (layer "F.Fab") (hide yes) (uuid "{new_uuid()}") (effects (font (size 0.65 0.65))))
-\t\t(attr exclude_from_pos_files exclude_from_bom)
-\t\t(pad "" np_thru_hole circle (at 0 0) (size 3.2 3.2) (drill 3.2) (layers "*.Cu" "*.Mask") (uuid "{new_uuid()}"))
-\t)""")
     # C_HALL rot=90: Pad 1 (BOT, 97.35)=/HALL_GND, Pad 2 (TOP, 95.45)=/HALL_VCC
     new_blocks.append(load_std_footprint(
         "Capacitor_SMD.pretty/C_0805_2012Metric.kicad_mod",
-        "C_HALL", "100nF", 75.00, 96.40, rot=90,
+        "C_HALL", "100nF", 66.50, 96.40, rot=90,
         pad_nets={"1": "/HALL_GND", "2": "/HALL_VCC"},
         ref_at=(0, -2.0, 90), ref_size=0.55, hide_ref=True, lcsc="C49678",
     ))
-    # DRV5033FAQDBZR SOT-23 (TI DBZ package, 30 kHz continuous, open-drain, ±3.5 mT): Pin 1=VCC, Pin 2=OUT, Pin 3=GND
+    # DRV5033FAQDBZR SOT-23 (TI DBZ package, 30 kHz continuous, open-drain, +-3.5 mT): Pin 1=VCC, Pin 2=OUT, Pin 3=GND
     new_blocks.append(load_std_footprint(
         "Package_TO_SOT_SMD.pretty/SOT-23.kicad_mod",
-        "U_HALL", "DRV5033FAQDBZR", 86.50, 96.40, rot=0,
+        "U_HALL", "DRV5033FAQDBZR", 72.00, 96.40, rot=0,
         pad_nets={"1": "/HALL_VCC", "2": "/HALL_OUT", "3": "/HALL_GND"},
         ref_at=(0, -2.2, 0), ref_size=0.60, hide_ref=True, lcsc="C2869057",
+    ))
+    new_blocks.append(load_std_footprint(
+        "Connector_PinHeader_2.54mm.pretty/PinHeader_1x03_P2.54mm_Vertical.kicad_mod",
+        "SRV_RCK", "RACK_SRV", 81.00, 96.40, rot=90,
+        pad_nets={"1": "/HALL_GND", "2": "/SUB_5V", "3": "/SUB_RCK"},
+        ref_at=(2.54, -2.2, 90), ref_size=0.60, hide_ref=True, exclude_bom=True, exclude_pos=True,
     ))
 
     # ==========================================================================
@@ -3006,46 +2990,48 @@ def main():
     routes.append(make_via(6.94, 76.80, "/+5V_SERVO", size=0.70, drill=0.35))
     routes += make_route([P("ESC", 2), P("RUD", 2), P("WIN", 2), P("RCK", 2), P("STRB", 2), (6.94, 76.80)], 0.70, "B.Cu", "/+5V_SERVO")
 
-    # 7. Breakaway Sub-Board Routing (isolated /HALL_*, /SUB_* nets; F.Cu=Horiz, B.Cu=Vert cross-unders)
-    routes += make_route([P("J_WINCH_SUB", 4), (23.62, 98.25)], 0.55, "B.Cu", "/SUB_5V")
-    routes.append(make_via(23.62, 98.25, "/SUB_5V", size=0.65, drill=0.35))
+    # 7. Compact Breakaway Sub-Board Routing (X=36..90, isolated /HALL_*, /SUB_* nets; F.Cu=Horiz, B.Cu=Vert cross-unders)
+    routes += make_route([P("J_WINCH_SUB", 4), (46.62, 98.45)], 0.55, "B.Cu", "/SUB_5V")
+    routes.append(make_via(46.62, 98.45, "/SUB_5V", size=0.65, drill=0.35))
     routes += make_route([
-        (23.62, 98.25), (30.50, 98.25), (31.40, 97.35), P("C_SRV", 1), (32.00, 97.35), (32.90, 98.25), (46.14, 98.25),
-    ], 0.50, "F.Cu", "/SUB_5V")
-    routes.append(make_via(37.24, 98.25, "/SUB_5V", size=0.60, drill=0.30))
-    routes += make_route([(37.24, 98.25), P("SRV_WIN", 2)], 0.55, "B.Cu", "/SUB_5V")
-    routes.append(make_via(46.14, 98.25, "/SUB_5V", size=0.60, drill=0.30))
-    routes += make_route([(46.14, 98.25), P("SRV_RCK", 2)], 0.55, "B.Cu", "/SUB_5V")
+        (46.62, 98.45), (53.60, 98.45), P("C_SRV", 1), (55.80, 98.45), (60.24, 98.45), (83.54, 98.45),
+    ], 0.45, "F.Cu", "/SUB_5V")
+    routes.append(make_via(60.24, 98.45, "/SUB_5V", size=0.55, drill=0.30))
+    routes += make_route([(60.24, 98.45), P("SRV_WIN", 2)], 0.55, "B.Cu", "/SUB_5V")
+    routes.append(make_via(83.54, 98.45, "/SUB_5V", size=0.55, drill=0.30))
+    routes += make_route([(83.54, 98.45), P("SRV_RCK", 2)], 0.55, "B.Cu", "/SUB_5V")
 
-    routes += make_route([P("J_WINCH_SUB", 5), (26.16, 94.60)], 0.25, "B.Cu", "/SUB_WIN")
-    routes.append(make_via(26.16, 94.60, "/SUB_WIN", size=0.50, drill=0.30))
-    routes += make_route([(26.16, 94.60), (39.78, 94.60)], 0.25, "F.Cu", "/SUB_WIN")
-    routes.append(make_via(39.78, 94.60, "/SUB_WIN", size=0.50, drill=0.30))
-    routes += make_route([(39.78, 94.60), P("SRV_WIN", 3)], 0.25, "B.Cu", "/SUB_WIN")
+    routes += make_route([P("J_WINCH_SUB", 5), (49.16, 94.65)], 0.25, "B.Cu", "/SUB_WIN")
+    routes.append(make_via(49.16, 94.65, "/SUB_WIN", size=0.50, drill=0.30))
+    routes += make_route([(49.16, 94.65), (62.78, 94.65)], 0.25, "F.Cu", "/SUB_WIN")
+    routes.append(make_via(62.78, 94.65, "/SUB_WIN", size=0.50, drill=0.30))
+    routes += make_route([(62.78, 94.65), P("SRV_WIN", 3)], 0.25, "B.Cu", "/SUB_WIN")
 
-    routes += make_route([P("J_WINCH_SUB", 6), (28.70, 93.45)], 0.25, "B.Cu", "/SUB_RCK")
-    routes.append(make_via(28.70, 93.45, "/SUB_RCK", size=0.50, drill=0.30))
-    routes += make_route([(28.70, 93.45), (48.68, 93.45)], 0.25, "F.Cu", "/SUB_RCK")
-    routes.append(make_via(48.68, 93.45, "/SUB_RCK", size=0.50, drill=0.30))
-    routes += make_route([(48.68, 93.45), P("SRV_RCK", 3)], 0.25, "B.Cu", "/SUB_RCK")
+    routes += make_route([P("J_WINCH_SUB", 6), (51.70, 93.45)], 0.25, "B.Cu", "/SUB_RCK")
+    routes.append(make_via(51.70, 93.45, "/SUB_RCK", size=0.50, drill=0.30))
+    routes += make_route([(51.70, 93.45), (86.08, 93.45)], 0.25, "F.Cu", "/SUB_RCK")
+    routes.append(make_via(86.08, 93.45, "/SUB_RCK", size=0.50, drill=0.30))
+    routes += make_route([(86.08, 93.45), P("SRV_RCK", 3)], 0.25, "B.Cu", "/SUB_RCK")
 
-    routes += make_route([P("J_WINCH_SUB", 2), (18.54, 99.15)], 0.35, "B.Cu", "/HALL_VCC")
-    routes.append(make_via(18.54, 99.15, "/HALL_VCC", size=0.55, drill=0.30))
-    routes += make_route([
-        (18.54, 99.15), (72.50, 99.15), (73.50, 98.15), (73.50, 95.45), P("C_HALL", 2), P("U_HALL", 1),
-    ], 0.35, "F.Cu", "/HALL_VCC")
+    routes += make_route([P("J_WINCH_SUB", 2), (41.54, 99.25)], 0.30, "B.Cu", "/HALL_VCC")
+    routes.append(make_via(41.54, 99.25, "/HALL_VCC", size=0.50, drill=0.30))
+    routes += make_route([(41.54, 99.25), (64.80, 99.25)], 0.30, "F.Cu", "/HALL_VCC")
+    routes.append(make_via(64.80, 99.25, "/HALL_VCC", size=0.50, drill=0.30))
+    routes += make_route([(64.80, 99.25), (64.80, 95.45)], 0.30, "B.Cu", "/HALL_VCC")
+    routes.append(make_via(64.80, 95.45, "/HALL_VCC", size=0.50, drill=0.30))
+    routes += make_route([(64.80, 95.45), P("C_HALL", 2), P("U_HALL", 1)], 0.30, "F.Cu", "/HALL_VCC")
 
-    routes += make_route([P("J_WINCH_SUB", 3), (21.08, 94.03)], 0.25, "B.Cu", "/HALL_OUT")
-    routes.append(make_via(21.08, 94.03, "/HALL_OUT", size=0.50, drill=0.30))
-    routes += make_route([(21.08, 94.03), (83.80, 94.03)], 0.25, "F.Cu", "/HALL_OUT")
-    routes.append(make_via(83.80, 94.03, "/HALL_OUT", size=0.50, drill=0.30))
-    routes += make_route([(83.80, 94.03), (83.80, 97.35)], 0.25, "B.Cu", "/HALL_OUT")
-    routes.append(make_via(83.80, 97.35, "/HALL_OUT", size=0.50, drill=0.30))
-    routes += make_route([(83.80, 97.35), P("U_HALL", 2)], 0.25, "F.Cu", "/HALL_OUT")
+    routes += make_route([P("J_WINCH_SUB", 3), (44.08, 94.05)], 0.25, "B.Cu", "/HALL_OUT")
+    routes.append(make_via(44.08, 94.05, "/HALL_OUT", size=0.50, drill=0.30))
+    routes += make_route([(44.08, 94.05), (69.10, 94.05)], 0.25, "F.Cu", "/HALL_OUT")
+    routes.append(make_via(69.10, 94.05, "/HALL_OUT", size=0.50, drill=0.30))
+    routes += make_route([(69.10, 94.05), (69.10, 97.35)], 0.25, "B.Cu", "/HALL_OUT")
+    routes.append(make_via(69.10, 97.35, "/HALL_OUT", size=0.50, drill=0.30))
+    routes += make_route([(69.10, 97.35), P("U_HALL", 2)], 0.25, "F.Cu", "/HALL_OUT")
 
-    routes += make_route([P("C_HALL", 1), (75.00, 98.60)], 0.35, "F.Cu", "/HALL_GND")
-    routes += make_route([P("U_HALL", 3), (88.65, 96.40)], 0.35, "F.Cu", "/HALL_GND")
-    for gx, gy in [(15.00, 94.20), (51.20, 96.40), (75.00, 98.60), (88.65, 96.40)]:
+    routes += make_route([P("C_HALL", 1), (67.70, 97.35)], 0.35, "F.Cu", "/HALL_GND")
+    routes += make_route([P("U_HALL", 3), (75.50, 96.40)], 0.35, "F.Cu", "/HALL_GND")
+    for gx, gy in [(37.50, 94.20), (67.70, 97.35), (75.50, 96.40), (88.20, 96.40)]:
         routes.append(make_via(gx, gy, "/HALL_GND", size=0.55, drill=0.30))
 
     # 7b. Breakaway Anemometer Sub-Board Routing (/WIND_*, F.Cu=Horiz, B.Cu=Vert, 45-deg, 0 loops)
@@ -3631,27 +3617,23 @@ def main():
     silk.extend(make_gnd_bar_both(40.80, 11.20))
     silk.extend(make_gnd_bar_both(16.00, 72.55))
 
-    # --- 3. EXTENDED BREAKAWAY WINCH+HALL SUB-BOARD SILKSCREEN (Both Sides) ---
+    # --- 3. COMPACT BREAKAWAY WINCH+HALL SUB-BOARD SILKSCREEN (Centered inside 4.70mm open rail window) ---
     for lyr in ("F.SilkS", "B.SilkS"):
-        silk.append(make_silk_text("WINCH+HALL SUB", 22.4, 93.5, 0, lyr, 0.52, 0.10, True))
-        for lbl, px in [("G", 16.00), ("3V", 18.54), ("H", 21.08), ("5V", 23.62), ("W", 26.16), ("R", 28.70)]:
-            silk.append(make_silk_text(lbl, px, 98.3, 0, lyr, 0.50, 0.10, lbl == "G"))
-        silk.append(make_silk_text("SRV_WIN", 37.24, 93.6, 0, lyr, 0.52, 0.10, True))
-        for lbl, px in [("G", 34.70), ("5V", 37.24), ("W", 39.78)]:
-            silk.append(make_silk_text(lbl, px, 98.3, 0, lyr, 0.50, 0.10, lbl == "G"))
-        silk.append(make_silk_text("SRV_RCK", 46.14, 93.6, 0, lyr, 0.52, 0.10, True))
-        for lbl, px in [("G", 43.60), ("5V", 46.14), ("R", 48.68)]:
-            silk.append(make_silk_text(lbl, px, 98.3, 0, lyr, 0.50, 0.10, lbl == "G"))
-        silk.append(make_silk_text("M3", 54.0, 93.6, 0, lyr, 0.52, 0.10, True))
-        silk.append(make_silk_text("ANCHOR HALL", 65.0, 95.2, 0, lyr, 0.58, 0.11, True))
-        silk.append(make_silk_text("1:3V3 2:OUT 3:GND", 65.0, 97.4, 0, lyr, 0.48, 0.10, False))
-        silk.append(make_silk_text("3V3", 82.6, 95.1, 0, lyr, 0.48, 0.10, False))
-        silk.append(make_silk_text("OUT", 82.6, 97.8, 0, lyr, 0.48, 0.10, False))
-        silk.append(make_silk_text("GND", 87.8, 94.3, 0, lyr, 0.50, 0.10, True))
-    silk.extend(make_gnd_bar_both(16.00, 94.9))
-    silk.extend(make_gnd_bar_both(34.70, 94.9))
-    silk.extend(make_gnd_bar_both(43.60, 94.9))
-    silk.extend(make_gnd_bar_both(87.60, 97.9))  # U_HALL Pin 3 GND polarity bar
+        silk.append(make_silk_text("WINCH+HALL", 45.35, 94.45, 0, lyr, 0.48, 0.10, True))
+        for lbl, px in [("G", 39.00), ("3V", 41.54), ("H", 44.08), ("5V", 46.62), ("W", 49.16), ("R", 51.70)]:
+            silk.append(make_silk_text(lbl, px, 98.25, 0, lyr, 0.48, 0.10, lbl == "G"))
+        silk.append(make_silk_text("WIN", 60.24, 94.45, 0, lyr, 0.48, 0.10, True))
+        for lbl, px in [("G", 57.70), ("5V", 60.24), ("W", 62.78)]:
+            silk.append(make_silk_text(lbl, px, 98.25, 0, lyr, 0.48, 0.10, lbl == "G"))
+        silk.append(make_silk_text("HALL", 72.0, 94.55, 0, lyr, 0.48, 0.10, True))
+        silk.append(make_silk_text("GND", 75.6, 94.60, 0, lyr, 0.46, 0.10, True))
+        silk.append(make_silk_text("RCK", 83.54, 94.45, 0, lyr, 0.48, 0.10, True))
+        for lbl, px in [("G", 81.00), ("5V", 83.54), ("R", 86.08)]:
+            silk.append(make_silk_text(lbl, px, 98.25, 0, lyr, 0.48, 0.10, lbl == "G"))
+    silk.extend(make_gnd_bar_both(39.00, 95.1))
+    silk.extend(make_gnd_bar_both(57.70, 95.1))
+    silk.extend(make_gnd_bar_both(81.00, 95.1))
+    silk.extend(make_gnd_bar_both(73.10, 97.9))  # U_HALL Pin 3 GND polarity bar
 
     # --- 4. 2S CHARGER, SOLAR, LIPO & 5V BUCK SILKSCREEN (Both Sides) ---
     silk.append(make_silk_rect(91.65, 7.25, 98.80, 14.55, "F.SilkS", 0.15, False))
@@ -3692,7 +3674,7 @@ def main():
         (99.6, 0.5), (99.6, 91.0), (0.5, 91.0),
     ]
     sub_zone_pts = [
-        (0.4, 93.2), (99.6, 93.2), (99.6, 99.6), (0.4, 99.6),
+        (36.4, 93.2), (89.6, 93.2), (89.6, 99.6), (36.4, 99.6),
     ]
     wind_zone_pts = [
         (65.2, 0.4), (89.6, 0.4), (89.6, 8.8), (65.2, 8.8),

@@ -72,7 +72,9 @@ enum BaseScreenPage : uint8_t {
           // Esquecer)
   BASE_PAGE_CONFIG_WIFI_ORDER =
       23, // Configurações -> WiFi -> Ordenar Prioridade da Rede
-  BASE_PAGE_COUNT = 24,
+  BASE_PAGE_MISSION_RTL_ALL =
+      24, // Missão -> Estado -> Return Home Todas (Ecrã de Confirmação)
+  BASE_PAGE_COUNT = 25,
 
   // Aliases de compatibilidade
   BASE_PAGE_STATION = BASE_PAGE_CONFIG_ID,
@@ -304,7 +306,7 @@ public:
 
   uint8_t getStateCursorIdx() const { return _stateCursorIdx; }
   void setStateCursorIdx(uint8_t idx) {
-    _stateCursorIdx = idx % 4;
+    _stateCursorIdx = idx % 5;
     lastRender = 0;
   }
 
@@ -319,7 +321,7 @@ public:
 
   uint8_t getRoverMenuIdx() const { return _roverMenuIdx; }
   void setRoverMenuIdx(uint8_t idx) {
-    _roverMenuIdx = idx % 5;
+    _roverMenuIdx = idx % 6;
     lastRender = 0;
   }
 
@@ -698,6 +700,9 @@ public:
       case BASE_PAGE_MISSION_STATE:
         renderMissionStatePage(fleet);
         break;
+      case BASE_PAGE_MISSION_RTL_ALL:
+        renderMissionRtlAllPage(fleet);
+        break;
       case BASE_PAGE_ROVER_LIST:
         renderRoverListPage(fleet);
         break;
@@ -987,6 +992,11 @@ private:
       canvas->setTextColor(UI_YELLOW);
       canvas->print("ESTADO");
       break;
+    case BASE_PAGE_MISSION_RTL_ALL:
+      canvas->print("MISSAO > ");
+      canvas->setTextColor(UI_YELLOW);
+      canvas->print("RETURN HOME");
+      break;
     case BASE_PAGE_ROVER_LIST:
       canvas->print("MISSAO > ");
       canvas->setTextColor(UI_YELLOW);
@@ -1274,53 +1284,95 @@ private:
   }
 
   // =========================================================================
-  // MISSÃO -> ESTADO (PERMITE MUDAR O ESTADO DA MISSÃO)
+  // MISSÃO -> ESTADO (PERMITE MUDAR O ESTADO DA MISSÃO + RETURN HOME TODAS)
   // =========================================================================
   void renderMissionStatePage(FleetManager &fleet) {
     BaseOperationState activeState = fleet.getOperationState();
 
     const BaseOperationState states[4] = {
         BASE_OP_STORAGE, BASE_OP_WAITING_ROVERS, BASE_OP_IDLE, BASE_OP_GO};
+    const uint8_t total = 5;
+    const uint8_t visibleRows = 4;
+    if (_stateCursorIdx >= total)
+      _stateCursorIdx = 0;
+    uint8_t startIdx = 0;
+    if (_stateCursorIdx >= visibleRows) {
+      startIdx = _stateCursorIdx - (visibleRows - 1);
+    }
 
-    for (uint8_t i = 0; i < 4; ++i) {
-      BaseOperationState st = states[i];
+    int rowW = 298;
+    for (uint8_t row = 0; row < visibleRows && (startIdx + row) < total;
+         ++row) {
+      uint8_t i = startIdx + row;
       bool isCursor = (_stateCursorIdx == i);
-      bool isActive = (activeState == st);
-      uint16_t stCol = getOpStateColor(st);
-
       int x = 6;
-      int y = 27 + i * 30;
-      int w = 308;
+      int y = 27 + row * 30;
       int h = 28;
 
-      canvas->fillRect(x, y, w, h, isCursor ? UI_NAVY : UI_PANEL_BG);
-      canvas->drawRect(x, y, w, h,
-                       isCursor ? UI_CYAN : (isActive ? stCol : UI_CARD_BG));
-      if (isCursor) {
-        canvas->fillRect(x, y, 4, h, UI_CYAN);
-      }
+      if (i < 4) {
+        BaseOperationState st = states[i];
+        bool isActive = (activeState == st);
+        uint16_t stCol = getOpStateColor(st);
 
-      // Nome do estado em tamanho grande (sem 2ª linha)
-      canvas->setTextSize(2);
-      canvas->setTextColor(isCursor ? UI_YELLOW : stCol);
-      canvas->setCursor(x + 10, y + 6);
-      canvas->printf("%u. %s", i + 1, get_base_op_state_str(st));
+        canvas->fillRect(x, y, rowW, h, isCursor ? UI_NAVY : UI_PANEL_BG);
+        canvas->drawRect(x, y, rowW, h,
+                         isCursor ? UI_CYAN : (isActive ? stCol : UI_CARD_BG));
+        if (isCursor) {
+          canvas->fillRect(x, y, 4, h, UI_CYAN);
+        }
 
-      canvas->setTextSize(1);
-      if (isActive) {
-        canvas->fillRect(x + w - 66, y + 6, 56, 16, UI_BLACK);
-        canvas->drawRect(x + w - 66, y + 6, 56, 16, UI_GREEN);
-        canvas->setTextColor(UI_GREEN);
-        canvas->setCursor(x + w - 58, y + 10);
-        canvas->print("[ATIVO]");
-      } else if (isCursor) {
-        canvas->setTextColor(UI_CYAN);
-        canvas->setCursor(x + w - 62, y + 10);
-        canvas->print("X-> SET");
+        // Nome do estado em tamanho grande (sem 2ª linha)
+        canvas->setTextSize(2);
+        canvas->setTextColor(isCursor ? UI_YELLOW : stCol);
+        canvas->setCursor(x + 10, y + 6);
+        canvas->printf("%u. %s", i + 1, get_base_op_state_str(st));
+
+        canvas->setTextSize(1);
+        if (isActive) {
+          canvas->fillRect(x + rowW - 66, y + 6, 56, 16, UI_BLACK);
+          canvas->drawRect(x + rowW - 66, y + 6, 56, 16, UI_GREEN);
+          canvas->setTextColor(UI_GREEN);
+          canvas->setCursor(x + rowW - 58, y + 10);
+          canvas->print("[ATIVO]");
+        } else if (isCursor) {
+          canvas->setTextColor(UI_CYAN);
+          canvas->setCursor(x + rowW - 62, y + 10);
+          canvas->print("X-> SET");
+        }
+      } else {
+        // Item 5: RETURN HOME para todas as bóias
+        canvas->fillRect(x, y, rowW, h, isCursor ? UI_NAVY : UI_PANEL_BG);
+        canvas->drawRect(x, y, rowW, h, isCursor ? UI_YELLOW : UI_ORANGE);
+        if (isCursor) {
+          canvas->fillRect(x, y, 4, h, UI_YELLOW);
+        }
+
+        canvas->setTextSize(2);
+        canvas->setTextColor(isCursor ? UI_YELLOW : UI_ORANGE);
+        canvas->setCursor(x + 10, y + 6);
+        canvas->print("5. RETURN HOME");
+
+        canvas->setTextSize(1);
+        canvas->setTextColor(isCursor ? UI_CYAN : UI_ORANGE);
+        canvas->setCursor(x + rowW - 54, y + 10);
+        canvas->print(isCursor ? "X-> ALL" : "TODAS >");
       }
     }
 
+    // Barra de scroll vertical (5 itens, 4 visíveis)
+    int sbX = 308, sbY = 27, sbW = 6, sbH = 118;
+    canvas->drawRect(sbX, sbY, sbW, sbH, UI_CARD_BG);
+    int thumbH = max(16, sbH * visibleRows / total);
+    int thumbY =
+        sbY + (sbH - thumbH) * _stateCursorIdx / max(1, (int)total - 1);
+    canvas->fillRect(sbX + 1, thumbY, sbW - 2, thumbH, UI_CYAN);
+
     renderFooter("<-X: Missao | Y: Estado | X->: Aplicar");
+  }
+
+  void renderMissionRtlAllPage(FleetManager &fleet) {
+    renderMissionStatePage(fleet);
+    renderRtlConfirmOverlay("RETURN HOME TODAS AS BOIAS?", "ATIVAR");
   }
 
   // =========================================================================
@@ -1504,15 +1556,15 @@ private:
       canvas->print("VNT: --");
     }
 
-    // --- Painel Direito: Opções de 1 linha (Modo, Comando, Ancora, SET RTL,
-    // Remover) (x=150, w=166, h=122) ---
+    // --- Painel Direito: Opções de 1 linha (STOP EMERG, Modo, Comando, Ancora,
+    // SET RTL, Remover) (x=150, w=166, h=122) ---
     canvas->fillRect(150, cardY, 166, cardH, UI_PANEL_BG);
     canvas->drawRect(150, cardY, 166, cardH, UI_CARD_BG);
 
-    const uint8_t total = 5;
+    const uint8_t total = 6;
     const uint8_t visibleRows = 4;
-    const char *menuTitles[5] = {"Modo", "Comando", "Ancora", "SET RTL",
-                                 "Remover"};
+    const char *menuTitles[6] = {"STOP EMERG", "Modo",    "Comando",
+                                 "Ancora",     "SET RTL", "Remover"};
     if (_roverMenuIdx >= total)
       _roverMenuIdx = 0;
     uint8_t startIdx = 0;
@@ -1529,23 +1581,28 @@ private:
       int y = 29 + row * 29;
       int h = 26;
       uint16_t accentCol =
-          (i == 4) ? UI_RED : ((i == 3 && r->home_set) ? UI_GREEN : UI_CYAN);
+          (i == 0 || i == 5) ? UI_RED
+                             : ((i == 4 && r->home_set) ? UI_GREEN : UI_CYAN);
 
       if (sel) {
-        canvas->fillRect(x, y, w, h, UI_NAVY);
+        canvas->fillRect(x, y, w, h, (i == 0) ? 0x6000 : UI_NAVY);
         canvas->drawRect(x, y, w, h, accentCol);
         canvas->fillRect(x, y, 4, h, accentCol);
+      } else if (i == 0) {
+        canvas->drawRect(x, y, w, h, UI_RED);
+        canvas->fillRect(x, y, 3, h, UI_RED);
       }
 
       canvas->setTextSize(2);
       canvas->setTextColor(
           sel ? UI_YELLOW
-              : ((i == 4) ? UI_RED
-                          : ((i == 3 && r->home_set) ? UI_GREEN : UI_WHITE)));
+              : ((i == 0 || i == 5)
+                     ? UI_RED
+                     : ((i == 4 && r->home_set) ? UI_GREEN : UI_WHITE)));
       canvas->setCursor(x + 8, y + 5);
       canvas->print(menuTitles[i]);
 
-      if (i == 3 && r->home_set) {
+      if (i == 4 && r->home_set) {
         canvas->setTextSize(1);
         canvas->setTextColor(UI_GREEN);
         canvas->setCursor(x + w - 32, y + 9);
@@ -1553,12 +1610,12 @@ private:
       }
 
       canvas->setTextSize(2);
-      canvas->setTextColor(sel ? accentCol : UI_DARKGREY);
+      canvas->setTextColor(sel ? accentCol : ((i == 0) ? UI_RED : UI_DARKGREY));
       canvas->setCursor(x + w - 15, y + 5);
-      canvas->print(">");
+      canvas->print((i == 0) ? "!" : ">");
     }
 
-    // Barra de scroll vertical no painel direito (5 itens, 4 visíveis)
+    // Barra de scroll vertical no painel direito (6 itens, 4 visíveis)
     int sbX = 307, sbY = 29, sbW = 6, sbH = 113;
     canvas->drawRect(sbX, sbY, sbW, sbH, UI_CARD_BG);
     int thumbH = max(16, sbH * visibleRows / total);
@@ -1835,7 +1892,12 @@ private:
     }
     renderRoverModePage(fleet, currentNavMode);
     char titleBuf[44];
-    snprintf(titleBuf, sizeof(titleBuf), "ATIVAR RTL EM %s?", r->code);
+    if (r->home_set) {
+      snprintf(titleBuf, sizeof(titleBuf), "ATIVAR RTL EM %s?", r->code);
+    } else {
+      snprintf(titleBuf, sizeof(titleBuf), "RTL %s (SEM HOME!) - ATIVAR?",
+               r->code);
+    }
     renderRtlConfirmOverlay(titleBuf, "ATIVAR");
   }
 

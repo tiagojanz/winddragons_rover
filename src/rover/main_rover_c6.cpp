@@ -161,6 +161,7 @@ uint16_t lastExecutedCommandId = 0;
 double homeLat = 0.0;
 double homeLng = 0.0;
 bool hasHomeSet = false;
+uint8_t autoHomeFixCount = 0;
 double stationTargetLat = 0.0;
 double stationTargetLng = 0.0;
 double navTargetLat = 0.0;
@@ -198,6 +199,7 @@ bool setRoverHomeFromCurrentGps() {
 
 void clearRoverHome() {
   hasHomeSet = false;
+  autoHomeFixCount = 0;
   homeLat = 0.0;
   homeLng = 0.0;
   gps.clearHome();
@@ -212,6 +214,27 @@ void printLog(const char *format, ...) {
   va_end(args);
   Serial.print(buf);
   Serial0.print(buf);
+}
+
+void maybeAutoSetHome() {
+  if (hasHomeSet) {
+    return;
+  }
+  double lat = gps.getLatitude();
+  double lng = gps.getLongitude();
+  if (gps.hasFix() && (lat != 0.0 || lng != 0.0)) {
+    if (autoHomeFixCount < 3) {
+      autoHomeFixCount++;
+    }
+    if (autoHomeFixCount >= 3) {
+      setRoverHome(lat, lng);
+      printLog("[C6 ROVER] ★ Home/RTL definido automaticamente no 1o fix GPS: "
+               "%.6f, %.6f\n",
+               homeLat, homeLng);
+    }
+  } else {
+    autoHomeFixCount = 0;
+  }
 }
 
 void setRgbColor(uint8_t r, uint8_t g, uint8_t b) {
@@ -686,6 +709,7 @@ void sendLoRaTelemetry() {
   radio.transmit(reinterpret_cast<uint8_t *>(&packet), sizeof(packet));
   packetReceived = false;
   radio.startReceive();
+  lastTelemetryTime = millis();
   sendLoraStatToMaster();
 }
 
@@ -725,43 +749,31 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
       return;
 
     lastLoRaControlMs = millis();
-    actuators.setThrottle(ctrl->throttle);
-    actuators.setRudder(ctrl->rudder);
+    uint8_t prevStatus = currentMotorStatus;
+    if (ctrl->mode_request == MOTOR_IDLE && ctrl->throttle == 0 &&
+        ctrl->rudder == 0) {
+      actuators.stopMotor();
+      actuators.centerRudder();
+      currentMotorStatus = MOTOR_IDLE;
+    } else {
+      // Override manual incondicional: sobrepõe-se sempre a qualquer modo
+      // autónomo (HOLD / GOTO / RTL / ANCHORED)
+      currentMotorStatus = MOTOR_MANUAL;
+      actuators.setThrottle(ctrl->throttle);
+      actuators.setRudder(ctrl->rudder);
+    }
     static int8_t lastLoRaJog = 0;
     if (ctrl->anchor_jog != lastLoRaJog || ctrl->anchor_jog != 0) {
       actuators.jogWinch(ctrl->anchor_jog);
       lastLoRaJog = ctrl->anchor_jog;
     }
-    if (ctrl->throttle != 0 || ctrl->rudder != 0 ||
-        ctrl->mode_request == MOTOR_MANUAL) {
-      currentMotorStatus = MOTOR_MANUAL;
-    } else if (ctrl->mode_request == MOTOR_IDLE) {
-      if (currentMotorStatus != MOTOR_IDLE) {
-        actuators.stopMotor();
-        actuators.centerRudder();
-        currentMotorStatus = MOTOR_IDLE;
-      }
-    } else if (ctrl->mode_request == MOTOR_HOLDING_STATION) {
-      if (currentMotorStatus != MOTOR_HOLDING_STATION) {
-        stationTargetLat = gps.getLatitude();
-        stationTargetLng = gps.getLongitude();
-        currentMotorStatus = MOTOR_HOLDING_STATION;
-      }
-    } else if (ctrl->mode_request == MOTOR_ANCHORED) {
-      if (currentMotorStatus != MOTOR_ANCHORED) {
-        actuators.commandDropAnchor(0);
-        currentMotorStatus = MOTOR_ANCHORED;
-      }
-    } else if (ctrl->mode_request == MOTOR_MOVING_TO_TARGET) {
-      if (currentMotorStatus != MOTOR_MOVING_TO_TARGET &&
-          (navTargetLat != 0.0 || navTargetLng != 0.0)) {
-        currentMotorStatus = MOTOR_MOVING_TO_TARGET;
-      }
-    } else if (ctrl->mode_request == MOTOR_RTL) {
-      if (currentMotorStatus != MOTOR_RTL && hasHomeSet) {
-        navTargetLat = homeLat;
-        navTargetLng = homeLng;
-        currentMotorStatus = MOTOR_RTL;
+    static uint32_t lastCtrlFeedbackMs = 0;
+    if (currentMotorStatus != prevStatus) {
+      c6LedForceRefresh = true;
+      if (millis() - lastCtrlFeedbackMs >= 200) {
+        lastCtrlFeedbackMs = millis();
+        delay(10);
+        sendLoRaTelemetry();
       }
     }
     static uint32_t lastCtrlRgbMs = 0;
@@ -782,6 +794,8 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
     if (cmd->checksum != 0 && calc != cmd->checksum)
       return;
 
+    bool duplicateCmd =
+        (cmd->command_id != 0 && cmd->command_id == lastExecutedCommandId);
     lastExecutedCommandId = cmd->command_id;
     printLog("[C6 ROVER] <<< LoRa ACAO recebida: CmdID=#%u | "
              "Acao=%u (%s) | "
@@ -791,46 +805,77 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
 
     switch (cmd->action) {
     case ACTION_HOLD_STATION:
-      if (cmd->target_lat_deg7 != 0 && cmd->target_lng_deg7 != 0) {
+      if (cmd->target_lat_deg7 != 0 || cmd->target_lng_deg7 != 0) {
         stationTargetLat = cmd->target_lat_deg7 / 10000000.0;
         stationTargetLng = cmd->target_lng_deg7 / 10000000.0;
-      } else {
+      } else if (!duplicateCmd ||
+                 currentMotorStatus != MOTOR_HOLDING_STATION) {
         stationTargetLat = gps.getLatitude();
         stationTargetLng = gps.getLongitude();
       }
       currentMotorStatus = MOTOR_HOLDING_STATION;
+      c6LedForceRefresh = true;
       break;
     case ACTION_STOP:
       actuators.emergencyStop();
       currentMotorStatus = MOTOR_IDLE;
+      c6LedForceRefresh = true;
       break;
     case ACTION_DROP_ANCHOR:
-      actuators.commandDropAnchor(cmd->target_depth_cm);
+      actuators.stopMotor();
+      actuators.centerRudder();
+      if (!duplicateCmd || currentMotorStatus != MOTOR_ANCHORED) {
+        actuators.commandDropAnchor(cmd->target_depth_cm);
+      }
       currentMotorStatus = MOTOR_ANCHORED;
+      c6LedForceRefresh = true;
       break;
     case ACTION_RETRIEVE_ANCHOR:
-      actuators.commandRetractAnchor();
+      actuators.stopMotor();
+      actuators.centerRudder();
+      if (!duplicateCmd) {
+        actuators.commandRetractAnchor();
+      }
       currentMotorStatus = MOTOR_IDLE;
+      c6LedForceRefresh = true;
       break;
     case ACTION_STOP_ANCHOR:
       actuators.stopWinch();
       break;
     case ACTION_NAVIGATE:
-      if (cmd->target_lat_deg7 != 0 && cmd->target_lng_deg7 != 0) {
+      if (cmd->target_lat_deg7 != 0 || cmd->target_lng_deg7 != 0) {
         navTargetLat = cmd->target_lat_deg7 / 10000000.0;
         navTargetLng = cmd->target_lng_deg7 / 10000000.0;
         currentMotorStatus = MOTOR_MOVING_TO_TARGET;
+        c6LedForceRefresh = true;
+      } else if (navTargetLat != 0.0 || navTargetLng != 0.0) {
+        currentMotorStatus = MOTOR_MOVING_TO_TARGET;
+        c6LedForceRefresh = true;
       }
       break;
     case ACTION_RTL:
+      if (cmd->target_lat_deg7 != 0 || cmd->target_lng_deg7 != 0) {
+        setRoverHome(cmd->target_lat_deg7 / 10000000.0,
+                     cmd->target_lng_deg7 / 10000000.0);
+      } else if (!hasHomeSet && gps.hasHome()) {
+        homeLat = gps.getHomeLatitude();
+        homeLng = gps.getHomeLongitude();
+        hasHomeSet = true;
+      }
       if (hasHomeSet) {
         navTargetLat = homeLat;
         navTargetLng = homeLng;
         currentMotorStatus = MOTOR_RTL;
+        c6LedForceRefresh = true;
         printLog("[C6 ROVER] ★ RTL ATIVADO -> Regressar a Home (%.6f, %.6f)\n",
                  homeLat, homeLng);
       } else {
-        printLog("[C6 ROVER] ⚠ RTL ignorado: Posicao Home nao definida!\n");
+        actuators.stopMotor();
+        actuators.centerRudder();
+        currentMotorStatus = MOTOR_IDLE;
+        c6LedForceRefresh = true;
+        printLog("[C6 ROVER] ⚠ RTL sem Home definido -> Paragem segura "
+                 "(IDLE)!\n");
       }
       break;
     case ACTION_SET_HOME:
@@ -851,13 +896,20 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
       }
       break;
     case ACTION_ALARM:
-      actuators.triggerAlarm(cmd->duration_s > 0 ? cmd->duration_s : 10);
+      if (!duplicateCmd) {
+        actuators.triggerAlarm(cmd->duration_s > 0 ? cmd->duration_s : 10);
+      }
       break;
     case ACTION_PING:
       break;
     case ACTION_MANUAL:
+      if (!duplicateCmd || currentMotorStatus != MOTOR_MANUAL) {
+        actuators.stopMotor();
+        actuators.centerRudder();
+      }
       currentMotorStatus = MOTOR_MANUAL;
       lastControlReceivedTime = millis();
+      c6LedForceRefresh = true;
       break;
     case 13: // RELAX RACK
       actuators.relaxRack();
@@ -866,7 +918,9 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
       actuators.setWinchMicroseconds(1200);
       break;
     case 15: // ZERO ANCHOR
-      actuators.zeroAnchorCounter();
+      if (!duplicateCmd) {
+        actuators.zeroAnchorCounter();
+      }
       break;
     case 16: // ENGAGE RACK
       actuators.engageRack();
@@ -986,6 +1040,7 @@ void updateAutonomousNavigation() {
       } else {
         currentMotorStatus = MOTOR_IDLE;
       }
+      c6LedForceRefresh = true;
       printLog("[C6 ROVER] ★ Chegada a Home/Destino concluida (Dist=%.2fm <= "
                "Raio=%.2fm)!\n",
                distM, waypointArrivalRadiusM);
@@ -1401,6 +1456,9 @@ void handleIncomingCommand(const char *cmdStr) {
       actuators.setThrottle(thr);
       actuators.setRudder(rud);
       if (thr != 0 || rud != 0) {
+        if (currentMotorStatus != MOTOR_MANUAL) {
+          c6LedForceRefresh = true;
+        }
         currentMotorStatus = MOTOR_MANUAL;
       }
       lastControlReceivedTime = now;
@@ -1420,13 +1478,17 @@ void handleIncomingCommand(const char *cmdStr) {
     printLog("[C6 ROVER] Joystick fisico onboard %s\n",
              joystickEnabled ? "ATIVADO" : "DESATIVADO (ignorado)");
   } else if (strcmp(cmdStr, "CMD:MODE:MANUAL") == 0) {
+    actuators.stopMotor();
+    actuators.centerRudder();
     currentMotorStatus = MOTOR_MANUAL;
     lastControlReceivedTime = now;
+    c6LedForceRefresh = true;
     printLog("[C6 ROVER] Modo Manual ativado via Web/Lafvin\n");
   } else if (strcmp(cmdStr, "CMD:MODE:HOLD") == 0) {
     stationTargetLat = gps.getLatitude();
     stationTargetLng = gps.getLongitude();
     currentMotorStatus = MOTOR_HOLDING_STATION;
+    c6LedForceRefresh = true;
     printLog("[C6 ROVER] ★ Modo HOLD STATION ativado em (%.6f, %.6f)\n",
              stationTargetLat, stationTargetLng);
   } else if (strncmp(cmdStr, "CMD:MODE:GOTO:", 14) == 0) {
@@ -1436,19 +1498,31 @@ void handleIncomingCommand(const char *cmdStr) {
       navTargetLat = (double)tLat7 / 10000000.0;
       navTargetLng = (double)tLng7 / 10000000.0;
       currentMotorStatus = MOTOR_MOVING_TO_TARGET;
+      c6LedForceRefresh = true;
       printLog("[C6 ROVER] ★ Modo GOTO ativado -> Destino (%.6f, %.6f)\n",
                navTargetLat, navTargetLng);
     }
   } else if (strcmp(cmdStr, "CMD:MODE:RTL") == 0) {
+    if (!hasHomeSet && gps.hasHome()) {
+      homeLat = gps.getHomeLatitude();
+      homeLng = gps.getHomeLongitude();
+      hasHomeSet = true;
+    }
     if (hasHomeSet) {
       navTargetLat = homeLat;
       navTargetLng = homeLng;
       currentMotorStatus = MOTOR_RTL;
+      c6LedForceRefresh = true;
       printLog(
           "[C6 ROVER] ★ Modo RTL ativado -> Regressar a Home (%.6f, %.6f)\n",
           homeLat, homeLng);
     } else {
-      printLog("[C6 ROVER] ⚠ CMD:MODE:RTL ignorado: Home nao definido!\n");
+      actuators.stopMotor();
+      actuators.centerRudder();
+      currentMotorStatus = MOTOR_IDLE;
+      c6LedForceRefresh = true;
+      printLog("[C6 ROVER] ⚠ CMD:MODE:RTL sem Home definido -> Paragem segura "
+               "(IDLE)!\n");
     }
   } else if (strcmp(cmdStr, "CMD:SET_HOME") == 0) {
     if (setRoverHomeFromCurrentGps()) {
@@ -1498,10 +1572,18 @@ void handleIncomingCommand(const char *cmdStr) {
     sendLoraStatToMaster();
   } else if (strncmp(cmdStr, "CMD:LEME:", 9) == 0) {
     int val = atoi(cmdStr + 9);
+    if (currentMotorStatus != MOTOR_MANUAL) {
+      currentMotorStatus = MOTOR_MANUAL;
+      c6LedForceRefresh = true;
+    }
     actuators.setRudder(val);
     lastControlReceivedTime = now;
   } else if (strncmp(cmdStr, "CMD:MOTOR:", 10) == 0) {
     int val = atoi(cmdStr + 10);
+    if (currentMotorStatus != MOTOR_MANUAL) {
+      currentMotorStatus = MOTOR_MANUAL;
+      c6LedForceRefresh = true;
+    }
     actuators.setThrottle(val);
     lastControlReceivedTime = now;
   } else if (strncmp(cmdStr, "CMD:MOTOR_INV:", 14) == 0) {
@@ -1552,18 +1634,28 @@ void handleIncomingCommand(const char *cmdStr) {
   } else if (strcmp(cmdStr, "CMD:EMERGENCY_STOP") == 0) {
     actuators.emergencyStop();
     currentMotorStatus = MOTOR_IDLE;
+    c6LedForceRefresh = true;
   } else if (strcmp(cmdStr, "CMD:DROP_ANCHOR") == 0) {
+    actuators.stopMotor();
+    actuators.centerRudder();
     actuators.commandDropAnchor(0);
     currentMotorStatus = MOTOR_ANCHORED;
+    c6LedForceRefresh = true;
   } else if (strncmp(cmdStr, "CMD:DROP_ANCHOR:", 16) == 0) {
     int dep = atoi(cmdStr + 16);
+    actuators.stopMotor();
+    actuators.centerRudder();
     actuators.commandDropAnchor(dep > 0 ? (uint16_t)dep : 0);
     currentMotorStatus = MOTOR_ANCHORED;
+    c6LedForceRefresh = true;
   } else if (strcmp(cmdStr, "CMD:RELEASE_ANCHOR") == 0) {
     actuators.releaseRack();
   } else if (strcmp(cmdStr, "CMD:RETRACT_ANCHOR") == 0) {
+    actuators.stopMotor();
+    actuators.centerRudder();
     actuators.commandRetractAnchor();
     currentMotorStatus = MOTOR_IDLE;
+    c6LedForceRefresh = true;
   } else if (strcmp(cmdStr, "CMD:STOP_ANCHOR") == 0) {
     actuators.stopWinch();
   } else if (strncmp(cmdStr, "CMD:BATT:", 9) == 0) {
@@ -1986,6 +2078,7 @@ void loop() {
 
   // 1. Atualizar sensores e atuadores
   gps.update();
+  maybeAutoSetHome();
   compass.update();
   gps.setCompassData(compass.isReady(), compass.getHeading(), compass.getRoll(),
                      compass.getPitch(), compass.getCalSys(),
@@ -2052,9 +2145,11 @@ void loop() {
     updateC6StatusLed(now);
   }
 
-  // 5. Envio periódico de telemetria LoRa para a Base (a cada
-  // 1000ms)
-  if (now - lastTelemetryTime >= 1000) {
+  // 5. Envio periódico de telemetria LoRa para a Base (1.5s quando a Base
+  // está em contacto ativo por Poll para evitar colisões, 1.0s caso contrário)
+  uint32_t telemIntervalMs =
+      (lastRxBaseMs > 0 && (now - lastRxBaseMs < 3500)) ? 1500 : 1000;
+  if (now - lastTelemetryTime >= telemIntervalMs) {
     lastTelemetryTime = now;
     sendLoRaTelemetry();
     printLog("[C6 ROVER] >>> LoRa Telemetria #%u enviada pelo ar "
@@ -2101,6 +2196,7 @@ void loop() {
           if (parsed >= 9) {
             gps.setValues((double)lat7 / 10000000.0, (double)lng7 / 10000000.0,
                           spd, head, (uint8_t)sats, fix > 0);
+            maybeAutoSetHome();
           }
 
           // PING recebido do Lafvin Master: ligação local UART está

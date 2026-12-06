@@ -1,5 +1,6 @@
 FeatureScript 3112;
 import(path : "onshape/std/common.fs", version : "3112.0");
+TC::import(path : "6b640a407d78066bd5e41c7a/845d049782179b9faee8b6e6/c953720c264ce001f1a82dc1", version : "b3ae84cf8f7b4c6a59cdc7d5");
 
 /*
  * WindDragons Rover — Upper Quadrant Clamping Ring (Cinta) + Pin-Lock Waterproof Lid + Carbon GPS Mast
@@ -16,15 +17,16 @@ import(path : "onshape/std/common.fs", version : "3112.0");
  *                                  Inverted U-channel wraps all 4 quadrants inside & out for permanent epoxy bonding
  *                                  (internal 45-deg V glue-lock grooves, zero radial holes -> 100% waterproof),
  *                                  top Ø224x3mm O-ring groove, and 4x helical bayonet hooks + detent
- *   02A_Tampa_Lock_Pinos         : Print UPSIDE-DOWN (Z = 196.5 mm flat on bed) — Ø 251.2 mm (small local tree supports
+ *   02A_Tampa_Lock_Pinos         : Print UPSIDE-DOWN (Z = 246.5 mm flat on bed) — Ø 251.2 mm (small local tree supports
  *                                  only under the 4 integrated radial locking pins)
- *                                  Continuous 360-deg hole-free waterproof skirt, 8 grip ribs, 4x integrated gusseted
- *                                  bayonet locking pins engaging under the cinta's helical hooks (28 deg twist-to-lock),
- *                                  central Ø12.3 mm carbon mast step + Ø8 mm cable pass-through
- *   02B_Torre_Mastro_Carbono     : Print UPRIGHT (Z = 196.5 mm flat on bed) — 0% supports, Ø 54.0 mm
- *                                  35 mm total epoxy bonding depth for Ø12 mm carbon tube/rod, 4 gussets + 4x M3 flange
+ *                                  Continuous 360-deg hole-free waterproof skirt, +30 mm extra cylindrical internal height,
+ *                                  8 grip ribs, 4x integrated gusseted bayonet locking pins engaging under the cinta's
+ *                                  helical hooks (28 deg twist-to-lock), central M30.5x2.5 internal threaded boss (Ø44 mm OD)
+ *   02B_Torre_Mastro_Carbono     : Print UPSIDE-DOWN (Z = 278.5 mm flat on bed) — 0% supports, Ø 54.0 mm
+ *                                  Screw-in M30x2.5 male threaded shank + 45-deg conical collar + 4 grip fins,
+ *                                  35 mm total epoxy bonding depth for Ø12 mm carbon tube/rod (no M3 bolts!)
  *   03_Varao_Carbono_12mm        : Ø 12 x 10 mm carbon mast tube (L = 250 mm default, bonds 35 mm into lid+tower and
- *                                  10 mm into base_gps -> places GPS_Anemometer_3D base at Z = 433.5 mm)
+ *                                  10 mm into base_gps -> places GPS_Anemometer_3D base at Z = 483.5 mm)
  *   04_Vedante_Tampa_TPU         : Print FLAT on Z = 189.4 mm base in TPU 90A/95A — 0% supports, Ø 227.2 mm
  *                                  Flat-base trapezoidal D-seal (2.90 mm flat base -> 0.90 mm sealing crown, +0.65 mm
  *                                  compression above cinta top, 95% gland fill for smooth bayonet locking)
@@ -35,6 +37,8 @@ export const PIN_DIA_BOUNDS   = { (millimeter) : [3.0, 5.0, 6.0] } as LengthBoun
 export const MAST_DIA_BOUNDS  = { (millimeter) : [8.0, 12.3, 18.0] } as LengthBoundSpec;
 export const MAST_LEN_BOUNDS    = { (millimeter) : [100.0, 250.0, 500.0] } as LengthBoundSpec;
 export const COLLAR_LIFT_BOUNDS = { (millimeter) : [0.0, 20.0, 50.0] } as LengthBoundSpec;
+export const LID_EXTRA_H_BOUNDS = { (millimeter) : [0.0, 30.0, 80.0] } as LengthBoundSpec;
+export const THREAD_CLR_BOUNDS  = { (millimeter) : [0.10, 0.25, 0.50] } as LengthBoundSpec;
 export const LID_TWIST_BOUNDS   = { (degree) : [-2.0, 0.0, 32.0] } as AngleBoundSpec;
 
 annotation { "Feature Type Name" : "WindDragons Top Clamp and Pin-Lock Lid" }
@@ -56,6 +60,12 @@ export const windDragonsTopClampLid = defineFeature(function(context is Context,
         annotation { "Name" : "Collar Vertical Lift (+20mm for Z=207mm Raised Well)" }
         isLength(definition.collarLift, COLLAR_LIFT_BOUNDS);
 
+        annotation { "Name" : "Lid Extra Internal Height (+30mm Cylindrical Dome)" }
+        isLength(definition.lidExtraH, LID_EXTRA_H_BOUNDS);
+
+        annotation { "Name" : "Tower Thread Radial Clearance (M30x2.5)" }
+        isLength(definition.towerThreadClr, THREAD_CLR_BOUNDS);
+
         annotation { "Name" : "Lid Twist Angle (0=Locked, 28=Open)" }
         isAngle(definition.lidTwist, LID_TWIST_BOUNDS);
 
@@ -65,16 +75,18 @@ export const windDragonsTopClampLid = defineFeature(function(context is Context,
     {
         // Shared mating interface constants (shifted +collarLift = +20.0 mm for continuous-slope collar Z = 196.06/197.70..207.0 mm)
         const lift       = definition.collarLift;
+        const extraH     = definition.lidExtraH;
         const zInLegBot  = 176.5 * millimeter + lift; // 196.5 mm (+0.44 mm clear of inner cone @ R=110, 10.75 mm vertical bond)
         const zOutLegIn  = 177.8 * millimeter + lift; // 197.8 mm (+0.26 mm epoxy gap above outer cone @ R=113.25)
         const zOutLegOut = 175.7 * millimeter + lift; // 195.7 mm (+0.25 mm epoxy gap above outer cone @ R=116.50, exact 32.7-deg bevel!)
         const zStopBot   = 175.5 * millimeter + lift; // 195.5 mm (+2.43 mm clear above outer cone @ R=120.20)
         const zCollarTop = 187.0 * millimeter + lift; // 207.0 mm
-        const zCintaTop  = 191.5 * millimeter + lift; // 211.5 mm (+10.0 mm clear above raised 04_Tampa_IMU at 201.5!)
+        const zCintaTop  = 191.5 * millimeter + lift; // 211.5 mm (TPU seal plane; +40.0 mm clear below lid ceiling 241.5 above 04_Tampa_IMU at 201.5!)
         const zLidBot    = 174.5 * millimeter + lift; // 194.5 mm (+1.68..4.89 mm clear above continuous 32.7-deg hull cone!)
-        const zLidTop    = 196.5 * millimeter + lift; // 216.5 mm
-        const zTowerTop  = 228.5 * millimeter + lift; // 248.5 mm
-        const zRodBot    = 193.5 * millimeter + lift; // 213.5 mm (250 mm rod top = 463.5 mm -> GPS base at 453.5 mm!)
+        const zLidCeil   = zCintaTop + extraH;        // 241.5 mm (+30.0 mm extra internal cylindrical headroom)
+        const zLidTop    = 196.5 * millimeter + lift + extraH; // 246.5 mm (preserves exact 5.0 mm solid roof)
+        const zTowerTop  = 228.5 * millimeter + lift + extraH; // 278.5 mm (preserves exact 32.0 mm tower height)
+        const zRodBot    = 193.5 * millimeter + lift + extraH; // 243.5 mm (250 mm rod top = 493.5 mm -> GPS base at 483.5 mm!)
 
         const rCollarIn   = 110.0 * millimeter;
         const rCollarOut  = 113.0 * millimeter;
@@ -90,6 +102,10 @@ export const windDragonsTopClampLid = defineFeature(function(context is Context,
         const rPin        = definition.pinDia / 2;
         const zHookFlat   = zPinLocked + rPin + 0.20 * millimeter; // 201.2 mm (10.3 mm solid hook below 211.5 mm top)
         const zHookEntry  = zHookFlat + 2.00 * millimeter;         // 203.2 mm (2.0 mm helical clamp stroke)
+
+        const towerMaleD = 30.0 * millimeter;
+        const towerFemD  = towerMaleD + 2 * definition.towerThreadClr; // 30.50 mm default (+0.25 mm radial clearance)
+        const towerPitch = 2.5 * millimeter;
 
         // Kinematic transform for lid assembly (twist + slight lift as pins ride out of helical ramp)
         const zAxis = line(vector(0, 0, 0) * millimeter, vector(0, 0, 1));
@@ -110,17 +126,17 @@ export const windDragonsTopClampLid = defineFeature(function(context is Context,
 
         // 2A. Pin-Lock Waterproof Top Lid (02A_Tampa_Lock_Pinos)
         var lid = buildPinLockLid(context, id + "lid",
-            zLidBot, zCintaTop, zLidTop, zRodBot,
-            rLidIn, rLidOut, zPinLocked, definition.pinDia, definition.mastDia);
+            zLidBot, zCintaTop, zLidCeil, zLidTop,
+            rLidIn, rLidOut, zPinLocked, definition.pinDia, towerFemD, towerPitch);
         if (abs(definition.lidTwist) > 0.001 * degree || lidLift > 0.001 * millimeter)
         {
             opTransform(context, id + "moveLid", { "bodies" : lid, "transform" : lidXform });
         }
         nameAndColor(context, lid, "02A_Tampa_Lock_Pinos", color(0.92, 0.94, 0.96));
 
-        // 2B. Bolt-On Carbon Mast Bonding Tower (02B_Torre_Mastro_Carbono)
+        // 2B. Screw-In Carbon Mast Bonding Tower (02B_Torre_Mastro_Carbono)
         var tower = buildMastTower(context, id + "tower",
-            zLidTop, zTowerTop, definition.mastDia);
+            zLidTop, zTowerTop, zRodBot, definition.mastDia, towerMaleD, towerPitch);
         if (abs(definition.lidTwist) > 0.001 * degree || lidLift > 0.001 * millimeter)
         {
             opTransform(context, id + "moveTower", { "bodies" : tower, "transform" : lidXform });
@@ -174,6 +190,21 @@ function nameAndColor(context is Context, bodyQ is Query, partName is string, co
         "propertyType" : PropertyType.APPEARANCE,
         "value" : col
     });
+}
+
+function findCylFace(context is Context, bodyQ is Query, targetRmm is number, targetZMidMm is number) returns Query
+{
+    for (var f in evaluateQuery(context, qGeometry(qOwnedByBody(bodyQ, EntityType.FACE), GeometryType.CYLINDER)))
+    {
+        var c = evSurfaceDefinition(context, { "face" : f });
+        var bb = evBox3d(context, { "topology" : f });
+        var zMid = ((bb.minCorner[2] + bb.maxCorner[2]) / 2) / millimeter;
+        if (abs(c.radius / millimeter - targetRmm) < 0.12 && abs(zMid - targetZMidMm) < 1.2)
+        {
+            return f;
+        }
+    }
+    throw regenError("Cylinder face not found for ThreadCreator");
 }
 
 /*
@@ -367,36 +398,77 @@ function buildClampingCinta(context is Context, id is Id,
 }
 
 /*
- * Part 02A: 02A_Tampa_Lock_Pinos (Print UPSIDE-DOWN with Z = 196.5 mm flat on bed; small local supports only under 4 pins)
- * Waterproof continuous 360-deg hole-free skirt lid with 8 external grip ribs, 4x integrated radial bayonet locking pins
- * with lower reinforcement gussets (at 16.5/106.5/196.5/286.5 deg), +10.0 mm clear above 04_Tampa_IMU, central Ø12.3 mm
- * carbon rod step recess + Ø8.0 mm coaxial cable pass-through, and 4x M3 mounting bores for 02B_Torre_Mastro_Carbono.
+ * Part 02A: 02A_Tampa_Lock_Pinos (Print UPSIDE-DOWN with Z = 246.5 mm flat on bed; small local supports only under 4 pins)
+ * Waterproof continuous 360-deg hole-free skirt lid with +30 mm extra cylindrical internal height (ceiling Z = 241.5 mm,
+ * +40.0 mm clear above 04_Tampa_IMU), 45-deg self-supporting internal TPU sealing ledge (R = 108.0..119.8 mm @ Z = 211.5 mm),
+ * 8 external grip ribs, 4x integrated radial bayonet locking pins with lower reinforcement gussets (at 16.5/106.5/196.5/286.5 deg),
+ * and a central through-threaded M30.5x2.5 female boss (Ø 44.0 mm OD, Z = 231.5..246.5 mm, +30.0 mm clear above IMU) for 02B_Torre_Mastro_Carbono.
  */
 function buildPinLockLid(context is Context, id is Id,
                          zLidBot is ValueWithUnits, zCintaTop is ValueWithUnits,
-                         zLidTop is ValueWithUnits, zRodBot is ValueWithUnits,
+                         zLidCeil is ValueWithUnits, zLidTop is ValueWithUnits,
                          rLidIn is ValueWithUnits, rLidOut is ValueWithUnits,
                          zPinLocked is ValueWithUnits, pinDia is ValueWithUnits,
-                         mastDia is ValueWithUnits) returns Query
+                         femaleMajorD is ValueWithUnits, threadPitch is ValueWithUnits) returns Query
 {
     const zAxis = line(vector(0, 0, 0) * millimeter, vector(0, 0, 1));
     const xzPlane = plane(vector(0, 0, 0) * millimeter, vector(0, -1, 0), vector(1, 0, 0));
 
-    // 1. Main 360-deg revolved cap + continuous hole-free skirt (100% flat top Z = 196.5 mm -> build plate upside-down!)
+    // 1. Main 360-deg revolved cap + continuous hole-free skirt + cylindrical dome extension + internal M30.5x2.5 boss
+    //    (100% flat top Z = 246.5 mm -> build plate upside-down; 45-deg boss fillet & 45-deg internal ramp -> 0% supports!)
+    const rFem        = femaleMajorD / 2;               // 15.25 mm
+    const rBossOut    = rFem + 6.75 * millimeter;       // 22.00 mm (Ø 44.0 mm boss OD -> 6.75 mm solid wall)
+    const zBossBot    = zLidTop - 15.0 * millimeter;    // 231.5 mm (+30.0 mm clear above 04_Tampa_IMU @ 201.5 mm)
+    const zBossFillet = zLidCeil - 4.0 * millimeter;    // 237.5 mm (45-deg fillet into zLidCeil @ R = 26.0 mm)
+    const rSealIn     = 108.0 * millimeter;
+    const extraH      = zLidCeil - zCintaTop;
+
+    var lidPts = [
+        vector(rFem + 1.0 * millimeter,     zLidTop),
+        vector(rFem,                        zLidTop - 1.0 * millimeter),
+        vector(rFem,                        zBossBot + 1.0 * millimeter),
+        vector(rFem + 1.0 * millimeter,     zBossBot),
+        vector(rBossOut - 1.0 * millimeter, zBossBot),
+        vector(rBossOut,                    zBossBot + 1.0 * millimeter),
+        vector(rBossOut,                    zBossFillet),
+        vector(rBossOut + 4.0 * millimeter, zLidCeil)
+    ];
+
+    if (extraH <= 0.1 * millimeter)
+    {
+        lidPts = append(lidPts, vector(rLidIn - 0.8 * millimeter, zCintaTop));
+    }
+    else
+    {
+        const maxRamp  = rLidIn - rSealIn; // 12.60 mm
+        const rampH    = min(extraH, maxRamp);
+        const rRampTop = rSealIn + rampH;
+        const zRampTop = zCintaTop + rampH;
+
+        if (extraH > maxRamp + 0.1 * millimeter)
+        {
+            lidPts = append(lidPts, vector(rLidIn, zLidCeil));
+            lidPts = append(lidPts, vector(rLidIn, zRampTop));
+        }
+        else
+        {
+            lidPts = append(lidPts, vector(rRampTop, zLidCeil));
+        }
+        lidPts = append(lidPts, vector(rSealIn,                   zCintaTop));
+        lidPts = append(lidPts, vector(rLidIn - 0.8 * millimeter, zCintaTop));
+    }
+
+    lidPts = append(lidPts, vector(rLidIn,                     zCintaTop - 0.8 * millimeter));
+    lidPts = append(lidPts, vector(rLidIn,                     zLidBot + 1.5 * millimeter));
+    lidPts = append(lidPts, vector(rLidIn + 1.2 * millimeter,  zLidBot));
+    lidPts = append(lidPts, vector(rLidOut - 0.8 * millimeter, zLidBot));
+    lidPts = append(lidPts, vector(rLidOut,                    zLidBot + 0.8 * millimeter));
+    lidPts = append(lidPts, vector(rLidOut,                    zLidTop));
+    lidPts = append(lidPts, vector(rFem + 1.0 * millimeter,    zLidTop));
+
     var skLid = newSketchOnPlane(context, id + "skLid", { "sketchPlane" : xzPlane });
     skPolyline(skLid, "lidProf", {
-        "points" : [
-            vector(0 * millimeter,                zCintaTop),
-            vector(rLidIn - 0.8 * millimeter,     zCintaTop),
-            vector(rLidIn,                        zCintaTop - 0.8 * millimeter),
-            vector(rLidIn,                        zLidBot + 1.5 * millimeter),
-            vector(rLidIn + 1.2 * millimeter,     zLidBot),
-            vector(rLidOut - 0.8 * millimeter,    zLidBot),
-            vector(rLidOut,                       zLidBot + 0.8 * millimeter),
-            vector(rLidOut,                       zLidTop),
-            vector(0 * millimeter,                zLidTop),
-            vector(0 * millimeter,                zCintaTop)
-        ]
+        "points" : lidPts
     });
     skSolve(skLid);
     opRevolve(context, id + "revLid", {
@@ -495,74 +567,89 @@ function buildPinLockLid(context is Context, id is Id,
 
     var solid = doUnion(context, id + "lidUnion", parts);
 
-    // 4. Cutouts: central carbon-mast step + cable hole, 4x M3 tower mounting holes (ZERO holes on outer skirt!)
-    var cuts = [];
-
-    // Central carbon rod bonding step (Ø mastDia x 3.0 mm deep) + Ø 8.0 mm through-bore for GPS/Anemometer cable
-    fCylinder(context, id + "rodStep", {
-        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zRodBot),
-        "topCenter"    : vector(0 * millimeter, 0 * millimeter, zLidTop + 2.0 * millimeter),
-        "radius"       : mastDia / 2
+    // 4. Internal M30.5 x 2.5 mm female ThreadCreator on central boss (zero M3 bolt holes!)
+    const zMidMm = ((zBossBot + zLidTop) / 2) / millimeter;
+    var femFace = findCylFace(context, solid, rFem / millimeter, zMidMm);
+    TC::threadCreator(context, id + "threadFemale", {
+        "refChoice" : femFace,
+        "threadProfile" : TC::ThreadProfile.ANSI_STD,
+        "leftHanded" : false,
+        "screwfriendlyname" : "Tower_M30.5x2.5_Female",
+        "majorDiameter" : femaleMajorD,
+        "internalThreads" : true,
+        "diameterType" : TC::DiameterType.MAJOR,
+        "p" : threadPitch,
+        "oppositeEnd" : false,
+        "numStarts" : 1,
+        "lengthType" : TC::LengthSelectionType.FULL,
+        "numTurns" : 5,
+        "length" : (zLidTop - zBossBot - 2.0 * millimeter),
+        "taperFirstEnd" : true,
+        "taperFirstEndAngle" : 45 * degree,
+        "leadInPitches" : 0.75
     });
-    cuts = append(cuts, qCreatedBy(id + "rodStep", EntityType.BODY));
 
-    fCylinder(context, id + "cableBore", {
-        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zCintaTop - 2.0 * millimeter),
-        "topCenter"    : vector(0 * millimeter, 0 * millimeter, zRodBot + 1.0 * millimeter),
-        "radius"       : 4.0 * millimeter
-    });
-    cuts = append(cuts, qCreatedBy(id + "cableBore", EntityType.BODY));
-
-    // 4x M3 bolt holes (PCD Ø 42.0 mm at 0, 90, 180, 270 deg) for 02B_Torre_Mastro_Carbono
-    for (var k = 0; k < 4; k += 1)
-    {
-        const ang = k * 90.0 * degree;
-        const bx = 21.0 * millimeter * cos(ang);
-        const by = 21.0 * millimeter * sin(ang);
-        fCylinder(context, id + ("tBolt" ~ k), {
-            "bottomCenter" : vector(bx, by, zCintaTop - 2.0 * millimeter),
-            "topCenter"    : vector(bx, by, zLidTop + 2.0 * millimeter),
-            "radius"       : 1.70 * millimeter
-        });
-        cuts = append(cuts, qCreatedBy(id + ("tBolt" ~ k), EntityType.BODY));
-    }
-
-    return doSubtract(context, id + "lidFinal", solid, cuts);
+    return solid;
 }
 
 /*
- * Part 02B: 02B_Torre_Mastro_Carbono (Print UPRIGHT with Z = 196.5 mm flat on bed — 0% supports!)
- * Bolts & seals onto top of 02A_Tampa_Lock_Pinos with 4x M3 (PCD Ø 42 mm); provides 35.0 mm total epoxy
- * bonding depth (32 mm tower + 3 mm lid step) for Ø 12.0 mm carbon rod + 4 structural gussets at 45 deg
- * + optional transverse Ø 3.2 mm M3 safety cross-pin bore at Z = 216.0 mm.
+ * Part 02B: 02B_Torre_Mastro_Carbono (Print UPSIDE-DOWN with Z = 278.5 mm flat on bed — 0% supports!)
+ * Screws & seals directly into central M30.5x2.5 threaded boss of 02A_Tampa_Lock_Pinos via M30x2.5 male shank
+ * (Z = 232.0..246.5 mm, 4.6 turns); 45-deg self-supporting conical collar (Ø 54 -> Ø 24 mm) + 4 grip fins;
+ * provides 35.0 mm epoxy bonding depth (Z = 243.5..278.5 mm) for Ø 12.0 mm carbon rod + Ø 8.0 mm coaxial cable
+ * pass-through + optional transverse Ø 3.2 mm M3 safety cross-pin bore at Z = 269.5 mm.
  */
 function buildMastTower(context is Context, id is Id,
                         zLidTop is ValueWithUnits, zTowerTop is ValueWithUnits,
-                        mastDia is ValueWithUnits) returns Query
+                        zRodBot is ValueWithUnits, mastDia is ValueWithUnits,
+                        maleMajorD is ValueWithUnits, threadPitch is ValueWithUnits) returns Query
 {
-    const rFlange = 27.0 * millimeter;
-    const rCollar = 12.0 * millimeter; // Ø 24.0 mm tower OD -> 5.85 mm solid wall around Ø 12.3 mm bore
-    const zFlangeTop = zLidTop + 4.0 * millimeter;
+    const zAxis   = line(vector(0, 0, 0) * millimeter, vector(0, 0, 1));
+    const xzPlane = plane(vector(0, 0, 0) * millimeter, vector(0, -1, 0), vector(1, 0, 0));
 
-    // 1. Base flange + central bonding column
-    fCylinder(context, id + "flange", {
-        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zLidTop),
-        "topCenter"    : vector(0 * millimeter, 0 * millimeter, zFlangeTop),
-        "radius"       : rFlange
+    const rFlange      = 27.0 * millimeter;               // Ø 54.0 mm seating flange
+    const rCollar      = 12.0 * millimeter;               // Ø 24.0 mm top collar -> 5.85 mm wall around Ø 12.3 mm bore
+    const rMale        = maleMajorD / 2;                  // 15.00 mm (M30 x 2.5 mm male thread)
+    const rUndercut    = rMale - 1.70 * millimeter;       // 13.30 mm (clears 2.5 mm pitch root so flange seats flush!)
+    const zUndercutBot = zLidTop - 2.0 * millimeter;      // 244.5 mm
+    const zThreadBot   = zLidTop - 13.5 * millimeter;     // 233.0 mm (11.5 mm thread = 4.6 full turns)
+    const zShankBot    = zThreadBot - 1.0 * millimeter;   // 232.0 mm (45-deg bottom lead-in chamfer)
+    const zFlangeTop   = zLidTop + 4.5 * millimeter;      // 251.0 mm
+    const zConeTop     = zFlangeTop + (rFlange - rCollar); // 266.0 mm (exact 45-deg cone for 0% supports upside-down!)
+
+    // 1. Revolved threaded shank + seating flange + 45-deg conical collar
+    var skTower = newSketchOnPlane(context, id + "skTower", { "sketchPlane" : xzPlane });
+    skPolyline(skTower, "twProf", {
+        "points" : [
+            vector(0 * millimeter,             zShankBot),
+            vector(rMale - 1.0 * millimeter,   zShankBot),
+            vector(rMale,                      zThreadBot),
+            vector(rMale,                      zUndercutBot),
+            vector(rUndercut,                  zUndercutBot),
+            vector(rUndercut,                  zLidTop),
+            vector(rFlange - 0.8 * millimeter, zLidTop),
+            vector(rFlange,                    zLidTop + 0.8 * millimeter),
+            vector(rFlange,                    zFlangeTop),
+            vector(rCollar,                    zConeTop),
+            vector(rCollar,                    zTowerTop),
+            vector(0 * millimeter,             zTowerTop),
+            vector(0 * millimeter,             zShankBot)
+        ]
     });
-    fCylinder(context, id + "col", {
-        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zLidTop),
-        "topCenter"    : vector(0 * millimeter, 0 * millimeter, zTowerTop),
-        "radius"       : rCollar
+    skSolve(skTower);
+    opRevolve(context, id + "revTower", {
+        "entities" : qSketchRegion(id + "skTower"),
+        "axis" : zAxis,
+        "angleForward" : 360 * degree
+    });
+    opDeleteBodies(context, id + "delSkTower", {
+        "entities" : qCreatedBy(id + "skTower", EntityType.BODY)
     });
 
-    var parts = [
-        qCreatedBy(id + "flange", EntityType.BODY),
-        qCreatedBy(id + "col", EntityType.BODY)
-    ];
+    var parts = [qCreatedBy(id + "revTower", EntityType.BODY)];
 
-    // 2. 4x structural gussets at 45, 135, 225, 315 deg (completely clear of 4x M3 bolts at 0, 90, 180, 270 deg!)
-    const ribHalfT = 2.5 * millimeter; // 5.0 mm thick gusset
+    // 2. 4x structural grip fins at 45, 135, 225, 315 deg (hand torque grip for screwing + 0% supports upside-down!)
+    const ribHalfT = 2.5 * millimeter; // 5.0 mm thick fin
     for (var k = 0; k < 4; k += 1)
     {
         const ang = (45.0 + k * 90.0) * degree;
@@ -574,7 +661,7 @@ function buildMastTower(context is Context, id is Id,
         skPolyline(skG, "gus", {
             "points" : [
                 vector(rCollar - 2.0 * millimeter, zFlangeTop - 0.5 * millimeter),
-                vector(rFlange - 1.5 * millimeter, zFlangeTop - 0.5 * millimeter),
+                vector(rFlange - 1.0 * millimeter, zFlangeTop - 0.5 * millimeter),
                 vector(rCollar - 0.2 * millimeter, zTowerTop - 2.0 * millimeter),
                 vector(rCollar - 2.0 * millimeter, zTowerTop - 2.0 * millimeter),
                 vector(rCollar - 2.0 * millimeter, zFlangeTop - 0.5 * millimeter)
@@ -595,14 +682,32 @@ function buildMastTower(context is Context, id is Id,
 
     var solid = doUnion(context, id + "twUnion", parts);
 
-    // 3. Cutouts: central Ø 12.3 mm carbon rod socket + top lead-in bevel + 4x M3 flange holes + transverse M3 pin bore
+    // 3. Cutouts: central Ø 12.3 mm carbon rod socket (35 mm deep) + 45-deg internal step + Ø 8.0 mm cable bore + bevel + cross-pin
     var cuts = [];
+    const rCable = 4.0 * millimeter;
+    const stepH  = mastDia / 2 - rCable; // 2.15 mm -> 45-deg internal chamfer (0% supports upside-down!)
+
     fCylinder(context, id + "bore", {
-        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zLidTop - 2.0 * millimeter),
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zRodBot),
         "topCenter"    : vector(0 * millimeter, 0 * millimeter, zTowerTop + 2.0 * millimeter),
         "radius"       : mastDia / 2
     });
     cuts = append(cuts, qCreatedBy(id + "bore", EntityType.BODY));
+
+    fCone(context, id + "boreStepCone", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zRodBot - stepH),
+        "topCenter"    : vector(0 * millimeter, 0 * millimeter, zRodBot + 0.05 * millimeter),
+        "bottomRadius" : rCable,
+        "topRadius"    : mastDia / 2
+    });
+    cuts = append(cuts, qCreatedBy(id + "boreStepCone", EntityType.BODY));
+
+    fCylinder(context, id + "cableBore", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zShankBot - 2.0 * millimeter),
+        "topCenter"    : vector(0 * millimeter, 0 * millimeter, zRodBot - stepH + 0.5 * millimeter),
+        "radius"       : rCable
+    });
+    cuts = append(cuts, qCreatedBy(id + "cableBore", EntityType.BODY));
 
     fCone(context, id + "bevel", {
         "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zTowerTop - 1.5 * millimeter),
@@ -612,33 +717,44 @@ function buildMastTower(context is Context, id is Id,
     });
     cuts = append(cuts, qCreatedBy(id + "bevel", EntityType.BODY));
 
-    for (var k = 0; k < 4; k += 1)
-    {
-        const ang = k * 90.0 * degree;
-        const bx = 21.0 * millimeter * cos(ang);
-        const by = 21.0 * millimeter * sin(ang);
-        fCylinder(context, id + ("fb" ~ k), {
-            "bottomCenter" : vector(bx, by, zLidTop - 1.0 * millimeter),
-            "topCenter"    : vector(bx, by, zFlangeTop + 2.0 * millimeter),
-            "radius"       : 1.70 * millimeter
-        });
-        cuts = append(cuts, qCreatedBy(id + ("fb" ~ k), EntityType.BODY));
-    }
-
-    // Optional transverse M3 cross-pin bore at Z = 216.0 mm (along X axis, between 45-deg gussets)
+    // Optional transverse M3 cross-pin bore at Z = 269.5 mm (along X axis, in upper cylindrical collar above 45-deg cone)
     fCylinder(context, id + "xPin", {
-        "bottomCenter" : vector(-15.0 * millimeter, 0 * millimeter, zLidTop + 19.5 * millimeter),
-        "topCenter"    : vector( 15.0 * millimeter, 0 * millimeter, zLidTop + 19.5 * millimeter),
+        "bottomCenter" : vector(-15.0 * millimeter, 0 * millimeter, zLidTop + 23.0 * millimeter),
+        "topCenter"    : vector( 15.0 * millimeter, 0 * millimeter, zLidTop + 23.0 * millimeter),
         "radius"       : 1.60 * millimeter
     });
     cuts = append(cuts, qCreatedBy(id + "xPin", EntityType.BODY));
 
-    return doSubtract(context, id + "twFinal", solid, cuts);
+    var towerBody = doSubtract(context, id + "twFinal", solid, cuts);
+
+    // 4. External M30 x 2.5 mm male ThreadCreator on lower shank
+    const zMidMm = ((zThreadBot + zUndercutBot) / 2) / millimeter;
+    var maleFace = findCylFace(context, towerBody, rMale / millimeter, zMidMm);
+    TC::threadCreator(context, id + "threadMale", {
+        "refChoice" : maleFace,
+        "threadProfile" : TC::ThreadProfile.ANSI_STD,
+        "leftHanded" : false,
+        "screwfriendlyname" : "Tower_M30x2.5_Male",
+        "majorDiameter" : maleMajorD,
+        "internalThreads" : false,
+        "diameterType" : TC::DiameterType.MAJOR,
+        "p" : threadPitch,
+        "oppositeEnd" : false,
+        "numStarts" : 1,
+        "lengthType" : TC::LengthSelectionType.FULL,
+        "numTurns" : 4,
+        "length" : (zUndercutBot - zThreadBot),
+        "taperFirstEnd" : true,
+        "taperFirstEndAngle" : 45 * degree,
+        "leadInPitches" : 0.75
+    });
+
+    return towerBody;
 }
 
 /*
  * Part 03: 03_Varao_Carbono_12mm (Ø 12.0 x 10.0 mm Hollow Carbon Tube / Rod)
- * Bonds 35.0 mm into 02A_Tampa_Lock_Pinos + 02B_Torre_Mastro_Carbono (Z = 193.5..228.5 mm),
+ * Bonds 35.0 mm into 02A_Tampa_Lock_Pinos + 02B_Torre_Mastro_Carbono (Z = 243.5..278.5 mm),
  * and enters 10.0 mm into base_gps Ø 12.0 mm center socket at top!
  */
 function buildCarbonMast(context is Context, id is Id,

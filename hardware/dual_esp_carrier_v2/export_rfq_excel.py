@@ -90,13 +90,16 @@ def _styles_xml() -> str:
     # 11: Total label (bold, #E2E8F0 fill, total border, left)
     # 12: Total int (bold, #E2E8F0 fill, total border, numFmt 3 #,##0, center)
     # 13: Total currency (bold, #E2E8F0 fill, total border, numFmt 4 #,##0.00, right)
+    # 14: Hyperlink left (blue underlined, thin border, wrap)
+    # 15: Hyperlink alt left (#F8FAFC fill, blue underlined, thin border, wrap)
     return """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <fonts count="4">
+  <fonts count="5">
     <font><sz val="10"/><color rgb="FF1F2937"/><name val="Calibri"/><family val="2"/></font>
     <font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font>
     <font><b/><sz val="10"/><color rgb="FF111827"/><name val="Calibri"/><family val="2"/></font>
     <font><b/><sz val="13"/><color rgb="FF0F172A"/><name val="Calibri"/><family val="2"/></font>
+    <font><u/><sz val="10"/><color rgb="FF0563C1"/><name val="Calibri"/><family val="2"/></font>
   </fonts>
   <fills count="6">
     <fill><patternFill patternType="none"/></fill>
@@ -126,7 +129,7 @@ def _styles_xml() -> str:
   <cellStyleXfs count="1">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
   </cellStyleXfs>
-  <cellXfs count="14">
+  <cellXfs count="16">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
     <xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
     <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
@@ -141,6 +144,8 @@ def _styles_xml() -> str:
     <xf numFmtId="0" fontId="2" fillId="4" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
     <xf numFmtId="3" fontId="2" fillId="4" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
     <xf numFmtId="4" fontId="2" fillId="4" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
   </cellXfs>
   <cellStyles count="1">
     <cellStyle name="Normal" xfId="0" builtinId="0"/>
@@ -248,8 +253,14 @@ def _worksheet_xml(
         for c_idx, cell in enumerate(row, start=1):
             ref = f"{_col_letter(c_idx)}{r_idx}"
             if cell.formula is not None:
-                v_val = 0 if cell.cached_val is None else cell.cached_val
-                parts.append(f'      <c r="{ref}" s="{cell.style}"><f>{escape(cell.formula)}</f><v>{v_val}</v></c>')
+                if isinstance(cell.cached_val, str):
+                    parts.append(
+                        f'      <c r="{ref}" s="{cell.style}" t="str">'
+                        f'<f>{escape(cell.formula)}</f><v>{escape(cell.cached_val)}</v></c>'
+                    )
+                else:
+                    v_val = 0 if cell.cached_val is None else cell.cached_val
+                    parts.append(f'      <c r="{ref}" s="{cell.style}"><f>{escape(cell.formula)}</f><v>{v_val}</v></c>')
             elif cell.is_num and cell.value != "" and cell.value is not None:
                 parts.append(f'      <c r="{ref}" s="{cell.style}"><v>{cell.value}</v></c>')
             elif cell.value == "" or cell.value is None:
@@ -445,6 +456,17 @@ def load_pcba_bom(csv_path: str) -> list[dict[str, Any]]:
     return rows
 
 
+def _link_cell(url: str, alt: bool) -> CellSpec:
+    if url:
+        return CellSpec(
+            None,
+            style=(15 if alt else 14),
+            formula=f'HYPERLINK("{url}","{url}")',
+            cached_val=url,
+        )
+    return CellSpec("", style=(4 if alt else 3))
+
+
 # THT Connectors (20 physical items covering all 24 THT PCB footprints)
 THT_CONNECTORS = [
     {
@@ -453,6 +475,8 @@ THT_CONNECTORS = [
         "qty": 5,
         "mpn": "JST S2B-XH-A(LF)(SN)",
         "desc": "JST-XH 2-Pin Right-Angle Header, White, P2.50mm (Side Entry)",
+        "lcsc": "C157931",
+        "url": "https://www.lcsc.com/product-detail/C157931.html",
         "side": "Top",
         "pitch": "2.50",
         "purpose": "Solar 5-6V & Ext Hull Switch (Right Edge); BEC IN / Anchor Limit / Water Sensor (Top Edge)",
@@ -463,6 +487,8 @@ THT_CONNECTORS = [
         "qty": 1,
         "mpn": "JST S3B-XH-A(LF)(SN)",
         "desc": "JST-XH 3-Pin Right-Angle Header, White, P2.50mm (Side Entry)",
+        "lcsc": "C157928",
+        "url": "https://www.lcsc.com/product-detail/C157928.html",
         "side": "Top",
         "pitch": "2.50",
         "purpose": "2S LiPo Balance/Power Port (GND / 4.2V / 8.4V) on Right Edge",
@@ -473,6 +499,8 @@ THT_CONNECTORS = [
         "qty": 2,
         "mpn": "JST S4B-XH-A(LF)(SN)",
         "desc": "JST-XH 4-Pin Right-Angle Header, White, P2.50mm (Side Entry)",
+        "lcsc": "C157925",
+        "url": "https://www.lcsc.com/product-detail/C157925.html",
         "side": "Top",
         "pitch": "2.50",
         "purpose": "Dedicated GY-BNO055 IMU & Anemometer I2C Ports (GND/3V3/SDA/SCL) on Left Edge",
@@ -483,6 +511,8 @@ THT_CONNECTORS = [
         "qty": 1,
         "mpn": "JST S6B-XH-A-1(LF)(SN)",
         "desc": "JST-XH 6-Pin Right-Angle Header, White, P2.50mm (Side Entry, compatible w/ S6B-XH-A)",
+        "lcsc": "C157919",
+        "url": "https://www.lcsc.com/product-detail/C157919.html",
         "side": "Top",
         "pitch": "2.50",
         "purpose": "6-Wire Winch+Hall Sub-Board Hub on Bottom-Left Edge (GND, 3V3, HAL, 5V, WIN, RCK)",
@@ -492,7 +522,9 @@ THT_CONNECTORS = [
         "designator": "ESC, RUD, WIN, RCK, STRB",
         "qty": 1,
         "mpn": "Pin Header 3x5 Male 2.54mm Right-Angle",
-        "desc": "3-Row 5-Column (15-Pin) 90 deg Male Pin Header Block, RC Receiver Style (- / + / S)",
+        "desc": "3-Row 5-Column (15-Pin) 90 deg Male Pin Header Block, RC Receiver Style (- / + / S), cut from 3x40P R/A (Pololu #2669 / Samtec TSW-105-08-G-T-RA)",
+        "lcsc": "Pololu #2669 (3x5)",
+        "url": "https://www.pololu.com/product/2669",
         "side": "Top",
         "pitch": "2.54",
         "purpose": "RC Servo/ESC/Strobe Block on Left Edge (5 PCB footprints: ESC, RUD, WIN, RCK, STRB)",
@@ -502,7 +534,9 @@ THT_CONNECTORS = [
         "designator": "J_BAL_MOT",
         "qty": 1,
         "mpn": "Pin Header 1x7 Male 2.54mm Right-Angle (Unshrouded)",
-        "desc": "1x7-Pin 90 deg Male Pin Header, Unshrouded, P2.54mm",
+        "desc": "1x7-Pin 90 deg Male Pin Header, Unshrouded, P2.54mm (XFCN PZ254R-11-07P)",
+        "lcsc": "C492415",
+        "url": "https://www.lcsc.com/product-detail/C492415.html",
         "side": "Top",
         "pitch": "2.54",
         "purpose": "Motor 3S-6S LiPo Balance Connector (GND..6S) on Left Edge",
@@ -512,7 +546,9 @@ THT_CONNECTORS = [
         "designator": "J_PWR_ESP",
         "qty": 1,
         "mpn": "Pin Header 1x2 Male 2.54mm Vertical",
-        "desc": "1x2-Pin Straight Vertical Male Pin Header, P2.54mm",
+        "desc": "1x2-Pin Straight Vertical Male Pin Header, P2.54mm (XFCN PZ254V-11-02P)",
+        "lcsc": "C492401",
+        "url": "https://www.lcsc.com/product-detail/C492401.html",
         "side": "Top",
         "pitch": "2.54",
         "purpose": "5V Aux Bench Output Header (Bottom-Right Main Board)",
@@ -522,7 +558,9 @@ THT_CONNECTORS = [
         "designator": "J_EXP_WS",
         "qty": 1,
         "mpn": "Pin Header 1x6 Male 2.54mm Vertical",
-        "desc": "1x6-Pin Straight Vertical Male Pin Header, P2.54mm",
+        "desc": "1x6-Pin Straight Vertical Male Pin Header, P2.54mm (XFCN PZ254V-11-06P)",
+        "lcsc": "C492405",
+        "url": "https://www.lcsc.com/product-detail/C492405.html",
         "side": "Top",
         "pitch": "2.54",
         "purpose": "Waveshare ESP32-C6 Free GPIO Expansion (GND, 3V3, IO4, IO5, IO12, IO13)",
@@ -532,7 +570,9 @@ THT_CONNECTORS = [
         "designator": "J_EXP_C6",
         "qty": 1,
         "mpn": "Pin Header 1x5 Male 2.54mm Vertical",
-        "desc": "1x5-Pin Straight Vertical Male Pin Header, P2.54mm",
+        "desc": "1x5-Pin Straight Vertical Male Pin Header, P2.54mm (XFCN PZ254V-11-05P)",
+        "lcsc": "C492404",
+        "url": "https://www.lcsc.com/product-detail/C492404.html",
         "side": "Top",
         "pitch": "2.54",
         "purpose": "Onboard ESP32-C6-WROOM-1 Free GPIO Expansion (GND, 3V3_C6, IO8, IO2/ADC, TX0/IO16)",
@@ -542,7 +582,9 @@ THT_CONNECTORS = [
         "designator": "J1, J2",
         "qty": 2,
         "mpn": "Female Pin Header Socket 1x9 2.54mm Vertical",
-        "desc": "1x9-Pin Female Header Socket (H=8.5mm), P2.54mm, Top Mount",
+        "desc": "1x9-Pin Female Header Socket (H=8.5mm), P2.54mm, Top Mount (HCTL PM254-1-09-Z-8.5)",
+        "lcsc": "C2897372",
+        "url": "https://www.lcsc.com/product-detail/C2897372.html",
         "side": "Top",
         "pitch": "2.54",
         "purpose": "Sockets for Waveshare ESP32-C6-LCD-1.47 Module (Master MCU)",
@@ -552,7 +594,9 @@ THT_CONNECTORS = [
         "designator": "J6",
         "qty": 1,
         "mpn": "Female Pin Header Socket 1x7 2.54mm Vertical",
-        "desc": "1x7-Pin Female Header Socket (H=8.5mm), P2.54mm, BOTTOM Mount (Solder Front)",
+        "desc": "1x7-Pin Female Header Socket (H=8.5mm), P2.54mm, BOTTOM Mount (Kinghelm KH-2.54FH-1X7P-H8.5)",
+        "lcsc": "C2932672",
+        "url": "https://www.lcsc.com/product-detail/C2932672.html",
         "side": "Bottom",
         "pitch": "2.54",
         "purpose": "Socket on Bottom Face for Quectel LC29H GNSS Module (Rover only; omit on Base)",
@@ -562,7 +606,9 @@ THT_CONNECTORS = [
         "designator": "J_WINCH_SUB",
         "qty": 1,
         "mpn": "Pin Header 1x6 Male 2.54mm Vertical (or 90 deg)",
-        "desc": "1x6-Pin Male Pin Header, P2.54mm (Breakaway Winch+Hall Sub-Board)",
+        "desc": "1x6-Pin Male Pin Header, P2.54mm (Straight: C492405; 90 deg R/A option: C492414)",
+        "lcsc": "C492405 / C492414",
+        "url": "https://www.lcsc.com/product-detail/C492405.html",
         "side": "Top",
         "pitch": "2.54",
         "purpose": "Winch+Hall Sub-Board 6-Wire Input from J_WINCH_HUB",
@@ -572,7 +618,9 @@ THT_CONNECTORS = [
         "designator": "SRV_WIN, SRV_RCK",
         "qty": 2,
         "mpn": "Pin Header 1x3 Male 2.54mm Vertical (or 90 deg)",
-        "desc": "1x3-Pin Male Pin Header, P2.54mm (Breakaway Winch+Hall Sub-Board)",
+        "desc": "1x3-Pin Male Pin Header, P2.54mm (XFCN PZ254V-11-03P)",
+        "lcsc": "C2937625",
+        "url": "https://www.lcsc.com/product-detail/C2937625.html",
         "side": "Top",
         "pitch": "2.54",
         "purpose": "Winch Servo & Latch Servo Headers on Breakaway Sub-Board",
@@ -586,6 +634,8 @@ EXTERNAL_MODULES_AND_RF = [
         "qty": 1,
         "mpn": "Waveshare ESP32-C6-LCD-1.47",
         "desc": "Waveshare ESP32-C6 Dev Board w/ 1.47\" 172x320 IPS LCD, MicroSD, USB-C, 2x9P 2.54mm Headers",
+        "lcsc": "Waveshare",
+        "url": "https://www.waveshare.com/esp32-c6-lcd-1.47.htm",
         "side": "Top Socket",
         "pitch": "2.54",
         "purpose": "Master ESP32-C6 MCU + Display (plug-in into J1/J2)",
@@ -596,6 +646,8 @@ EXTERNAL_MODULES_AND_RF = [
         "qty": 1,
         "mpn": "Quectel LC29H GNSS Module",
         "desc": "Quectel LC29H (AA/DA) Dual-Band L1+L5 GNSS 7-Pin 2.54mm Breakout (PPS,T2,R2,R1,T1,G,V)",
+        "lcsc": "LC29H 7P",
+        "url": "https://www.waveshare.com/wiki/LC29H(XX)_GPS/RTK_HAT",
         "side": "Bottom Socket",
         "pitch": "2.54",
         "purpose": "GNSS Receiver for Rover (plug-in into J6 on Bottom face; not fitted on Base)",
@@ -606,6 +658,8 @@ EXTERNAL_MODULES_AND_RF = [
         "qty": 1,
         "mpn": "GY-BNO055",
         "desc": "GY-BNO055 Bosch 9-DOF Absolute Orientation IMU Breakout Board (I2C 0x28, 3.3V)",
+        "lcsc": "GY-BNO055",
+        "url": "https://www.bosch-sensortec.com/products/smart-sensor-systems/bno055/",
         "side": "External Cable",
         "pitch": "2.54",
         "purpose": "Rover Compass / IMU via J_IMU 4-pin cable (PS0=0, PS1=0 open)",
@@ -614,21 +668,37 @@ EXTERNAL_MODULES_AND_RF = [
         "category": "RF Cable / Adapter",
         "designator": "RF_PIGTAIL (U_LORA)",
         "qty": 1,
-        "mpn": "IPEX1 (U.FL) to SMA Female Bulkhead Pigtail",
-        "desc": "50 Ohm RG1.13 Coaxial Pigtail Cable (~150mm), IPEX Gen1 Plug to SMA-K Female w/ Washer/Nut",
+        "mpn": "IPEX1 (U.FL) to RP-SMA Female Bulkhead Pigtail (Center Pin)",
+        "desc": "50 Ohm RG1.13 Coaxial Pigtail Cable (~100-150mm), IPEX Gen1 (U.FL/MHF1) Plug to RP-SMA Female Bulkhead (external thread + CENTER PIN) w/ Washer & Nut",
+        "lcsc": "Adafruit #852 ref",
+        "url": "https://www.adafruit.com/product/852",
         "side": "Top (U_LORA)",
         "pitch": "-",
-        "purpose": "RF Feed from Onboard Ra-02 (U_LORA U.FL) to Hull/Enclosure SMA Port",
+        "purpose": "Internal RF Feed from Onboard Ra-02 (U_LORA U.FL) to C.A.T.A.P.U.L.T. Box LORA 433 RP-SMA Port",
+    },
+    {
+        "category": "RF Cable / Extension",
+        "designator": "RF_HULL_JUMPER (Box <-> Hull)",
+        "qty": 1,
+        "mpn": "RP-SMA Male (90 deg or Straight) to RP-SMA Female Bulkhead RG316 (200mm)",
+        "desc": "50 Ohm RG316 Coaxial Extension Jumper (~200mm), RP-SMA Male Plug (internal thread + CENTER HOLE, 90 deg preferred or straight) to RP-SMA Female Bulkhead Jack (external thread + CENTER PIN, w/ Nut, Washer & Waterproof O-Ring)",
+        "lcsc": "095-902-535-006 ref",
+        "url": "https://www.amphenolrf.com/095-902-535-006.html",
+        "side": "Box <-> Hull Q1",
+        "pitch": "-",
+        "purpose": "Connects C.A.T.A.P.U.L.T. Box LORA 433 RP-SMA port to Buoy Hull Q1 Antenna Boss (distinct from GPS SMA)",
     },
     {
         "category": "RF Antenna",
         "designator": "RF_ANT (RF_PIGTAIL)",
         "qty": 1,
-        "mpn": "433 MHz LoRa Antenna SMA Male (50 Ohm)",
-        "desc": "433 MHz Whip/Spring Antenna, SMA Male Connector, VSWR <= 1.5, >= 2 dBi",
-        "side": "External SMA",
+        "mpn": "433 MHz LoRa Antenna RP-SMA Male Straight Fixed (Center Hole, 50 Ohm)",
+        "desc": "433 MHz Sealed Rubber-Ducky Whip Antenna, STRAIGHT FIXED (no 90 deg hinge), ~170-190mm (quarter-wave), RP-SMA Male (internal thread + CENTER HOLE), 50 Ohm, VSWR <= 1.5, ~2.5-3 dBi real gain",
+        "lcsc": "ANT-433-CW-QW ref",
+        "url": "https://www.te.com/usa-en/product-ANT-433-CW-QW.html",
+        "side": "External RP-SMA",
         "pitch": "-",
-        "purpose": "Mandatory 433 MHz Antenna before powering U_LORA (Ra-02)",
+        "purpose": "Mandatory 433 MHz Straight Fixed Marine Antenna before powering U_LORA (Ra-02)",
     },
 ]
 
@@ -639,6 +709,8 @@ MATING_CABLES = [
         "qty": 5,
         "mpn": "JST-XH 2P Female Housing + Crimped Silicone Leads",
         "desc": "XHP-2 Female Plug + SXH-001T-P0.6 Contacts w/ 200-300mm 24AWG Silicone Wires",
+        "lcsc": "C144401 (XHP-2)",
+        "url": "https://www.lcsc.com/product-detail/C144401.html",
         "side": "External Harness",
         "pitch": "2.50",
         "purpose": "Mating harnesses for J_SOLAR, J_SW_EXT, J_PWR_SRV, J_LIMIT, J_WATER",
@@ -649,6 +721,8 @@ MATING_CABLES = [
         "qty": 2,
         "mpn": "JST-XH 4P Female Housing + Crimped Silicone Leads",
         "desc": "XHP-4 Female Plug + SXH-001T-P0.6 Contacts w/ 26-28AWG Silicone Wires (~500mm for mast)",
+        "lcsc": "C144403 (XHP-4)",
+        "url": "https://www.lcsc.com/product-detail/C144403.html",
         "side": "External Harness",
         "pitch": "2.50",
         "purpose": "Mating harnesses for J_IMU (GY-BNO055) & J_WIND (ANEMO_SUB)",
@@ -659,6 +733,8 @@ MATING_CABLES = [
         "qty": 1,
         "mpn": "JST-XH 6P (XHP-6) to 6-Pin 2.54mm Female Harness",
         "desc": "JST-XH 6P Plug (XHP-6 + SXH-001T-P0.6) to 1x6 2.54mm Female DuPont Housing (~250mm)",
+        "lcsc": "C144405 (XHP-6)",
+        "url": "https://www.lcsc.com/product-detail/C144405.html",
         "side": "External Harness",
         "pitch": "2.50 / 2.54",
         "purpose": "Connects Main Board J_WINCH_HUB (S6B-XH-A-1) <-> Breakaway Sub-Board J_WINCH_SUB",
@@ -669,8 +745,9 @@ MATING_CABLES = [
 def _build_connectors_modules_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
     headers = [
         "Category", "Designator(s)", "Qty", "MPN / Model",
-        "Description / Package", "Mount Side", "Pitch (mm)",
-        "Purpose / Subsystem", "Unit Price", "Line Total",
+        "Description / Package", "LCSC / Ref #", "Reference Link",
+        "Mount Side", "Pitch (mm)", "Purpose / Subsystem",
+        "Unit Price", "Line Total",
     ]
     rows: list[list[CellSpec]] = [[CellSpec(h, style=2) for h in headers]]
     items = THT_CONNECTORS + EXTERNAL_MODULES_AND_RF + MATING_CABLES
@@ -685,11 +762,13 @@ def _build_connectors_modules_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str,
             CellSpec(it["qty"], style=st_int, is_num=True),
             CellSpec(it["mpn"], style=st_txt),
             CellSpec(it["desc"], style=st_txt),
+            CellSpec(it["lcsc"], style=st_txt),
+            _link_cell(it["url"], alt),
             CellSpec(it["side"], style=st_txt),
             CellSpec(it["pitch"], style=st_txt),
             CellSpec(it["purpose"], style=st_txt),
             CellSpec("", style=7),
-            CellSpec(None, style=st_calc, formula=f"C{idx}*I{idx}", cached_val=0),
+            CellSpec(None, style=st_calc, formula=f"C{idx}*K{idx}", cached_val=0),
         ])
     last_data = len(rows)
     total_qty = sum(it["qty"] for it in items)
@@ -698,28 +777,31 @@ def _build_connectors_modules_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str,
         CellSpec(f"{len(items)} lines", style=11),
         CellSpec(None, style=12, formula=f"SUM(C2:C{last_data})", cached_val=total_qty),
         CellSpec("", style=11),
-        CellSpec("Includes 20 physical connectors (24 PCB THT footprints) + 5 modules/RF + 8 cables (3 harness types)", style=11),
+        CellSpec(f"Includes 20 physical connectors (24 PCB THT footprints) + {len(EXTERNAL_MODULES_AND_RF)} modules/RF + 8 cables (3 harness types)", style=11),
         CellSpec("", style=11),
         CellSpec("", style=11),
         CellSpec("", style=11),
         CellSpec("", style=11),
-        CellSpec(None, style=13, formula=f"SUM(J2:J{last_data})", cached_val=0),
+        CellSpec("", style=11),
+        CellSpec("", style=11),
+        CellSpec(None, style=13, formula=f"SUM(L2:L{last_data})", cached_val=0),
     ])
     row_heights = {1: 28.0, len(rows): 24.0}
     return {
         "name": "Connectors_and_Modules",
         "rows": rows,
-        "widths": [22, 26, 7, 38, 48, 15, 11, 46, 13, 14],
+        "widths": [22, 26, 7, 38, 48, 18, 48, 15, 11, 46, 13, 14],
         "row_heights": row_heights,
         "freeze_rows": 1,
-        "auto_filter": f"A1:J{last_data}",
+        "auto_filter": f"A1:L{last_data}",
     }
 
 
 def _build_pcba_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
     headers = [
         "Item #", "Comment / Value", "Designator(s)", "Qty", "Footprint",
-        "LCSC Part #", "Mount Type", "Subsystem", "Unit Price", "Line Total",
+        "LCSC Part #", "LCSC Link", "Mount Type", "Subsystem",
+        "Unit Price", "Line Total",
     ]
     rows: list[list[CellSpec]] = [[CellSpec(h, style=2) for h in headers]]
     for i, it in enumerate(pcba_bom, start=1):
@@ -728,6 +810,7 @@ def _build_pcba_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
         st_txt = 4 if alt else 3
         st_int = 6 if alt else 5
         st_calc = 9 if alt else 8
+        lcsc_url = f"https://www.lcsc.com/product-detail/{it['lcsc']}.html" if it["lcsc"] else ""
         rows.append([
             CellSpec(i, style=st_int, is_num=True),
             CellSpec(it["comment"], style=st_txt),
@@ -735,10 +818,11 @@ def _build_pcba_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
             CellSpec(it["qty"], style=st_int, is_num=True),
             CellSpec(it["footprint"], style=st_txt),
             CellSpec(it["lcsc"], style=st_txt),
+            _link_cell(lcsc_url, alt),
             CellSpec(it["mount"], style=st_txt),
             CellSpec(it["subsys"], style=st_txt),
             CellSpec("", style=7),
-            CellSpec(None, style=st_calc, formula=f"D{r}*I{r}", cached_val=0),
+            CellSpec(None, style=st_calc, formula=f"D{r}*J{r}", cached_val=0),
         ])
     last_data = len(rows)
     pcba_qty = sum(it["qty"] for it in pcba_bom)
@@ -752,23 +836,24 @@ def _build_pcba_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
         CellSpec("", style=11),
         CellSpec("", style=11),
         CellSpec("", style=11),
-        CellSpec(None, style=13, formula=f"SUM(J2:J{last_data})", cached_val=0),
+        CellSpec("", style=11),
+        CellSpec(None, style=13, formula=f"SUM(K2:K{last_data})", cached_val=0),
     ])
     return {
         "name": "PCBA_Top_BOM",
         "rows": rows,
-        "widths": [8, 22, 42, 7, 32, 13, 22, 34, 13, 14],
+        "widths": [8, 22, 42, 7, 32, 13, 46, 22, 34, 13, 14],
         "row_heights": {1: 28.0, len(rows): 24.0},
         "freeze_rows": 1,
-        "auto_filter": f"A1:J{last_data}",
+        "auto_filter": f"A1:K{last_data}",
     }
 
 
 def _build_master_rfq_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
     headers = [
         "Line #", "Category", "Designator(s)", "Qty", "MPN / Comment",
-        "Package / Description", "LCSC / Supplier Ref", "Mount / Side",
-        "Unit Price", "Line Total",
+        "Package / Description", "LCSC / Supplier Ref", "Reference Link",
+        "Mount / Side", "Unit Price", "Line Total",
     ]
     rows: list[list[CellSpec]] = [[CellSpec(h, style=2) for h in headers]]
     line_no = 0
@@ -780,6 +865,7 @@ def _build_master_rfq_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
         grand_qty += it["qty"]
         alt = (r % 2 == 1)
         st_txt, st_int, st_calc = (4, 6, 9) if alt else (3, 5, 8)
+        lcsc_url = f"https://www.lcsc.com/product-detail/{it['lcsc']}.html" if it["lcsc"] else ""
         rows.append([
             CellSpec(line_no, style=st_int, is_num=True),
             CellSpec(f"PCBA - {it['subsys']}", style=st_txt),
@@ -788,9 +874,10 @@ def _build_master_rfq_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
             CellSpec(it["comment"], style=st_txt),
             CellSpec(it["footprint"], style=st_txt),
             CellSpec(it["lcsc"], style=st_txt),
+            _link_cell(lcsc_url, alt),
             CellSpec(it["mount"], style=st_txt),
             CellSpec("", style=7),
-            CellSpec(None, style=st_calc, formula=f"D{r}*I{r}", cached_val=0),
+            CellSpec(None, style=st_calc, formula=f"D{r}*J{r}", cached_val=0),
         ])
 
     for it in THT_CONNECTORS + EXTERNAL_MODULES_AND_RF + MATING_CABLES:
@@ -806,10 +893,11 @@ def _build_master_rfq_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
             CellSpec(it["qty"], style=st_int, is_num=True),
             CellSpec(it["mpn"], style=st_txt),
             CellSpec(it["desc"], style=st_txt),
-            CellSpec("Source by MPN", style=st_txt),
+            CellSpec(it["lcsc"], style=st_txt),
+            _link_cell(it["url"], alt),
             CellSpec(it["side"], style=st_txt),
             CellSpec("", style=7),
-            CellSpec(None, style=st_calc, formula=f"D{r}*I{r}", cached_val=0),
+            CellSpec(None, style=st_calc, formula=f"D{r}*J{r}", cached_val=0),
         ])
 
     last_data = len(rows)
@@ -820,19 +908,20 @@ def _build_master_rfq_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
         CellSpec(f"{line_no} lines", style=11),
         CellSpec(None, style=12, formula=f"SUM(D2:D{last_data})", cached_val=grand_qty),
         CellSpec("", style=11),
-        CellSpec(f"{pcba_qty} PCBA + 20 physical connectors (24 footprints) + 5 modules/RF + 8 cables", style=11),
+        CellSpec(f"{pcba_qty} PCBA + 20 physical connectors (24 footprints) + {len(EXTERNAL_MODULES_AND_RF)} modules/RF + 8 cables", style=11),
         CellSpec("", style=11),
         CellSpec("", style=11),
         CellSpec("", style=11),
-        CellSpec(None, style=13, formula=f"SUM(J2:J{last_data})", cached_val=0),
+        CellSpec("", style=11),
+        CellSpec(None, style=13, formula=f"SUM(K2:K{last_data})", cached_val=0),
     ])
     return {
         "name": "Complete_RFQ_BOM",
         "rows": rows,
-        "widths": [8, 32, 38, 7, 34, 46, 15, 22, 13, 14],
+        "widths": [8, 32, 38, 7, 34, 46, 18, 48, 22, 13, 14],
         "row_heights": {1: 28.0, len(rows): 24.0},
         "freeze_rows": 1,
-        "auto_filter": f"A1:J{last_data}",
+        "auto_filter": f"A1:K{last_data}",
     }
 
 
@@ -848,11 +937,11 @@ def _build_notes_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
     ]
     entries = [
         ("PCB Dimensions & Layers", "100.0 x 100.0 mm, 2-layer (FR4, 1.6 mm thickness, 1 oz Cu, Lead-Free HASL or ENIG surface finish)."),
-        ("Panelization / Integrated Breakaway Sub-Boards", "The PCB includes 2 breakaway sub-boards already panelized within 100x100 mm via routed slots + mouse-bites:\n1) Winch + Anchor Hall Sub-Board (full-width 100.0 x 7.2 mm, bottom edge; main board M3 holes H3/H4 moved up to Y=87.5 mm)\n2) Anemometer Sub-Board ANEMO_SUB (25.2 x 9.2 mm, top-right corner). Populate all SMDs prior to depaneling."),
+        ("Panelization / Integrated Breakaway Sub-Boards", "The PCB includes 2 breakaway sub-boards already panelized within 100x100 mm via routed slots + mouse-bites:\n1) Winch + Anchor Hall Sub-Board (compact 54.0 x 7.2 mm, bottom edge X=36..90 mm, screwless 45-deg slide-in; main board bottom edge 100 mm full-width with M3 H3/H4 at Y=87.5 mm)\n2) Anemometer Sub-Board ANEMO_SUB (25.2 x 9.2 mm, top-right corner). Populate all SMDs prior to depaneling."),
         ("PCBA Assembly Side", f"Top-Side Only (all {pcba_qty} components in sheet PCBA_Top_BOM on Top / F.Cu): 90 SMDs (incl. SS34 D_USB/D_SOL, LDL1117S33R U_LDO, B5819W D_WS_5V) + 2 Top THT parts (JOY1 + J_USBC shield tabs)."),
         ("Quantity Summary (per 1 unit)", None),
         ("THT Connectors - TOP vs BOTTOM Side", "• 19 physical connectors on TOP side (9x right-angle JST-XH: 5x S2B, 1x S3B, 2x S4B, 1x S6B + 8x 2.54mm Pin Headers incl. J_EXP_WS & J_EXP_C6 + 2x 1x9 female sockets J1/J2).\n• IMPORTANT: J6 (1x7 2.54mm female socket for Quectel LC29H GPS) mounts on the BOTTOM side (soldered from Top, housing on Bottom). Omit for Base Station."),
-        ("Plug-in External Modules (Socket / Cable)", "1) Waveshare ESP32-C6-LCD-1.47 -> plugs into J1/J2 (Top).\n2) Quectel LC29H GNSS (7-pin, Rover) -> plugs into J6 (Bottom).\n3) GY-BNO055 IMU -> connects via 4-pin cable to J_IMU (keep PS0/PS1 jumpers open).\n4) IPEX1 (U.FL) to SMA Female pigtail + 433 MHz SMA Male antenna -> connect to U_LORA (Ra-02) BEFORE powering the board."),
+        ("Plug-in External Modules (Socket / Cable)", "1) Waveshare ESP32-C6-LCD-1.47 -> plugs into J1/J2 (Top).\n2) Quectel LC29H GNSS (7-pin, Rover) -> plugs into J6 (Bottom).\n3) GY-BNO055 IMU -> connects via 4-pin cable to J_IMU (keep PS0/PS1 jumpers open).\n4) LoRa 433 MHz RF Chain (always connect antenna BEFORE powering U_LORA Ra-02; RP-SMA is intentional to prevent swapping with GPS SMA):\n   a) Internal box pigtail: IPEX1 (U.FL) -> RP-SMA Female bulkhead (center pin) mounted in C.A.T.A.P.U.L.T. box LORA 433 hole.\n   b) Box-to-hull jumper (Rover): RG316 ~200mm RP-SMA Male (90 deg preferred or straight, center hole) -> RP-SMA Female bulkhead (center pin, w/ O-ring) mounted in buoy hull Q1 antenna boss.\n   c) Antenna: 433 MHz STRAIGHT FIXED (~173mm, no hinge) RP-SMA Male (center hole) screwed onto hull bulkhead (or directly onto box on Base)."),
         ("Critical Polarity / Orientation Inspection", "• U_C6 (ESP32-C6-WROOM-1-N8): PCB antenna facing south (over ANTENNA KEEPOUT zone), Pin 1 at 180 deg.\n• U_LORA (Ra-02): U.FL connector facing south (180 deg), pads aligned clear of C_BIN.\n• JOY1 (Alps RKJXV122400R): verify potentiometer/switch pin orientation per Dual_ESP_Carrier_V2_3d_top.png.\n• J_USBC: receptacle protrudes 1.40 mm past right board edge.\n• J_SW_EXT (S2B-XH-A): right-angle external hull power switch port on right edge (onboard SW_PWR removed in V2.2).\n• D_CHG: active-low sink on IP2326 LED pin (cathode toward R_LED1); verify cathode mark on D_CHG & D_WS_5V."),
         ("Anemometer Sub-Board (ANEMO_SUB) - Optional Coaxial", f"Includes {sum(it['qty'] for it in pcba_bom if 'Anemometer' in it['subsys'])} Top-SMT components (U_WDIR AS5600-ASOM, U_WSPD DRV5033AJQDBZR, U_WCNT PCF8583T, R_WPU 10k, 2x 100nF). Bottom side completely flat."),
         ("Files Included in Package", "• Gerbers + Excellon Drill (PTH/NPTH) + BOM.csv + CPL.csv in Dual_ESP_Carrier_V2_JLCPCB_One.zip\n• Complete RFQ Excel in Dual_ESP_Carrier_V2_RFQ_BOM.xlsx"),

@@ -1,4 +1,5 @@
 #include "Display_ST7789.h"
+#include "config_common.h"
    
 #define SPI_WRITE(_dat)         SPI.transfer(_dat)
 #define SPI_WRITE_Word(_dat)    SPI.transfer16(_dat)
@@ -71,6 +72,7 @@ void ST7789Display::spiInit() {
  */
 void ST7789Display::writeCommand(uint8_t cmd) {
     SPI.beginTransaction(SPISettings(_spi_freq, MSBFIRST, SPI_MODE0));
+    digitalWrite(PIN_SD_CS, HIGH);
     digitalWrite(_pin_cs, LOW);
     digitalWrite(_pin_dc, LOW);
     SPI_WRITE(cmd);
@@ -83,6 +85,7 @@ void ST7789Display::writeCommand(uint8_t cmd) {
  */
 void ST7789Display::writeData(uint8_t data) {
     SPI.beginTransaction(SPISettings(_spi_freq, MSBFIRST, SPI_MODE0));
+    digitalWrite(PIN_SD_CS, HIGH);
     digitalWrite(_pin_cs, LOW);
     digitalWrite(_pin_dc, HIGH);
     SPI_WRITE(data);
@@ -95,6 +98,7 @@ void ST7789Display::writeData(uint8_t data) {
  */
 void ST7789Display::writeData16(uint16_t data) {
     SPI.beginTransaction(SPISettings(_spi_freq, MSBFIRST, SPI_MODE0));
+    digitalWrite(PIN_SD_CS, HIGH);
     digitalWrite(_pin_cs, LOW);
     digitalWrite(_pin_dc, HIGH);
     SPI_WRITE_Word(data);
@@ -107,6 +111,7 @@ void ST7789Display::writeData16(uint16_t data) {
  */
 void ST7789Display::writeDataBytes(uint8_t* data, uint32_t len) {
     SPI.beginTransaction(SPISettings(_spi_freq, MSBFIRST, SPI_MODE0));
+    digitalWrite(PIN_SD_CS, HIGH);
     digitalWrite(_pin_cs, LOW);
     digitalWrite(_pin_dc, HIGH);
     SPI.transferBytes(data, nullptr, len);

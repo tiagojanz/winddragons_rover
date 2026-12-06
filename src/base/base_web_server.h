@@ -15,7 +15,20 @@
 #include <Preferences.h>
 #include <Update.h>
 #include <WebServer.h>
+#include <errno.h>
 #include <esp_mac.h>
+#include <esp_task_wdt.h>
+#include <lwip/sockets.h>
+#undef read
+#undef write
+#undef close
+#undef connect
+#undef send
+#undef recv
+#undef select
+#undef bind
+#undef listen
+#undef accept
 
 struct BaseLoraDiagnostics {
   bool hwReady = false;
@@ -34,7 +47,7 @@ public:
       : _server(80), _wifi(wifiMgr), _fleet(fleet), _sd(sdCard),
         _network(network), _webControlActive(false), _webControlBurstCount(0),
         _webThrottle(0), _webRudder(0), _webAnchorJog(0),
-        _lastWebControlTime(0), _nextCmdId(2000), _isBusy(false),
+        _webTargetRoverId(0), _lastWebControlTime(0), _isBusy(false),
         _uploadSuccess(false), _uploadCurrentPath(""), _display(nullptr) {}
 
   String getMacAddress() {
@@ -54,11 +67,29 @@ public:
   void begin() {
     setupRoutes();
     _server.begin();
+    _server.enableDelay(false);
     Serial.println("[BASE HTTP] Servidor Web ativo na porta 80");
   }
 
+  void abortActiveClient() {
+    WiFiClient c = _server.client();
+    if (c) {
+      c.stop();
+    }
+    _isBusy = false;
+  }
+
   void handleClient() {
-    _server.handleClient();
+    bool staDown = (!_wifi.isAPMode() && WiFi.status() != WL_CONNECTED);
+    if (staDown) {
+      WiFiClient c = _server.client();
+      if (c) {
+        c.stop();
+        _server.handleClient();
+      }
+    } else {
+      _server.handleClient();
+    }
 
     // Timeout de seguranca para jog manual do guincho via web (2 segundos sem
     // novo comando -> parar jog)
@@ -189,6 +220,7 @@ public:
 
   void setSD(SDCardManager *sd) { _sd = sd; }
   void setDisplay(BaseDisplay *display) { _display = display; }
+  void setCurrentNavModePtr(uint8_t *ptr) { _currentNavModePtr = ptr; }
   void setLoraReadyPtr(bool *ready) { _loraReady = ready; }
   void setLoraDiagnosticsPtr(const BaseLoraDiagnostics *diag) {
     _loraDiag = diag;
@@ -206,9 +238,14 @@ public:
     return (_webAnchorJog != 0);
   }
   void clearWebControl() {
+    _webThrottle = 0;
+    _webRudder = 0;
+    _webAnchorJog = 0;
+    _webTargetRoverId = 0;
     _webControlBurstCount = 0;
     _webControlActive = false;
   }
+  uint8_t getWebTargetRoverId() const { return _webTargetRoverId; }
   int8_t getWebThrottle() const { return _webThrottle; }
   int8_t getWebRudder() const { return _webRudder; }
   int8_t getWebAnchorJog() const { return _webAnchorJog; }
@@ -220,6 +257,7 @@ private:
   SDCardManager *_sd;
   BaseNetwork *_network;
   BaseDisplay *_display;
+  uint8_t *_currentNavModePtr = nullptr;
   bool *_loraReady = nullptr;
   const BaseLoraDiagnostics *_loraDiag = nullptr;
 
@@ -228,8 +266,8 @@ private:
   int8_t _webThrottle;
   int8_t _webRudder;
   int8_t _webAnchorJog;
+  uint8_t _webTargetRoverId;
   uint32_t _lastWebControlTime;
-  uint16_t _nextCmdId;
 
   File _uploadFile;
   bool _isBusy;
@@ -245,6 +283,86 @@ private:
   uint32_t _otaAutoClearMs = 0;
   size_t _lafvinOtaBytes = 0;
   uint32_t _restartScheduled = 0;
+
+  bool writeClientBounded(WiFiClient &client, const uint8_t *data, size_t len,
+                          uint32_t stallTimeoutMs = 800) {
+    int sock = client.fd();
+    if (sock < 0 || !client.connected()) {
+      return false;
+    }
+    size_t sent = 0;
+    uint32_t lastProgressMs = millis();
+    while (sent < len) {
+      if (!client.connected() ||
+          (!_wifi.isAPMode() && WiFi.status() != WL_CONNECTED)) {
+        client.stop();
+        return false;
+      }
+      if ((uint32_t)(millis() - lastProgressMs) >= stallTimeoutMs) {
+        client.stop();
+        return false;
+      }
+      fd_set wfds;
+      FD_ZERO(&wfds);
+      FD_SET(sock, &wfds);
+      struct timeval tv = {0, 50000};
+      int sel = lwip_select(sock + 1, nullptr, &wfds, nullptr, &tv);
+      if (sel < 0) {
+        client.stop();
+        return false;
+      }
+      if (sel > 0 && FD_ISSET(sock, &wfds)) {
+        ssize_t w = lwip_send(sock, data + sent, len - sent, MSG_DONTWAIT);
+        if (w > 0) {
+          sent += (size_t)w;
+          lastProgressMs = millis();
+        } else if (w < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+          client.stop();
+          return false;
+        }
+      }
+      esp_task_wdt_reset();
+      yield();
+    }
+    return true;
+  }
+
+  bool streamFileBounded(File &f, size_t fileSize, uint32_t maxDurationMs = 6000,
+                         uint32_t stallTimeoutMs = 800) {
+    WiFiClient client = _server.client();
+    client.setNoDelay(true);
+    client.setTimeout(1000);
+    static uint8_t buf[1024];
+    size_t remaining = fileSize;
+    uint32_t transferStartMs = millis();
+    bool ok = true;
+    while (remaining > 0 && client.connected()) {
+      if (!_wifi.isAPMode() && WiFi.status() != WL_CONNECTED) {
+        client.stop();
+        ok = false;
+        break;
+      }
+      if ((uint32_t)(millis() - transferStartMs) > maxDurationMs) {
+        client.stop();
+        ok = false;
+        break;
+      }
+      size_t toRead = (remaining < sizeof(buf)) ? remaining : sizeof(buf);
+      _sd->prepareBus();
+      size_t n = f.read(buf, toRead);
+      if (n == 0) {
+        client.stop();
+        ok = false;
+        break;
+      }
+      if (!writeClientBounded(client, buf, n, stallTimeoutMs)) {
+        ok = false;
+        break;
+      }
+      remaining -= n;
+    }
+    return ok;
+  }
 
   bool handleStaticFile(String path = "") {
     if (!_sd || !_sd->isReady())
@@ -271,6 +389,7 @@ private:
     if (!f || f.isDirectory()) {
       if (f)
         f.close();
+      digitalWrite(PIN_SD_CS, HIGH);
       _isBusy = false;
       return false;
     }
@@ -302,6 +421,7 @@ private:
       contentType = "application/json";
 
     _server.sendHeader("Access-Control-Allow-Origin", "*");
+    _server.sendHeader("Connection", "close");
     if (path.endsWith(".otf") || path.endsWith(".ttf") ||
         path.endsWith(".woff") || path.endsWith(".woff2")) {
       _server.sendHeader("Cache-Control",
@@ -318,16 +438,9 @@ private:
     _server.setContentLength(fileSize);
     _server.send(200, contentType, "");
 
-    WiFiClient client = _server.client();
-    client.setTimeout(5000);
-    uint8_t buf[2048];
-    while (f.available() && client.connected()) {
-      size_t n = f.read(buf, sizeof(buf));
-      if (n > 0) {
-        client.write(buf, n);
-      }
-    }
+    streamFileBounded(f, fileSize, 6000, 800);
     f.close();
+    digitalWrite(PIN_SD_CS, HIGH);
     _isBusy = false;
     return true;
   }
@@ -539,6 +652,19 @@ private:
     _server.on("/api/control/action", [this]() { handleApiAction(); });
     _server.on("/api/rover/target", HTTP_POST, [this]() { handleApiAction(); });
     _server.on("/api/select_rover", [this]() { handleApiSelectRover(); });
+
+    // Zonas Interditas por Maré & Navegação Segura
+    _server.on("/api/no-go-zones", HTTP_GET,
+               [this]() { handleApiNoGoZones(); });
+    _server.on("/api/no-go-zones/sync", HTTP_POST, [this]() {
+      _fleet.requestZonesSync();
+      if (_network) {
+        _network->triggerImmediateSync();
+      }
+      _server.send(200, "application/json",
+                   "{\"status\":\"ok\",\"msg\":\"Sincronizacao de zonas "
+                   "solicitada\"}");
+    });
 
     // Gestão do Cartão SD da Base Station
     _server.on("/api/sd/list", [this]() { handleApiSdList(); });
@@ -2071,6 +2197,26 @@ private:
       cObj["api_key_length"] = _fleet.getPortalApiKey().length();
     }
 
+    const TideSummary &tide = _fleet.getTideSummary();
+    if (tide.valid) {
+      JsonObject tObj = doc["tide"].to<JsonObject>();
+      tObj["valid"] = true;
+      tObj["height_m"] = serialized(String(tide.height_m, 2));
+      tObj["height_30m_m"] = serialized(String(tide.height_30m_m, 2));
+      tObj["min_30m_m"] = serialized(String(tide.min_30m_m, 2));
+      tObj["status"] = tide.status;
+      if (strlen(tide.next_extreme_type) > 0) {
+        tObj["next_extreme_type"] = tide.next_extreme_type;
+        tObj["next_extreme_time"] = tide.next_extreme_time;
+        tObj["next_extreme_m"] = serialized(String(tide.next_extreme_m, 2));
+      }
+    }
+
+    JsonObject ngMeta = doc["no_go_zones_meta"].to<JsonObject>();
+    ngMeta["total"] = _fleet.getNoGoZoneCount();
+    ngMeta["active"] = _fleet.getActiveNoGoZoneCount();
+    ngMeta["rev"] = _fleet.getNoGoZonesRev();
+
     FleetRover *sel = _fleet.getSelectedRover();
     if (sel) {
       JsonObject sObj = doc["selected"].to<JsonObject>();
@@ -2109,7 +2255,20 @@ private:
       sObj["anchor_status_id"] = sel->anchor_status;
       sObj["anchor_depth_m"] = sel->anchor_depth_m;
       sObj["rssi"] = sel->rssi;
+      sObj["last_cmd_id"] = sel->last_cmd_id;
       sObj["is_online"] = sel->is_online;
+      sObj["home_set"] = sel->home_set;
+      const RoverActiveRoute *selRoute = _fleet.getRoverRoute(sel->id);
+      if (selRoute) {
+        sObj["route_active"] = true;
+        sObj["route_wp_idx"] = selRoute->current_idx;
+        JsonArray wpArr = sObj["route_waypoints"].to<JsonArray>();
+        for (uint8_t w = 0; w < selRoute->waypoint_count; ++w) {
+          JsonArray pt = wpArr.add<JsonArray>();
+          pt.add(serialized(String(selRoute->waypoints[w].lat, 6)));
+          pt.add(serialized(String(selRoute->waypoints[w].lng, 6)));
+        }
+      }
       JsonArray sLedAnims = sObj["led_mode_anims"].to<JsonArray>();
       for (uint8_t m = 0; m < 7; m++) {
         sLedAnims.add(sel->led_mode_anims[m] & 0x7F);
@@ -2158,7 +2317,20 @@ private:
       rObj["anchor_status_id"] = r.anchor_status;
       rObj["anchor_depth_m"] = r.anchor_depth_m;
       rObj["rssi"] = r.rssi;
+      rObj["last_cmd_id"] = r.last_cmd_id;
       rObj["is_online"] = r.is_online;
+      rObj["home_set"] = r.home_set;
+      const RoverActiveRoute *rRoute = _fleet.getRoverRoute(r.id);
+      if (rRoute) {
+        rObj["route_active"] = true;
+        rObj["route_wp_idx"] = rRoute->current_idx;
+        JsonArray wpArr = rObj["route_waypoints"].to<JsonArray>();
+        for (uint8_t w = 0; w < rRoute->waypoint_count; ++w) {
+          JsonArray pt = wpArr.add<JsonArray>();
+          pt.add(serialized(String(rRoute->waypoints[w].lat, 6)));
+          pt.add(serialized(String(rRoute->waypoints[w].lng, 6)));
+        }
+      }
     }
 
     JsonArray buoysArr = doc["circuit_buoys"].to<JsonArray>();
@@ -2177,6 +2349,51 @@ private:
       bObj["target_lat"] = b.lat;
       bObj["target_lng"] = b.lng;
       bObj["has_rover"] = b.has_rover;
+    }
+
+    String res;
+    serializeJson(doc, res);
+    _server.send(200, "application/json", res);
+  }
+
+  void handleApiNoGoZones() {
+    JsonDocument doc;
+    const TideSummary &tide = _fleet.getTideSummary();
+    if (tide.valid) {
+      JsonObject tObj = doc["tide"].to<JsonObject>();
+      tObj["valid"] = true;
+      tObj["height_m"] = serialized(String(tide.height_m, 2));
+      tObj["height_30m_m"] = serialized(String(tide.height_30m_m, 2));
+      tObj["min_30m_m"] = serialized(String(tide.min_30m_m, 2));
+      tObj["status"] = tide.status;
+      tObj["next_extreme_type"] = tide.next_extreme_type;
+      tObj["next_extreme_time"] = tide.next_extreme_time;
+      tObj["next_extreme_m"] = serialized(String(tide.next_extreme_m, 2));
+    } else {
+      doc["tide"] = nullptr;
+    }
+
+    doc["total_count"] = _fleet.getNoGoZoneCount();
+    doc["active_count"] = _fleet.getActiveNoGoZoneCount();
+    doc["rev"] = _fleet.getNoGoZonesRev();
+
+    JsonArray zArr = doc["zones"].to<JsonArray>();
+    const NoGoZone *zones = _fleet.getNoGoZones();
+    for (uint8_t i = 0; i < _fleet.getNoGoZoneCount(); ++i) {
+      const NoGoZone &z = zones[i];
+      JsonObject zObj = zArr.add<JsonObject>();
+      zObj["id"] = z.id;
+      zObj["name"] = z.name;
+      zObj["is_tidal"] = z.is_tidal;
+      zObj["active_now"] = z.active_now;
+      zObj["min_safe_tide_m"] = z.is_tidal ? z.min_safe_tide_m : 0.0f;
+      zObj["buffer_m"] = z.buffer_m;
+      JsonArray pArr = zObj["polygon"].to<JsonArray>();
+      for (uint8_t v = 0; v < z.vertex_count; ++v) {
+        JsonArray pt = pArr.add<JsonArray>();
+        pt.add(serialized(String(z.vertices[v].lat, 6)));
+        pt.add(serialized(String(z.vertices[v].lng, 6)));
+      }
     }
 
     String res;
@@ -2244,7 +2461,20 @@ private:
       rObj["anchor_status"] = get_anchor_status_str(r.anchor_status);
       rObj["anchor_depth_m"] = r.anchor_depth_m;
       rObj["rssi"] = r.rssi;
+      rObj["last_cmd_id"] = r.last_cmd_id;
       rObj["is_online"] = r.is_online;
+      rObj["home_set"] = r.home_set;
+      const RoverActiveRoute *rRoute = _fleet.getRoverRoute(r.id);
+      if (rRoute) {
+        rObj["route_active"] = true;
+        rObj["route_wp_idx"] = rRoute->current_idx;
+        JsonArray wpArr = rObj["route_waypoints"].to<JsonArray>();
+        for (uint8_t w = 0; w < rRoute->waypoint_count; ++w) {
+          JsonArray pt = wpArr.add<JsonArray>();
+          pt.add(serialized(String(rRoute->waypoints[w].lat, 6)));
+          pt.add(serialized(String(rRoute->waypoints[w].lng, 6)));
+        }
+      }
     }
 
     JsonArray buoysArr = doc["circuit_buoys"].to<JsonArray>();
@@ -2349,6 +2579,7 @@ private:
           r.speed_knots = prev->speed_knots;
           r.heading_deg = prev->heading_deg;
           r.compass_active = prev->compass_active;
+          r.home_set = prev->home_set;
           r.roll_deg = prev->roll_deg;
           r.pitch_deg = prev->pitch_deg;
           r.compass_cal_sys = prev->compass_cal_sys;
@@ -2884,15 +3115,15 @@ private:
   }
 
   void handleApiScan() {
-    int n = WiFi.scanNetworks();
+    const auto &scanned = _wifi.scanNetworks();
     JsonDocument doc;
     JsonArray arr = doc.to<JsonArray>();
 
-    for (int i = 0; i < n; ++i) {
+    for (const auto &sn : scanned) {
       JsonObject item = arr.add<JsonObject>();
-      item["ssid"] = WiFi.SSID(i);
-      item["rssi"] = WiFi.RSSI(i);
-      item["secure"] = (WiFi.encryptionType(i) != WIFI_AUTH_OPEN);
+      item["ssid"] = sn.ssid;
+      item["rssi"] = sn.rssi;
+      item["secure"] = !sn.open;
     }
 
     String res;
@@ -2913,7 +3144,9 @@ private:
     }
 
     String ssid = doc["ssid"] | "";
-    String pass = doc["password"] | "";
+    String pass = doc["password"].is<const char *>()
+                      ? String(doc["password"].as<const char *>())
+                      : String(doc["pass"] | "");
     bool isDef = doc["is_default"] | false;
 
     if (ssid.length() == 0) {
@@ -2997,12 +3230,23 @@ private:
     JsonDocument doc;
     deserializeJson(doc, _server.arg("plain"));
 
+    uint8_t targetRid = doc["rover_id"] | _fleet.getSelectedRoverId();
+    if (targetRid == 0)
+      targetRid = 1;
+    if (targetRid != BROADCAST_ROVER_ID) {
+      _webTargetRoverId = targetRid;
+      _fleet.cancelPendingForRover(targetRid, true);
+    }
+
     _webThrottle = constrain(doc["throttle"] | 0, -100, 100);
     _webRudder = constrain(doc["rudder"] | 0, -100, 100);
     _webAnchorJog = constrain(doc["anchor_jog"] | 0, -1, 1);
     _lastWebControlTime = millis();
     _webControlActive = true;
-    _webControlBurstCount = 5;
+    _webControlBurstCount = 8;
+    if (_currentNavModePtr) {
+      *_currentNavModePtr = MOTOR_MANUAL;
+    }
 
     _server.send(200, "application/json", "{\"status\":\"ok\"}");
   }
@@ -3025,6 +3269,7 @@ private:
       targetRid = 1;
     uint16_t depth = doc["depth_cm"] | 0;
     uint16_t duration = doc["duration_s"] | 0;
+    bool force = doc["force"] | false;
 
     double lat = doc["lat"] | (doc["target_lat"] | 0.0);
     double lng = doc["lng"] | (doc["target_lng"] | 0.0);
@@ -3037,25 +3282,145 @@ private:
       action = ACTION_NAVIGATE;
     }
 
-    FleetRover *r = _fleet.getRoverById(targetRid);
-    if (r && (lat != 0.0 || lng != 0.0)) {
-      r->target_lat = lat;
-      r->target_lng = lng;
+    FleetRover *r = (targetRid != BROADCAST_ROVER_ID)
+                        ? _fleet.getRoverById(targetRid)
+                        : nullptr;
+    SafeRoutePlan navPlan;
+    memset(&navPlan, 0, sizeof(navPlan));
+    String msg;
+
+    if (action == ACTION_STOP) {
+      clearWebControl();
+      if (_currentNavModePtr) {
+        *_currentNavModePtr = MOTOR_IDLE;
+      }
+      _fleet.queueEmergencyStop(targetRid, _fleet.nextCommandId());
+      msg = (targetRid == BROADCAST_ROVER_ID)
+                ? "PARAGEM DE EMERGÊNCIA colocada em prioridade máxima para TODOS os Rovers"
+                : ("PARAGEM DE EMERGÊNCIA colocada em prioridade máxima para ROVER-" +
+                   String(targetRid));
+    } else if (action == ACTION_NAVIGATE && (latDeg7 != 0 || lngDeg7 != 0)) {
+      clearWebControl();
+      bool ok = _fleet.queueSafeNavigate(targetRid, _fleet.nextCommandId(),
+                                         lat, lng, force, navPlan);
+      if (!ok && navPlan.target_blocked) {
+        JsonDocument errDoc;
+        errDoc["status"] = "blocked";
+        errDoc["requires_force"] = true;
+        errDoc["zone"] = navPlan.blocked_zone_name;
+        errDoc["rover_id"] = targetRid;
+        errDoc["msg"] = String("Destino dentro de zona interdita ativa (") +
+                        navPlan.blocked_zone_name + ").";
+        String errOut;
+        serializeJson(errDoc, errOut);
+        _server.send(409, "application/json", errOut);
+        return;
+      }
+      if (_currentNavModePtr)
+        *_currentNavModePtr = MOTOR_MOVING_TO_TARGET;
+      if (navPlan.detour) {
+        msg = "Rota segura com desvio (" + String(navPlan.waypoint_count) +
+              " waypoints) enviada para ROVER-" + String(targetRid);
+      } else {
+        msg = "Comando '" + String(get_action_str(action)) +
+              "' colocado na fila LoRa para ROVER-" + String(targetRid);
+      }
+    } else if (action == ACTION_RTL) {
+      clearWebControl();
+      if (_currentNavModePtr) {
+        *_currentNavModePtr = MOTOR_RTL;
+      }
+      if (targetRid == BROADCAST_ROVER_ID) {
+        bool hasZones = (_fleet.getActiveNoGoZoneCount() > 0);
+        if (!hasZones) {
+          _fleet.queueCommand(BROADCAST_ROVER_ID, _fleet.nextCommandId(),
+                              ACTION_RTL, 0, 0, latDeg7, lngDeg7);
+        }
+        uint8_t detourCnt = 0;
+        for (const auto &rv : _fleet.getRovers()) {
+          SafeRoutePlan rtlPlan;
+          _fleet.queueSafeRtl(rv.id, _fleet.nextCommandId(), lat, lng, rtlPlan);
+          if (rtlPlan.detour)
+            detourCnt++;
+        }
+        if (detourCnt > 0) {
+          navPlan.detour = true;
+          msg = "RETURN HOME (RTL) com desvio seguro em " + String(detourCnt) +
+                " bóia(s)";
+        } else {
+          msg = "RETURN HOME (RTL) enviado para TODAS as bóias (" +
+                String(_fleet.getRovers().size()) +
+                (hasZones ? ")" : " + broadcast)");
+        }
+      } else {
+        _fleet.queueSafeRtl(targetRid, _fleet.nextCommandId(), lat, lng,
+                            navPlan);
+        if (navPlan.detour) {
+          msg = "RETURN HOME (RTL) com desvio seguro (" +
+                String(navPlan.waypoint_count) + " waypoints) para ROVER-" +
+                String(targetRid);
+        } else {
+          msg = "Comando '" + String(get_action_str(action)) +
+                "' colocado na fila LoRa para ROVER-" + String(targetRid);
+          if (r && !r->home_set && latDeg7 == 0 && lngDeg7 == 0) {
+            msg += " (AVISO: Home RTL ainda nao confirmado)";
+          }
+        }
+      }
+    } else {
+      if (r && (lat != 0.0 || lng != 0.0)) {
+        r->target_lat = lat;
+        r->target_lng = lng;
+      }
+      if (action == ACTION_HOLD_STATION) {
+        clearWebControl();
+        if (_currentNavModePtr)
+          *_currentNavModePtr = MOTOR_HOLDING_STATION;
+      } else if (action == ACTION_DROP_ANCHOR) {
+        clearWebControl();
+        if (_currentNavModePtr)
+          *_currentNavModePtr = MOTOR_ANCHORED;
+      } else if (action == ACTION_NAVIGATE) {
+        clearWebControl();
+        if (_currentNavModePtr)
+          *_currentNavModePtr = MOTOR_MOVING_TO_TARGET;
+      } else if (action == ACTION_MANUAL) {
+        clearWebControl();
+        if (_currentNavModePtr)
+          *_currentNavModePtr = MOTOR_MANUAL;
+      } else if (action == ACTION_RETRIEVE_ANCHOR) {
+        clearWebControl();
+        if (_currentNavModePtr)
+          *_currentNavModePtr = MOTOR_IDLE;
+      } else if (action == ACTION_SET_HOME) {
+        _fleet.recordRoverHome(targetRid, lat, lng);
+      }
+      _fleet.queueCommand(targetRid, _fleet.nextCommandId(), action, depth,
+                          duration, latDeg7, lngDeg7);
+      msg = "Comando '" + String(get_action_str(action)) +
+            "' colocado na fila LoRa para ROVER-" + String(targetRid);
     }
 
-    _fleet.queueCommand(targetRid, ++_nextCmdId, action, depth, duration,
-                        latDeg7, lngDeg7);
-
-    String msg = "Comando '" + String(get_action_str(action)) +
-                 "' colocado na fila LoRa para ROVER-" + String(targetRid);
     if (latDeg7 != 0 || lngDeg7 != 0) {
       msg += " (Alvo: " + String(lat, 6) + ", " + String(lng, 6) + ")";
     }
-    _server.send(200, "application/json",
-                 "{\"status\":\"queued\",\"msg\":\"" + msg +
-                     "\",\"rover_id\":" + String(targetRid) + ",\"action\":" +
-                     String(action) + ",\"lat\":" + String(lat, 6) +
-                     ",\"lng\":" + String(lng, 6) + "}");
+    JsonDocument respDoc;
+    respDoc["status"] = "queued";
+    respDoc["msg"] = msg;
+    respDoc["rover_id"] = targetRid;
+    respDoc["action"] = action;
+    respDoc["lat"] = serialized(String(lat, 6));
+    respDoc["lng"] = serialized(String(lng, 6));
+    if (navPlan.detour) {
+      respDoc["detour"] = true;
+      respDoc["waypoints"] = navPlan.waypoint_count;
+      respDoc["extra_m"] = (navPlan.total_dist_m > navPlan.direct_dist_m)
+                               ? (navPlan.total_dist_m - navPlan.direct_dist_m)
+                               : 0;
+    }
+    String respOut;
+    serializeJson(respDoc, respOut);
+    _server.send(200, "application/json", respOut);
   }
 
   void handleApiSelectRover() {
@@ -3349,10 +3714,14 @@ private:
       return;
     }
 
+    _isBusy = true;
+    _sd->prepareBus();
     File f = _sd->openFile(path.c_str(), FILE_READ);
     if (!f || f.isDirectory()) {
       if (f)
         f.close();
+      digitalWrite(PIN_SD_CS, HIGH);
+      _isBusy = false;
       _server.send(400, "text/plain", "Ficheiro inválido ou é diretório");
       return;
     }
@@ -3360,8 +3729,14 @@ private:
     String filename = path.substring(path.lastIndexOf('/') + 1);
     _server.sendHeader("Content-Disposition",
                        "attachment; filename=\"" + filename + "\"");
-    _server.streamFile(f, "application/octet-stream");
+    _server.sendHeader("Connection", "close");
+    size_t fileSize = f.size();
+    _server.setContentLength(fileSize);
+    _server.send(200, "application/octet-stream", "");
+    streamFileBounded(f, fileSize, 15000, 1200);
     f.close();
+    digitalWrite(PIN_SD_CS, HIGH);
+    _isBusy = false;
   }
 
   void handleApiSdSave() {

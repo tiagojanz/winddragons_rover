@@ -423,8 +423,13 @@ public:
         String content;
         content.reserve(toRead + 1);
 
-        while (file.available() && content.length() < toRead) {
-            content += (char)file.read();
+        uint8_t chunk[256];
+        while (content.length() < toRead) {
+            size_t want = toRead - content.length();
+            if (want > sizeof(chunk)) want = sizeof(chunk);
+            size_t n = file.read(chunk, want);
+            if (n == 0) break;
+            content.concat(reinterpret_cast<const char*>(chunk), n);
         }
 
         file.close();

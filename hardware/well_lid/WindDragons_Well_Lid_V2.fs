@@ -18,12 +18,13 @@ CHAMUCA_BASE::import(path : "34e4bc7db4efc1c7152a0196", version : "");
  *                             (5.5 mm below buoy outer top rim at Z_world = 187.0 mm)
  *
  * Support-Free 3D-Printable Parts Produced:
- *   01_Well_Lid_Base      : Print UPSIDE-DOWN (Z = 100 mm flat on bed) — 0% supports (integrates limit-switch bracket)
- *   02_Torre_Poleia_IMU   : Print UPRIGHT (Z = 100 mm flat on bed) — 0% supports, 45-deg Chamuca bosses, bolts onto Base with 4x M3
- *   03_Poleia_Guincho     : Print FLAT on side face (Y = -5.85 mm) — 0% supports, Ø 30 x 11.7 mm w/ Ø 4.3 mm bore (with Chamucas)
- *   03B/03C_Chamuca_Poleia: Live-derived flanged shaft bushings (Ø 4.2 mm bore, Ø 9.0x2.2 flange INSIDE, Ø 6.0x6.0 barrel OUTWARD)
- *   04_Tampa_IMU          : Print UPSIDE-DOWN (Z = 164.0 mm flat on bed) — 0% supports, snaps over IMU cradle
- *   05_Batente_Ancora     : Print UPSIDE-DOWN (Z = 95.3 mm flat on bed) — 0% supports, Ø 5.0 mm bore on Ø 4.2 mm shaft (no bushings)
+ *   01_Well_Lid_Base          : Print UPSIDE-DOWN (Z = 100 mm flat on bed) — 0% supports (integrates limit-switch bracket)
+ *   02A_Torre_Poleia_IMU_Corpo: Print UPRIGHT (Z = 100 mm flat on bed) — 0% supports, 45-deg Chamuca bosses & 45-deg tube seat, bolts onto Base with 4x M3
+ *   02B_Torre_Poleia_IMU_Tubo : Print UPSIDE-DOWN (Z = 115 mm flat on bed) — 0% supports, captive central rope-guide tube w/ 45-deg collar
+ *   03_Poleia_Guincho         : Print FLAT on side face (Y = -5.85 mm) — 0% supports, Ø 30 x 11.7 mm w/ Ø 4.3 mm bore (with Chamucas)
+ *   03B/03C_Chamuca_Poleia    : Live-derived flanged shaft bushings (Ø 4.2 mm bore, Ø 9.0x2.2 flange INSIDE, Ø 6.0x6.0 barrel OUTWARD)
+ *   04_Tampa_IMU              : Print UPSIDE-DOWN (Z = 164.0 mm flat on bed) — 0% supports, snaps over IMU cradle
+ *   05_Batente_Ancora         : Print UPSIDE-DOWN (Z = 95.3 mm flat on bed) — 0% supports, Ø 5.0 mm bore on Ø 4.2 mm shaft (no bushings)
  */
 
 export const SPIGOT_CLR_BOUNDS = { (millimeter) : [0.05, 0.25, 0.80] } as LengthBoundSpec;
@@ -117,11 +118,12 @@ export const windDragonsWellLidV2 = defineFeature(function(context is Context, i
             lugPts, towerBolts, hingeX, hingeZ);
         nameAndColor(context, lidBase, "01_Well_Lid_Base", color(0.92, 0.45, 0.12));
 
-        // 2. Bolt-On Pulley Tower + Integrated Rope Guide + Elevated 90-deg Rotated GY-BNO055 Cradle (02_Torre_Poleia_IMU)
-        var tower = buildPulleyImuTower(context, id + "tower",
+        // 2. Bolt-On Pulley Tower Body + Captive Central Rope Guide Tube + Elevated 90-deg Rotated GY-BNO055 Cradle
+        var towerParts = buildPulleyImuTower(context, id + "tower",
             zTopDeck, towerBolts, definition.includeChamuca,
             imuCx, imuFloor, definition.imuLen, definition.imuWid, definition.flipImuOpening);
-        nameAndColor(context, tower, "02_Torre_Poleia_IMU", color(0.20, 0.24, 0.29));
+        nameAndColor(context, towerParts.body, "02A_Torre_Poleia_IMU_Corpo", color(0.20, 0.24, 0.29));
+        nameAndColor(context, towerParts.tube, "02B_Torre_Poleia_IMU_Tubo",  color(0.38, 0.56, 0.72));
 
         // 3. Support-Free Winch Rope Pulley (03_Poleia_Guincho — Ø 4.3 mm bore w/ Chamucas, or Ø 5.0 mm without)
         if (definition.includePulley)
@@ -550,7 +552,7 @@ function buildWellLidBase(context is Context, id is Id,
         cuts = append(cuts, qCreatedBy(id + ("lugCbore" ~ i), EntityType.BODY));
     }
 
-    // 5. Central rope through-bore (Ø 4.0 mm) + Ø 9.4 mm x 2.0 mm alignment recess for 02_Torre_Poleia_IMU
+    // 5. Central rope through-bore (Ø 4.0 mm) + Ø 9.4 mm x 2.0 mm alignment recess for 02B_Torre_Poleia_IMU_Tubo
     fCylinder(context, id + "ropeBore", {
         "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck - 5.0 * millimeter),
         "topCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck + 2.0 * millimeter),
@@ -565,7 +567,7 @@ function buildWellLidBase(context is Context, id is Id,
     });
     cuts = append(cuts, qCreatedBy(id + "ropeSeat", EntityType.BODY));
 
-    // 6. 4x M3 bolt holes for 02_Torre_Poleia_IMU (Ø 3.4 mm through-holes)
+    // 6. 4x M3 bolt holes for 02A_Torre_Poleia_IMU_Corpo (Ø 3.4 mm through-holes)
     for (var i = 0; i < 4; i += 1)
     {
         fCylinder(context, id + ("tb" ~ i), {
@@ -606,38 +608,36 @@ function buildWellLidBase(context is Context, id is Id,
 }
 
 /*
- * Part 02: 02_Torre_Poleia_IMU (Print UPRIGHT with Z = 100 mm flat on bed — 0% supports)
- * Integrates pulley clevis (Ø30 pulley axle at X=-13, Z=130), reinforced central rope guide at (0,0),
- * and elevated GY-BNO055 IMU platform at Z_local=152 mm (Z_world=172 mm, >103..180 mm from servos/motor).
+ * Part 02A & 02B: 02A_Torre_Poleia_IMU_Corpo & 02B_Torre_Poleia_IMU_Tubo
+ *   - 02A_Torre_Poleia_IMU_Corpo: Print UPRIGHT with Z = 100 mm flat on bed — 0% supports!
+ *     Integrates pulley clevis (Ø30 pulley axle at X=-13, Z=130), stepped 45-deg captive tube socket at (0,0),
+ *     and elevated GY-BNO055 IMU platform at Z_local=154.5 mm.
+ *   - 02B_Torre_Poleia_IMU_Tubo: Print UPSIDE-DOWN with Z = 115 mm flat on bed — 0% supports!
+ *     Captive central rope-guide tube w/ 45-deg collar locked between 01_Well_Lid_Base and 02A_Torre_Poleia_IMU_Corpo.
  */
 function buildPulleyImuTower(context is Context, id is Id,
                              zTopDeck is ValueWithUnits, towerBolts is array,
                              useChamuca is boolean,
                              imuCx is ValueWithUnits, imuFloor is ValueWithUnits,
                              imuLen is ValueWithUnits, imuWid is ValueWithUnits,
-                             flipImuOpening is boolean) returns Query
+                             flipImuOpening is boolean) returns map
 {
     const zSlotLow  = 141.5 * millimeter; // Rope entry/exit arch base (clears winch rope & pulley flanks!)
     const zBridgeBot = 145.5 * millimeter; // Central pulley dome arch base (rises to 151.8 mm apex, 0% supports!)
     const rimH = 2.5 * millimeter;         // 2.5 mm tall IMU containment rim
     const rimW = 1.8 * millimeter;
 
-    // 1. Flanged base sitting on 01_Well_Lid_Base top deck (Z = 100..104 mm)
+    const rTubeOut    = 4.50 * millimeter; // Ø 9.00 mm OD spigot & barrel (mates into Ø 9.40 mm Base recess)
+    const rTubeFlange = 6.20 * millimeter; // Ø 12.40 mm captive retention collar inside basePlate
+    const hFlangeFlat = 1.80 * millimeter; // Cylindrical collar height Z = 100.00..101.80 mm
+    const tubeRadClr  = 0.15 * millimeter; // Snug slip-fit radial clearance to 02A socket
+    const tubeAxClr   = 0.15 * millimeter; // Axial clearance above collar so 02A clamps flat at Z = 100 mm
+
+    // 1. Flanged base sitting flat on 01_Well_Lid_Base top deck (Z = 100..104 mm)
     var basePlate = makeRoundedBoxZ(context, id + "base",
         -35.5 * millimeter, 9.5 * millimeter,
         -22.0 * millimeter, 22.0 * millimeter,
         zTopDeck, zTopDeck + 4.0 * millimeter, 5.0 * millimeter);
-
-    // 2. Reinforced central rope guide boss + alignment spigot (Z = 98.0..115.0 mm) tied to tower
-    fCylinder(context, id + "ropeBoss", {
-        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck - 2.0 * millimeter),
-        "topCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck + 15.0 * millimeter),
-        "radius" : 4.5 * millimeter
-    });
-    fCuboid(context, id + "ropeGusset", {
-        "corner1" : vector(-4.0 * millimeter, -4.5 * millimeter, zTopDeck),
-        "corner2" : vector(1.0 * millimeter, 4.5 * millimeter, zTopDeck + 15.0 * millimeter)
-    });
 
     // 3. Fully-enclosed +X splash-shield pulley tower body (X = -30.5..+6.5 mm, Y = -12..+12 mm: closes +X rope & pulley spray!)
     //    Leaves all 4x M3 base bolts at (-29, +/-15.5) and (+4.5, +/-17.0) 100% accessible outside Y = +/-12.0 mm!
@@ -691,8 +691,6 @@ function buildPulleyImuTower(context is Context, id is Id,
 
     var addParts = [
         basePlate,
-        qCreatedBy(id + "ropeBoss", EntityType.BODY),
-        qCreatedBy(id + "ropeGusset", EntityType.BODY),
         towerBody,
         qCreatedBy(id + "crownLoft", EntityType.BODY),
         crownCollar,
@@ -729,14 +727,15 @@ function buildPulleyImuTower(context is Context, id is Id,
     var cuts = [];
 
     // 1. Pulley internal slot: open ONLY on -X (toward winch + water tray!), 100% CLOSED on +X (2.9 mm solid splash wall X=3.6..6.5!)
+    //    Below Z = 115.0 mm, X = [-6.5..+6.5] remains solid around the Ø 9.30 mm tube socket (1.85 mm symmetric -X/+X wall!).
     fCuboid(context, id + "pulleySlotBack", {
         "corner1" : vector(-32.0 * millimeter, -6.7 * millimeter, zTopDeck + 4.0 * millimeter),
-        "corner2" : vector(-4.8 * millimeter,   6.7 * millimeter, zSlotLow)
+        "corner2" : vector( -6.5 * millimeter,  6.7 * millimeter, zSlotLow)
     });
     cuts = append(cuts, qCreatedBy(id + "pulleySlotBack", EntityType.BODY));
 
     fCuboid(context, id + "pulleySlotFront", {
-        "corner1" : vector(-6.0 * millimeter, -6.7 * millimeter, zTopDeck + 15.0 * millimeter),
+        "corner1" : vector(-7.5 * millimeter, -6.7 * millimeter, zTopDeck + 15.0 * millimeter),
         "corner2" : vector( 3.6 * millimeter,  6.7 * millimeter, zSlotLow)
     });
     cuts = append(cuts, qCreatedBy(id + "pulleySlotFront", EntityType.BODY));
@@ -826,29 +825,34 @@ function buildPulleyImuTower(context is Context, id is Id,
         cuts = append(cuts, qCreatedBy(id + "chCbP", EntityType.BODY));
     }
 
-    // 3. Central rope guide bore (Ø 3.6 mm) + smooth anti-chafe entry/exit funnels
-    fCylinder(context, id + "ropeHole", {
-        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck - 3.0 * millimeter),
-        "topCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck + 16.0 * millimeter),
-        "radius" : 1.8 * millimeter
-    });
-    cuts = append(cuts, qCreatedBy(id + "ropeHole", EntityType.BODY));
+    // 3. Stepped 45-deg self-supporting socket at (0, 0) for captive 02B_Torre_Poleia_IMU_Tubo
+    const rSockFlange  = rTubeFlange + tubeRadClr; // 6.35 mm -> Ø 12.70 mm collar recess
+    const rSockBarrel  = rTubeOut + tubeRadClr;    // 4.65 mm -> Ø 9.30 mm upper tube bore
+    const zSockStep    = zTopDeck + hFlangeFlat + tubeAxClr; // 101.95 mm
+    const zSockConeTop = zSockStep + (rSockFlange - rSockBarrel); // 103.65 mm (45.0-deg slope inside basePlate)
 
-    fCone(context, id + "ropeFunnelTop", {
-        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck + 12.5 * millimeter),
-        "topCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck + 15.5 * millimeter),
-        "bottomRadius" : 1.8 * millimeter,
-        "topRadius" : 3.4 * millimeter
+    fCylinder(context, id + "tubeSockFlange", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck - 1.0 * millimeter),
+        "topCenter"    : vector(0 * millimeter, 0 * millimeter, zSockStep),
+        "radius"       : rSockFlange
     });
-    cuts = append(cuts, qCreatedBy(id + "ropeFunnelTop", EntityType.BODY));
-
-    fCone(context, id + "ropeFunnelBot", {
-        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck - 2.5 * millimeter),
-        "topCenter" : vector(0 * millimeter, 0 * millimeter, zTopDeck + 0.5 * millimeter),
-        "bottomRadius" : 3.4 * millimeter,
-        "topRadius" : 1.8 * millimeter
+    fCone(context, id + "tubeSockCone", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zSockStep),
+        "topCenter"    : vector(0 * millimeter, 0 * millimeter, zSockConeTop),
+        "bottomRadius" : rSockFlange,
+        "topRadius"    : rSockBarrel
     });
-    cuts = append(cuts, qCreatedBy(id + "ropeFunnelBot", EntityType.BODY));
+    fCylinder(context, id + "tubeSockBarrel", {
+        "bottomCenter" : vector(0 * millimeter, 0 * millimeter, zSockConeTop),
+        "topCenter"    : vector(0 * millimeter, 0 * millimeter, zTopDeck + 16.0 * millimeter),
+        "radius"       : rSockBarrel
+    });
+    var tubeSocket = doUnion(context, id + "tubeSockU", [
+        qCreatedBy(id + "tubeSockFlange", EntityType.BODY),
+        qCreatedBy(id + "tubeSockCone",   EntityType.BODY),
+        qCreatedBy(id + "tubeSockBarrel", EntityType.BODY)
+    ]);
+    cuts = append(cuts, tubeSocket);
 
     // 4. 4x M3 mounting bolt holes in base plate
     for (var i = 0; i < 4; i += 1)
@@ -875,12 +879,64 @@ function buildPulleyImuTower(context is Context, id is Id,
     });
     cuts = append(cuts, qCreatedBy(id + "imuWireNotch", EntityType.BODY));
 
-    return doSubtract(context, id + "final", solid, cuts);
+    var corpo = doSubtract(context, id + "final", solid, cuts);
+    var tubo  = buildRopeGuideTube(context, id + "tube", zTopDeck, rTubeOut, rTubeFlange, hFlangeFlat);
+
+    return { "body" : corpo, "tube" : tubo };
+}
+
+/*
+ * Part 02B: 02B_Torre_Poleia_IMU_Tubo (Print UPSIDE-DOWN with Z = 115.0 mm flat on bed — 0% supports!)
+ * Captive central rope-guide tube seated between 01_Well_Lid_Base (Z = 98.15..100.0 mm)
+ * and 02A_Torre_Poleia_IMU_Corpo 45-deg stepped collar (Z = 100.0..103.5 mm), rising to Z = 115.0 mm.
+ */
+function buildRopeGuideTube(context is Context, id is Id,
+                            zTopDeck is ValueWithUnits,
+                            rTubeOut is ValueWithUnits, rTubeFlange is ValueWithUnits,
+                            hFlangeFlat is ValueWithUnits) returns Query
+{
+    const hFlangeCone = rTubeFlange - rTubeOut;          // 1.70 mm -> exact 45.0-deg self-supporting collar taper
+    const zTubeBot    = zTopDeck - 1.85 * millimeter;    // 98.15 mm (0.15 mm bottom clearance in 98.00 mm Base recess)
+    const zTubeTop    = zTopDeck + 15.00 * millimeter;   // 115.00 mm (flat build-plate face when printed upside-down!)
+    const rBore       = 1.80 * millimeter;               // Ø 3.60 mm central rope bore
+    const rFunnel     = 3.15 * millimeter;               // Ø 6.30 mm entry/exit anti-chafe funnel mouths
+    const hFunnel     = 2.50 * millimeter;               // 28.4-deg funnel taper (0% supports)
+    const spigotBevel = 0.30 * millimeter;               // 45-deg bottom outer lead-in bevel
+
+    const xzPlane = plane(vector(0, 0, 0) * millimeter, vector(0, -1, 0), vector(1, 0, 0));
+    const zAxis   = line(vector(0, 0, 0) * millimeter, vector(0, 0, 1));
+
+    var sk = newSketchOnPlane(context, id + "skTube", { "sketchPlane" : xzPlane });
+    skPolyline(sk, "prof", {
+        "points" : [
+            vector(rFunnel,                 zTubeBot),
+            vector(rTubeOut - spigotBevel,  zTubeBot),
+            vector(rTubeOut,                zTubeBot + spigotBevel),
+            vector(rTubeOut,                zTopDeck),
+            vector(rTubeFlange,             zTopDeck),
+            vector(rTubeFlange,             zTopDeck + hFlangeFlat),
+            vector(rTubeOut,                zTopDeck + hFlangeFlat + hFlangeCone),
+            vector(rTubeOut,                zTubeTop),
+            vector(rFunnel,                 zTubeTop),
+            vector(rBore,                   zTubeTop - hFunnel),
+            vector(rBore,                   zTubeBot + hFunnel),
+            vector(rFunnel,                 zTubeBot)
+        ]
+    });
+    skSolve(sk);
+
+    opRevolve(context, id + "revTube", {
+        "entities" : qSketchRegion(id + "skTube"),
+        "axis" : zAxis,
+        "angleForward" : 360 * degree
+    });
+    opDeleteBodies(context, id + "delSkTube", { "entities" : qCreatedBy(id + "skTube", EntityType.BODY) });
+    return qCreatedBy(id + "revTube", EntityType.BODY);
 }
 
 /*
  * Part 03: 03_Poleia_Guincho (Print FLAT on side face Y = -5.85 mm — 100% 0% supports!)
- *   - Centered at (X = -13.0 mm, Y = 0.0 mm, Z = 130.0 mm) inside 02_Torre_Poleia_IMU clevis
+ *   - Centered at (X = -13.0 mm, Y = 0.0 mm, Z = 130.0 mm) inside 02A_Torre_Poleia_IMU_Corpo clevis
  *   - Ø 30.0 mm OD x 11.70 mm width (Y = -5.85..+5.85 mm -> 0.20 mm/side clearance to Chamuca thrust flanges at +/-6.05 mm!)
  *   - Smooth R = 11.6..12.0 mm rounded rope bed + 45-deg self-supporting V-flanges (guides Ø 2 mm rope dead-center at X = 0.0 mm!)
  *   - With Chamucas (default): Ø 4.30 mm easy press-fit bore on Ø 4.2 mm shaft (shaft + pulley + Chamucas rotate together!)
@@ -1011,7 +1067,7 @@ function buildImuCover(context is Context, id is Id,
         -cavHalfY, cavHalfY,
         imuFloor - 1.0 * millimeter, zCapTop - 2.0 * millimeter, 1.0 * millimeter);
 
-    // Side cable exit notch on +X edge (or -X if flipped), matching 02_Torre_Poleia_IMU
+    // Side cable exit notch on +X edge (or -X if flipped), matching 02A_Torre_Poleia_IMU_Corpo
     const slotXMin = flipImuOpening ? (imuCx - crownHalfX - 2.0 * millimeter) : (imuCx + cavHalfX - 1.0 * millimeter);
     const slotXMax = flipImuOpening ? (imuCx - cavHalfX + 1.0 * millimeter) : (imuCx + crownHalfX + 2.0 * millimeter);
     fCuboid(context, id + "wireSlot", {

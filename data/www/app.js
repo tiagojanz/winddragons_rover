@@ -45,6 +45,11 @@ function pollGlobalStatus() {
       if (baseMacEl && (data.station_id || data.mac_address)) {
         baseMacEl.innerText = data.station_id || data.mac_address;
       }
+      const roverMac = data.mac_address || (data.wifi && data.wifi.mac);
+      const cfgMacInp = document.getElementById('cfg_mac');
+      if (cfgMacInp && roverMac && (!cfgMacInp.value || cfgMacInp.value.startsWith('--'))) {
+        cfgMacInp.value = roverMac;
+      }
       const baseNameEl = document.getElementById('baseStationName');
       if (baseNameEl && data.station_name) {
         baseNameEl.innerText = data.station_name;
@@ -69,9 +74,9 @@ function pollGlobalStatus() {
         }
       }
       if (data.version) {
-        const laf = data.version.lafvin || 'v2.1.22';
+        const laf = data.version.lafvin || 'v2.1.25';
         const c6 = data.version.c6 || '--';
-        const bun = data.version.bundle || 'v2.1.22';
+        const bun = data.version.bundle || 'v2.1.25';
 
         const navLaf = document.getElementById('navLafvinVer');
         if (navLaf) navLaf.innerText = 'Lafvin ' + laf;

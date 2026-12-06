@@ -1615,10 +1615,10 @@ def populate_schematic(sb):
     # ==========================================================================
     sb.add_section_box(
         "9. M3 MOUNTING HOLES",
-        "4x Corner M3 (H1-H4) + Breakaway Hall Probe M3 (H_HALL)",
+        "4x Corner M3 (H1-H4) — Winch+Hall Sub-Board is Screwless 45-deg Slide-In",
         222, 211, 278, 228,
     )
-    for idx, href in enumerate(("H1", "H2", "H3", "H4", "H_HALL")):
+    for idx, href in enumerate(("H1", "H2", "H3", "H4")):
         sb.place("MountingHole", href, 228 + idx * 10, 222, ref_offset=(0, -2.54), val_offset=(0, 2.54))
 
 
