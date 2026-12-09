@@ -17,7 +17,8 @@ enum LoRaMsgType : uint8_t {
   MSG_MANUAL_CONTROL = 0x20, // Base -> Rover (continuous joystick stream)
   MSG_ACTION_COMMAND = 0x30, // Base -> Rover (from WindDragons cloud portal)
   MSG_POLL_REQUEST = 0x40,   // Base -> Rover (request telemetry)
-  MSG_COMMAND_ACK = 0x50     // Rover -> Base (command acknowledged)
+  MSG_COMMAND_ACK = 0x50,    // Rover -> Base (command acknowledged)
+  MSG_RIDER_CHECKIN = 0x60   // Rover -> Base (athlete BLE buoy check-in)
 };
 
 // Motor status enum mapping with WindDragons Portal
@@ -280,6 +281,26 @@ struct __attribute__((packed)) PacketPollRequest {
   uint16_t poll_seq;       // Incremental poll sequence counter
   uint16_t checksum;
 };
+
+// ------------------------------------------
+// 5. Rider BLE Check-In Packet (Rover -> Base)
+// ------------------------------------------
+struct __attribute__((packed)) PacketRiderCheckIn {
+  uint8_t magic;       // 0xD9
+  uint8_t msg_type;    // MSG_RIDER_CHECKIN (0x60)
+  uint8_t rover_id;    // Source Rover ID
+  uint8_t buoy_role;   // BuoyLightRole (0..5)
+  uint32_t rider_id;   // Rider identifier / token hash
+  int32_t lat_deg7;    // Watch Latitude * 1e7
+  int32_t lng_deg7;    // Watch Longitude * 1e7
+  uint16_t speed_cm_s; // Watch speed in cm/s
+  uint8_t flags_wp;    // [7:4]=wp_idx, [3:0]=WdBlePassType
+  uint8_t reserved[3]; // Zero padding
+  uint16_t checksum;
+};
+
+static_assert(sizeof(PacketRiderCheckIn) == 24,
+              "PacketRiderCheckIn must be 24 bytes");
 
 // Checksum helper
 inline uint16_t calculate_checksum(const uint8_t *data, size_t len) {

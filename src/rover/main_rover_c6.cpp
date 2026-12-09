@@ -13,6 +13,7 @@
 #include "actuators.h"
 #include "anemometer_i2c.h"
 #include "battery_monitor.h"
+#include "ble_buoy_beacon.h"
 #include "compass_bno055.h"
 #include "config_common.h"
 #include "gps_tracker.h"
@@ -105,6 +106,15 @@ uint32_t lastRxBaseMs = 0;
 
 // UART Inter-ESP (DevKitC -> Lafvin)
 HardwareSerial interSerial(1);
+
+// BLE Beacon & Check-In (Dual-Mode BLE no Coprocessador C6)
+BleBuoyBeacon bleBuoy;
+static uint16_t bleCircuitId = 0;
+static uint8_t bleBuoySeq = 0;
+static uint8_t bleRaceState = WD_RACE_IDLE;
+static uint16_t bleRaceSec = 0xFFFF;
+static uint32_t bleRaceLastTickMs = 0;
+static uint32_t lastBleAdvUpdateMs = 0;
 
 void sendLoraStatToMaster() {
   uint32_t agoSec =
@@ -713,6 +723,126 @@ void sendLoRaTelemetry() {
   sendLoraStatToMaster();
 }
 
+void updateBleBuoyAndCheckIns(uint32_t now) {
+  if (!bleBuoy.isActive()) {
+    return;
+  }
+
+  // Avanço local do cronómetro oficial da regata (1 Hz) entre atualizações
+  if ((bleRaceState == WD_RACE_COUNTDOWN || bleRaceState == WD_RACE_GO) &&
+      bleRaceSec != 0xFFFF && (now - bleRaceLastTickMs >= 1000)) {
+    uint32_t elapsed = (now - bleRaceLastTickMs) / 1000;
+    bleRaceLastTickMs += elapsed * 1000;
+    if (bleRaceState == WD_RACE_COUNTDOWN) {
+      if (elapsed >= bleRaceSec) {
+        bleRaceState = WD_RACE_GO;
+        bleRaceSec = static_cast<uint16_t>(elapsed - bleRaceSec);
+      } else {
+        bleRaceSec = static_cast<uint16_t>(bleRaceSec - elapsed);
+      }
+    } else if (bleRaceState == WD_RACE_GO) {
+      uint32_t nextSec = static_cast<uint32_t>(bleRaceSec) + elapsed;
+      bleRaceSec = (nextSec <= 3600) ? static_cast<uint16_t>(nextSec) : 3600;
+    }
+  }
+
+  // Atualizar pacote BLE Beacon de 24 bytes a cada 500 ms
+  if (now - lastBleAdvUpdateMs >= 500) {
+    lastBleAdvUpdateMs = now;
+    WdBleBeaconV1 pkt;
+    memset(&pkt, 0, sizeof(pkt));
+
+    bool gpsValid = gps.hasFix();
+    bool windValid = anemometer.isReady() && anemometer.isDirReady();
+    bool timerActive =
+        (bleRaceState == WD_RACE_COUNTDOWN || bleRaceState == WD_RACE_GO);
+
+    pkt.version_flags =
+        wd_ble_pack_version_flags(gpsValid, windValid, timerActive, false);
+    pkt.rover_id = roverId;
+#if defined(PIN_STROBE_LEDS) && (PIN_STROBE_LEDS >= 0)
+    pkt.buoy_role = buoyLightRole;
+#else
+    pkt.buoy_role = BUOY_ROLE_NONE;
+#endif
+    pkt.buoy_seq = bleBuoySeq;
+    pkt.lat_deg7 = gpsValid ? gps.getLatDeg7() : 0;
+    pkt.lng_deg7 = gpsValid ? gps.getLngDeg7() : 0;
+
+    if (windValid) {
+      float wDir = anemometer.getEffectiveDirDeg();
+      while (wDir >= 360.0f)
+        wDir -= 360.0f;
+      while (wDir < 0.0f)
+        wDir += 360.0f;
+      pkt.wind_dir_deg =
+          static_cast<uint16_t>(constrain(roundf(wDir), 0.0f, 359.0f));
+      if (anemometer.isSpdReady()) {
+        float wSpd = anemometer.getEffectiveSpeedKnots();
+        pkt.wind_kt_x2 =
+            static_cast<uint8_t>(constrain(roundf(wSpd * 2.0f), 0.0f, 254.0f));
+      } else {
+        pkt.wind_kt_x2 = 0xFF;
+      }
+    } else {
+      pkt.wind_dir_deg = 0xFFFF;
+      pkt.wind_kt_x2 = 0xFF;
+    }
+
+    pkt.race_state = bleRaceState;
+    pkt.race_sec = timerActive ? bleRaceSec : 0xFFFF;
+    pkt.battery_pct = battery.getPercentage();
+    pkt.motor_anchor = static_cast<uint8_t>(
+        ((currentMotorStatus & 0x0F) << 4) |
+        (actuators.getAnchorStatus() & 0x0F));
+    pkt.circuit_id = bleCircuitId;
+    pkt.crc16 = wd_ble_crc16(reinterpret_cast<const uint8_t *>(&pkt),
+                             sizeof(pkt) - sizeof(pkt.crc16));
+    bleBuoy.updateBeacon(pkt);
+  }
+
+  // Encaminhar Check-Ins BLE de atletas (Relógio -> Boia -> LoRa -> Base)
+  WdBleCheckInV1 ci;
+  while (bleBuoy.popCheckIn(ci)) {
+    uint8_t wpIdx = (ci.flags_wp >> 4) & 0x0F;
+    uint8_t passType = ci.flags_wp & 0x0F;
+    uint8_t roleNow = BUOY_ROLE_NONE;
+#if defined(PIN_STROBE_LEDS) && (PIN_STROBE_LEDS >= 0)
+    roleNow = buoyLightRole;
+#endif
+    char line[96];
+    snprintf(line, sizeof(line), "BLE_CHECKIN:%lu:%u:%u:%u:%u\n",
+             (unsigned long)ci.rider_id, roleNow, ci.speed_cm_s, wpIdx,
+             passType);
+    interSerial.print(line);
+
+    if (loraReady) {
+      PacketRiderCheckIn loraCi;
+      memset(&loraCi, 0, sizeof(loraCi));
+      loraCi.magic = LORA_MAGIC_BYTE;
+      loraCi.msg_type = MSG_RIDER_CHECKIN;
+      loraCi.rover_id = roverId;
+      loraCi.buoy_role = roleNow;
+      loraCi.rider_id = ci.rider_id;
+      loraCi.lat_deg7 = ci.lat_deg7;
+      loraCi.lng_deg7 = ci.lng_deg7;
+      loraCi.speed_cm_s = ci.speed_cm_s;
+      loraCi.flags_wp = ci.flags_wp;
+      loraCi.checksum = calculate_checksum(
+          reinterpret_cast<const uint8_t *>(&loraCi),
+          sizeof(loraCi) - sizeof(loraCi.checksum));
+      radio.standby();
+      radio.transmit(reinterpret_cast<uint8_t *>(&loraCi), sizeof(loraCi));
+      packetReceived = false;
+      radio.startReceive();
+    }
+
+    printLog("[BLE] Check-In rider=%lu wp=%u pass=%u spd=%.1fkt\n",
+             (unsigned long)ci.rider_id, wpIdx, passType,
+             (ci.speed_cm_s / 100.0f) * 1.94384f);
+  }
+}
+
 void processIncomingLoRa(uint8_t *buffer, int len) {
   if (len < 4)
     return;
@@ -1103,6 +1233,7 @@ void performHttpOta(const char *ssid, const char *pass, const char *url) {
   interSerial.println("PONG:OTA:WIFI_CONNECTING");
   interSerial.flush();
 
+  bleBuoy.stop();
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
   WiFi.disconnect(false);
@@ -1129,6 +1260,7 @@ void performHttpOta(const char *ssid, const char *pass, const char *url) {
     interSerial.flush();
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
+    bleBuoy.begin(roverId);
     while (interSerial.available()) {
       interSerial.read();
     }
@@ -1236,6 +1368,7 @@ void performHttpOta(const char *ssid, const char *pass, const char *url) {
     interSerial.flush();
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
+    bleBuoy.begin(roverId);
     while (interSerial.available()) {
       interSerial.read();
     }
@@ -1437,6 +1570,9 @@ void setup() {
     Serial.printf("[LORA] Falha na inicialização (código: %d)\n", state);
     setRgbColor(40, 0, 0); // Red
   }
+
+  // 8. Bluetooth Low Energy (Beacon 24B + Check-In GATT 16B)
+  bleBuoy.begin(roverId);
 }
 
 void handleIncomingCommand(const char *cmdStr) {
@@ -2066,6 +2202,25 @@ void handleIncomingCommand(const char *cmdStr) {
     if (strlen(otaSsid) > 0 && strlen(otaUrl) > 0) {
       performHttpOta(otaSsid, otaPass, otaUrl);
     }
+  } else if (strncmp(cmdStr, "CMD:BLE_RACE:", 13) == 0) {
+    unsigned int rState = 0, rSec = 65535, cId = 0, bSeq = 0;
+    int n = sscanf(cmdStr + 13, "%u:%u:%u:%u", &rState, &rSec, &cId, &bSeq);
+    if (n >= 1) {
+      bleRaceState = static_cast<uint8_t>(rState <= WD_RACE_ABORT ? rState : 0);
+      if (n >= 2) {
+        bleRaceSec = static_cast<uint16_t>(rSec <= 65535 ? rSec : 0xFFFF);
+      }
+      if (n >= 3) {
+        bleCircuitId = static_cast<uint16_t>(cId & 0xFFFF);
+      }
+      if (n >= 4) {
+        bleBuoySeq = static_cast<uint8_t>(bSeq & 0xFF);
+      }
+      bleRaceLastTickMs = now;
+      lastBleAdvUpdateMs = 0;
+      printLog("[BLE] Estado regata atualizado: state=%u sec=%u circuit=%u seq=%u\n",
+               bleRaceState, bleRaceSec, bleCircuitId, bleBuoySeq);
+    }
   } else if (strncmp(cmdStr, "CMD:GET_VER", 11) == 0 ||
              strncmp(cmdStr, "CMD:VER", 7) == 0) {
     interSerial.println("PONG:VER:" ROVER_C6_VERSION);
@@ -2101,6 +2256,7 @@ void loop() {
   actuators.update();
   updateStrobeLeds(now);
   updateC6StatusLed(now);
+  updateBleBuoyAndCheckIns(now);
 
   // 2. Navegação autónoma (10 Hz)
   static uint32_t lastNavUpdate = 0;
