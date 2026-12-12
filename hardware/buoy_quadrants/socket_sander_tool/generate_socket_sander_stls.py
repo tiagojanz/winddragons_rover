@@ -107,6 +107,49 @@ def make_puck_tris(bore_r: float, hex_af: float) -> np.ndarray:
     return build_closed_loop_tris(rings)
 
 
+def make_hex_bit_puck_tris(hex_af: float = 6.60, socket_depth: float = 14.00) -> np.ndarray:
+    """Build sanding puck driven by a standard 1/4-inch (6.35 mm) hex screwdriver bit."""
+    xh, yh, phi = make_hex_and_angles(hex_af)
+    cos_p = np.cos(phi)
+    sin_p = np.sin(phi)
+    entry_scale = (hex_af + 1.20) / hex_af
+
+    def circle_ring(r: float, z: float) -> np.ndarray:
+        ring = np.empty((N_SEG, 3), dtype=np.float64)
+        ring[:, 0] = r * cos_p
+        ring[:, 1] = r * sin_p
+        ring[:, 2] = z
+        return ring
+
+    def hex_ring(z: float, scale: float = 1.0) -> np.ndarray:
+        ring = np.empty((N_SEG, 3), dtype=np.float64)
+        ring[:, 0] = xh * scale
+        ring[:, 1] = yh * scale
+        ring[:, 2] = z
+        return ring
+
+    rings = np.stack([
+        circle_ring(38.40, 0.00),                     # 0: flange bottom chamfer start
+        circle_ring(39.00, 0.60),                     # 1: flange OD (Ø 78.00 mm)
+        circle_ring(39.00, 5.40),                     # 2: flange top chamfer start
+        circle_ring(38.40, 6.00),                     # 3: flange top seat (Z = 6.00 mm)
+        circle_ring(29.50, 6.00),                     # 4: puck root (Ø 59.00 mm)
+        circle_ring(29.50, 27.40),                    # 5: puck cylindrical wall
+        circle_ring(29.20, 27.70),                    # 6: flat sanding face outer edge (Ø 58.40 mm)
+        circle_ring(11.50, 27.70),                    # 7: pilot guide root (Ø 23.00 mm)
+        circle_ring(11.50, 43.70),                    # 8: pilot guide cylindrical wall
+        circle_ring(9.50, 45.70),                     # 9: pilot tip (Ø 19.00 mm, 2 mm x 45 deg chamfer)
+        circle_ring(1.60, 45.70),                     # 10: top vent chamfer outer
+        circle_ring(1.20, 45.30),                     # 11: top Ø 2.40 mm air-vent / bit-knockout bore
+        circle_ring(1.20, socket_depth + 2.65),       # 12: 45-deg self-supporting roof apex above hex socket
+        hex_ring(socket_depth, 1.0),                  # 13: top of 1/4" hex bit socket
+        hex_ring(0.60, 1.0),                          # 14: hex socket wall
+        hex_ring(0.00, entry_scale),                  # 15: 0.60 mm x 45 deg lead-in / elephant's-foot chamfer
+    ], axis=0)
+
+    return build_closed_loop_tris(rings)
+
+
 def make_annulus_tris(r_out: float, r_in: float, height: float, chamfer: float) -> np.ndarray:
     """Build chamfered flat ring / stencil from 8-ring closed loop."""
     _, _, phi = make_hex_and_angles(10.0)
@@ -212,6 +255,12 @@ def main():
             "01B_Bolacha_Lixa_M6.stl",
             make_puck_tris(bore_r=3.20, hex_af=10.30),
             "WindDragons Motor Socket Sander Puck M6 (OD58.4 Pilot23.0)",
+            (78.000, 78.000, 45.700),
+        ),
+        (
+            "01C_Bolacha_Lixa_BitHex_1_4.stl",
+            make_hex_bit_puck_tris(hex_af=6.60, socket_depth=14.00),
+            "WindDragons Motor Socket Sander Puck 1/4in Hex Bit (AF6.60)",
             (78.000, 78.000, 45.700),
         ),
         (
