@@ -74,9 +74,9 @@ function pollGlobalStatus() {
         }
       }
       if (data.version) {
-        const laf = data.version.lafvin || 'v2.1.26';
+        const laf = data.version.lafvin || 'v2.1.27';
         const c6 = data.version.c6 || '--';
-        const bun = data.version.bundle || 'v2.1.26';
+        const bun = data.version.bundle || 'v2.1.27';
 
         const navLaf = document.getElementById('navLafvinVer');
         if (navLaf) navLaf.innerText = 'Lafvin ' + laf;
