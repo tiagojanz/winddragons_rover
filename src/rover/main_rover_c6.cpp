@@ -81,6 +81,8 @@ static uint8_t ledStripCount = NUM_STROBE_LEDS;
 static uint8_t ledStripBrightPct = 100;
 static uint8_t buoyLightRole = BUOY_ROLE_NONE;
 static bool ledForceRefresh = false;
+static uint32_t bleStripFlashColor = 0;
+static uint32_t bleStripFlashUntilMs = 0;
 #endif
 
 // Hardware SPI FSPI para LoRa SX1278
@@ -289,7 +291,7 @@ void updateC6StatusLed(uint32_t now) {
   if (pct == 0) {
     activeRgb = 0;
   } else if (c6PreviewUntilMs > now) {
-    activeRgb = c6PreviewColor;
+    activeRgb = ((now / 125) % 2 == 0) ? c6PreviewColor : 0;
   } else {
     uint8_t modeIdx = (currentMotorStatus < 7) ? currentMotorStatus : 0;
     uint32_t modeCol = c6ModeColors[modeIdx];
@@ -317,6 +319,21 @@ void updateC6StatusLed(uint32_t now) {
       setRgbColor(r, g, b);
     }
   }
+}
+
+void updateBleBuoyAndCheckIns(uint32_t now);
+
+void triggerBleVisualFlash(uint32_t hexColor, uint32_t durationMs = 2500) {
+  uint32_t now = millis();
+  c6PreviewColor = hexColor;
+  c6PreviewUntilMs = now + durationMs;
+  c6LedForceRefresh = true;
+  updateC6StatusLed(now);
+#if defined(PIN_STROBE_LEDS) && (PIN_STROBE_LEDS >= 0)
+  bleStripFlashColor = hexColor;
+  bleStripFlashUntilMs = now + durationMs;
+  ledForceRefresh = true;
+#endif
 }
 
 #if defined(PIN_STROBE_LEDS) && (PIN_STROBE_LEDS >= 0)
@@ -594,6 +611,26 @@ void updateStrobeLeds(uint32_t now) {
     }
     renderNauticalAnimMask(NAV_ANIM_STROBE, now, nLeds, wasLit);
   }
+  // Prioridade 1.5: Flash visual temporário de ponte BLE (Relógio <-> Rover <-> Site)
+  else if (bleStripFlashUntilMs > now) {
+    static bool lastBleFlashOn = false;
+    bool flashOn = ((now / 125) % 2) == 0;
+    if (ledForceRefresh || flashOn != lastBleFlashOn || lastRenderedMode != LED_MODE_SOLID) {
+      lastBleFlashOn = flashOn;
+      wasLit = flashOn;
+      lastRenderedMode = LED_MODE_SOLID;
+      ledForceRefresh = false;
+      uint32_t c = flashOn
+                       ? strobeLeds.Color((bleStripFlashColor >> 16) & 0xFF,
+                                          (bleStripFlashColor >> 8) & 0xFF,
+                                          bleStripFlashColor & 0xFF)
+                       : 0;
+      for (uint16_t i = 0; i < nLeds; i++) {
+        strobeLeds.setPixelColor(i, c);
+      }
+      strobeLeds.show();
+    }
+  }
   // Prioridade 2: Modos de Teste e Sinalização Interativos
   else if (ledTestMode == LED_MODE_SOLID) {
     if (lastRenderedMode != LED_MODE_SOLID || ledForceRefresh || !wasLit) {
@@ -790,7 +827,7 @@ void updateBleBuoyAndCheckIns(uint32_t now) {
     }
 
     pkt.race_state = bleRaceState;
-    pkt.race_sec = timerActive ? bleRaceSec : 0xFFFF;
+    pkt.race_sec = bleRaceSec;
     pkt.battery_pct = battery.getPercentage();
     pkt.motor_anchor = static_cast<uint8_t>(
         ((currentMotorStatus & 0x0F) << 4) |
@@ -817,6 +854,10 @@ void updateBleBuoyAndCheckIns(uint32_t now) {
     interSerial.print(line);
 
     if (loraReady) {
+      static uint8_t roverCheckInSeq = 0;
+      if (++roverCheckInSeq == 0) {
+        roverCheckInSeq = 1;
+      }
       PacketRiderCheckIn loraCi;
       memset(&loraCi, 0, sizeof(loraCi));
       loraCi.magic = LORA_MAGIC_BYTE;
@@ -828,18 +869,27 @@ void updateBleBuoyAndCheckIns(uint32_t now) {
       loraCi.lng_deg7 = ci.lng_deg7;
       loraCi.speed_cm_s = ci.speed_cm_s;
       loraCi.flags_wp = ci.flags_wp;
+      loraCi.reserved[0] = roverCheckInSeq;
       loraCi.checksum = calculate_checksum(
           reinterpret_cast<const uint8_t *>(&loraCi),
           sizeof(loraCi) - sizeof(loraCi.checksum));
-      radio.standby();
-      radio.transmit(reinterpret_cast<uint8_t *>(&loraCi), sizeof(loraCi));
-      packetReceived = false;
-      radio.startReceive();
+      for (int txTry = 0; txTry < 2; txTry++) {
+        radio.standby();
+        radio.transmit(reinterpret_cast<uint8_t *>(&loraCi), sizeof(loraCi));
+        packetReceived = false;
+        radio.startReceive();
+        if (txTry == 0) {
+          delay(40);
+        }
+      }
     }
 
-    printLog("[BLE] Check-In rider=%lu wp=%u pass=%u spd=%.1fkt\n",
+    triggerBleVisualFlash((passType == WD_PASS_ACK) ? 0x10B981 : 0x00E5FF, 2500);
+
+    printLog("[BLE] %s rider=%lu wp=%u pass=%u (%s) val=%u\n",
+             (passType == WD_PASS_ACK) ? "ACK" : "Check-In",
              (unsigned long)ci.rider_id, wpIdx, passType,
-             (ci.speed_cm_s / 100.0f) * 1.94384f);
+             wd_ble_pass_type_label(passType), (unsigned)ci.speed_cm_s);
   }
 }
 
@@ -1109,6 +1159,61 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
                ledModeAnims[3], ledModeAnims[4], ledModeAnims[5],
                ledModeAnims[6]);
 #endif
+      break;
+    }
+    case ACTION_BLE_SIGNAL: { // 21: SITE -> BASE -> ROVER -> WATCH (BLE Beacon)
+      uint8_t sigState = (cmd->target_depth_cm <= WD_RACE_PING)
+                             ? static_cast<uint8_t>(cmd->target_depth_cm)
+                             : WD_RACE_IDLE;
+      uint16_t sigSec = cmd->duration_s;
+      if (sigState != WD_RACE_COUNTDOWN && sigState != WD_RACE_GO &&
+          sigSec == 0 && cmd->command_id != 0) {
+        sigSec = cmd->command_id;
+      }
+      bleRaceState = sigState;
+      bleRaceSec = sigSec;
+      if (cmd->target_lat_deg7 != 0) {
+        bleCircuitId = static_cast<uint16_t>(cmd->target_lat_deg7 & 0xFFFF);
+        uint8_t bSeq = static_cast<uint8_t>((cmd->target_lat_deg7 >> 16) & 0xFF);
+        if (bSeq > 0) {
+          bleBuoySeq = bSeq;
+        }
+      }
+      bleRaceLastTickMs = millis();
+      lastBleAdvUpdateMs = 0;
+      updateBleBuoyAndCheckIns(millis());
+
+      uint32_t sigColor = 0x06B6D4; // IDLE = Ciano
+      switch (sigState) {
+      case WD_RACE_PING:
+        sigColor = 0xEC4899; // Magenta
+        break;
+      case WD_RACE_COUNTDOWN:
+        sigColor = 0xF59E0B; // Âmbar
+        break;
+      case WD_RACE_GO:
+        sigColor = 0x10B981; // Verde
+        break;
+      case WD_RACE_AP:
+        sigColor = 0xF97316; // Laranja
+        break;
+      case WD_RACE_RECALL:
+        sigColor = 0xEAB308; // Amarelo
+        break;
+      case WD_RACE_ABORT:
+        sigColor = 0xEF4444; // Vermelho
+        break;
+      default:
+        break;
+      }
+      triggerBleVisualFlash(sigColor, 2800);
+
+      char sigLine[64];
+      snprintf(sigLine, sizeof(sigLine), "BLE_SIGNAL:%u:%u:%u\n", sigState,
+               sigSec, cmd->command_id);
+      interSerial.print(sigLine);
+      printLog("[C6 ROVER] ★ Sinal BLE %s (sec/id=%u, cmd=#%u) -> Relógio\n",
+               wd_ble_race_state_label(sigState), sigSec, cmd->command_id);
       break;
     }
     default:
@@ -2206,7 +2311,7 @@ void handleIncomingCommand(const char *cmdStr) {
     unsigned int rState = 0, rSec = 65535, cId = 0, bSeq = 0;
     int n = sscanf(cmdStr + 13, "%u:%u:%u:%u", &rState, &rSec, &cId, &bSeq);
     if (n >= 1) {
-      bleRaceState = static_cast<uint8_t>(rState <= WD_RACE_ABORT ? rState : 0);
+      bleRaceState = static_cast<uint8_t>(rState <= WD_RACE_PING ? rState : 0);
       if (n >= 2) {
         bleRaceSec = static_cast<uint16_t>(rSec <= 65535 ? rSec : 0xFFFF);
       }

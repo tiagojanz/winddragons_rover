@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ble_buoy_protocol.h"
 #include "config_common.h"
 #include "lora_protocol.h"
 #include "network_config.h"
@@ -878,7 +879,8 @@ public:
   }
 
   static bool isReliableTrackedAction(uint8_t action) {
-    return isModeOrNavAction(action) || action == ACTION_SET_HOME;
+    return isModeOrNavAction(action) || action == ACTION_SET_HOME ||
+           action == ACTION_BLE_SIGNAL;
   }
 
   void cancelPendingForRover(uint8_t roverId, bool onlyModeActions = false,
@@ -1007,6 +1009,67 @@ public:
     cmd.target_lat = 0;
     cmd.target_lng = 0;
     commandQueue.insert(commandQueue.begin(), cmd);
+  }
+
+  struct PendingWatchCheckIn {
+    uint8_t rover_id;
+    uint8_t buoy_role;
+    uint32_t rider_id;
+    int32_t lat_deg7;
+    int32_t lng_deg7;
+    uint16_t speed_cm_s;
+    uint8_t wp_idx;
+    uint8_t pass_type;
+    uint8_t event_seq;
+    int16_t rssi;
+    uint32_t rx_ms;
+  };
+
+  struct BleSignalNotice {
+    bool pending;
+    uint8_t rover_id;
+    uint16_t cmd_id;
+    uint8_t race_state;
+    uint16_t race_sec;
+  };
+
+  void pushWatchCheckIn(const PendingWatchCheckIn &ci) {
+    if (_watchCheckIns.size() >= 8) {
+      _watchCheckIns.erase(_watchCheckIns.begin());
+    }
+    _watchCheckIns.push_back(ci);
+  }
+
+  const std::vector<PendingWatchCheckIn> &getPendingWatchCheckIns() const {
+    return _watchCheckIns;
+  }
+
+  void ackSentWatchCheckIns(size_t count) {
+    if (count == 0)
+      return;
+    if (count >= _watchCheckIns.size()) {
+      _watchCheckIns.clear();
+    } else {
+      _watchCheckIns.erase(_watchCheckIns.begin(),
+                           _watchCheckIns.begin() + count);
+    }
+  }
+
+  void setBleSignalNotice(uint8_t roverId, uint16_t cmdId, uint8_t raceState,
+                          uint16_t raceSec) {
+    _bleSignalNotice.pending = true;
+    _bleSignalNotice.rover_id = roverId;
+    _bleSignalNotice.cmd_id = cmdId;
+    _bleSignalNotice.race_state = raceState;
+    _bleSignalNotice.race_sec = raceSec;
+  }
+
+  bool consumeBleSignalNotice(BleSignalNotice &out) {
+    if (!_bleSignalNotice.pending)
+      return false;
+    out = _bleSignalNotice;
+    _bleSignalNotice.pending = false;
+    return true;
   }
 
   // --- Zonas Interditas por Maré & Encaminhamento Seguro por Waypoints ---
@@ -2344,4 +2407,6 @@ private:
   uint32_t _noGoZonesRev;
   bool _needZonesSync;
   RoverActiveRoute _roverRoutes[MAX_FLEET_ROVERS];
+  std::vector<PendingWatchCheckIn> _watchCheckIns;
+  BleSignalNotice _bleSignalNotice = {false, 0, 0, 0, 0};
 };

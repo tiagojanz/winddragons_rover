@@ -27,8 +27,8 @@ Transmitido sem ligação dentro do PDU de Advertising padrão (`3B Flags + 28B 
 | `8` | `4` | `lng_deg7` | `int32` | Longitude atual × `10^7` |
 | `12` | `2` | `wind_dir_deg` | `uint16` | Direção do vento (`0..359°`, `0xFFFF`=inválido) |
 | `14` | `1` | `wind_kt_x2` | `uint8` | Velocidade do vento em passos de `0.5 kt` (`0xFF`=inválido) |
-| `15` | `1` | `race_state` | `uint8` | `0=IDLE`, `1=COUNTDOWN`, `2=GO`, `3=AP`, `4=RECALL`, `5=ABORT` |
-| `16` | `2` | `race_sec` | `uint16` | Segundos restantes/decorridos (`0xFFFF`=inativo) |
+| `15` | `1` | `race_state` | `uint8` | `0=IDLE`, `1=COUNTDOWN`, `2=GO`, `3=AP`, `4=RECALL`, `5=ABORT`, `6=PING` |
+| `16` | `2` | `race_sec` | `uint16` | Segundos restantes/decorridos (`COUNTDOWN`/`GO`), `cmd_id` (`PING`/`AP`/`RECALL`/`ABORT`/`IDLE`) ou `0xFFFF` se inativo |
 | `18` | `1` | `battery_pct` | `uint8` | Bateria do Rover (`0..100%`) |
 | `19` | `1` | `motor_anchor` | `uint8` | `[7:4]=MotorStatus (0..6)`, `[3:0]=AnchorStatus (0..3)` |
 | `20` | `2` | `circuit_id` | `uint16` | ID do circuito ativo (`0`=sem circuito) |
@@ -46,13 +46,14 @@ Quando o relógio deteta passagem física junto à boia (`RSSI >= -72 dBm`), lig
 | `1` | `4` | `rider_id` | `uint32` | Identificador / hash estável do atleta |
 | `5` | `4` | `lat_deg7` | `int32` | Latitude do relógio × `10^7` |
 | `9` | `4` | `lng_deg7` | `int32` | Longitude do relógio × `10^7` |
-| `13` | `2` | `speed_cm_s` | `uint16` | Velocidade do atleta em `cm/s` |
-| `15` | `1` | `flags_wp` | `uint8` | `[7:4]=wp_idx (0..15)`, `[3:0]=pass_type` (`0=PING, 1=START, 2=MARK, 3=FINISH`) |
+| `13` | `2` | `speed_cm_s` | `uint16` | Velocidade do atleta em `cm/s` (ou `ping_seq` / `ack_cmd_id` nos modos `PING`/`ACK`) |
+| `15` | `1` | `flags_wp` | `uint8` | `[7:4]=wp_idx` (ou `ping_seq&0x0F` / `rx_race_state`), `[3:0]=pass_type` (`0=PING, 1=START, 2=MARK, 3=FINISH, 4=ACK`) |
 
 ---
 
 ## 4. Encaminhamento no Rover & LoRa (`rover/include/lora_protocol.h`)
-- **UART (C6 → Master Lafvin)**: `BLE_CHECKIN:<riderId>:<buoyRole>:<speedCms>:<wpIdx>:<passType>`
+- **UART (C6 → Master Lafvin)**: `BLE_CHECKIN:<riderId>:<buoyRole>:<speedCms>:<wpIdx>:<passType>` e `BLE_SIGNAL:<state>:<sec>:<cmdId>`
 - **UART (Master → C6)**: `CMD:BLE_RACE:<state>:<sec>:<circuitId>:<seq>`
-- **LoRa 433 MHz (Rover → Base)**: `PacketRiderCheckIn` (`24 bytes`, `MSG_RIDER_CHECKIN = 0x60`) com o `magic = 0xD9` e checksum padrão.
+- **LoRa 433 MHz (Base → Rover)**: `PacketActionCommand` com `action = ACTION_BLE_SIGNAL (21)`
+- **LoRa 433 MHz (Rover → Base)**: `PacketRiderCheckIn` (`24 bytes`, `MSG_RIDER_CHECKIN = 0x60`) com o `magic = 0xD9`, `reserved[0]=event_seq` e checksum padrão.
 - **Gestão Wi-Fi / OTA**: o Coprocessador C6 desliga o BLE (`bleBuoy.stop()`) durante OTA por Wi-Fi e reativa automaticamente em caso de falha ou após reboot.

@@ -147,7 +147,7 @@ void updateC6StatusLed(uint32_t now) {
   if (activePct == 0) {
     activeHex = 0;
   } else if (c6PreviewUntilMs > now) {
-    activeHex = c6PreviewColor;
+    activeHex = blinkPhase ? c6PreviewColor : 0x000000;
   } else if (!loraReady) {
     // Estado 4: Falha LoRa / Erro RF (Pisca a 2 Hz)
     activeHex = blinkPhase ? c6ModeColors[4] : 0x000000;
@@ -343,6 +343,63 @@ bool readAndForwardLoRaTelemetry(uint32_t now, uint8_t *outRoverId = nullptr,
 
           sendLoraStatToMaster();
         }
+      } else if (len == (int)sizeof(PacketRiderCheckIn) &&
+                 buffer[0] == LORA_MAGIC_BYTE &&
+                 buffer[1] == MSG_RIDER_CHECKIN) {
+        PacketRiderCheckIn ciPkt;
+        memcpy(&ciPkt, buffer, sizeof(PacketRiderCheckIn));
+        uint16_t calc = calculate_checksum(
+            buffer, sizeof(PacketRiderCheckIn) - sizeof(ciPkt.checksum));
+        if (ciPkt.checksum == 0 || calc == ciPkt.checksum) {
+          float rssi = radio.getRSSI();
+          lastRxTelemMs = now;
+          lastRxRssi = rssi;
+          lastRxSnr = radio.getSNR();
+          registerHeardRover(ciPkt.rover_id, now);
+
+          // Deduplicar retransmissões LoRa 2x dentro de 2000ms
+          static uint8_t lastCiRover = 0;
+          static uint8_t lastCiSeq = 0;
+          static uint32_t lastCiRider = 0;
+          static uint16_t lastCiSpd = 0;
+          static uint8_t lastCiFlags = 0;
+          static uint32_t lastCiMs = 0;
+          bool isDup = (ciPkt.rover_id == lastCiRover &&
+                        ciPkt.reserved[0] != 0 &&
+                        ciPkt.reserved[0] == lastCiSeq &&
+                        ciPkt.rider_id == lastCiRider &&
+                        ciPkt.speed_cm_s == lastCiSpd &&
+                        ciPkt.flags_wp == lastCiFlags &&
+                        (now - lastCiMs) < 2000);
+          if (!isDup) {
+            lastCiRover = ciPkt.rover_id;
+            lastCiSeq = ciPkt.reserved[0];
+            lastCiRider = ciPkt.rider_id;
+            lastCiSpd = ciPkt.speed_cm_s;
+            lastCiFlags = ciPkt.flags_wp;
+            lastCiMs = now;
+
+            uint8_t passType = ciPkt.flags_wp & 0x0F;
+            c6PreviewColor = (passType == 4) ? 0x10B981 : 0x00E5FF;
+            c6PreviewUntilMs = now + 2500;
+            c6LedForceRefresh = true;
+
+            char ciLine[128];
+            snprintf(ciLine, sizeof(ciLine),
+                     "CHECKIN:%u:%u:%lu:%ld:%ld:%u:%u:%u:%d\n",
+                     ciPkt.rover_id, ciPkt.buoy_role,
+                     (unsigned long)ciPkt.rider_id, (long)ciPkt.lat_deg7,
+                     (long)ciPkt.lng_deg7, (unsigned)ciPkt.speed_cm_s,
+                     (unsigned)ciPkt.flags_wp, (unsigned)ciPkt.reserved[0],
+                     (int)lroundf(rssi));
+            interSerial.print(ciLine);
+            printLog("[BASE C6] <<< LoRa BLE Check-In Rover #%u | rider=%lu "
+                     "flags=0x%02X val=%u seq=%u RSSI=%.1f dBm\n",
+                     ciPkt.rover_id, (unsigned long)ciPkt.rider_id,
+                     (unsigned)ciPkt.flags_wp, (unsigned)ciPkt.speed_cm_s,
+                     (unsigned)ciPkt.reserved[0], rssi);
+          }
+        }
       }
     }
   }
@@ -514,6 +571,11 @@ void handleIncomingCommand(const char *cmdStr) {
 
         if (targetId != BROADCAST_ROVER_ID) {
           selectedRoverTarget = (uint8_t)targetId;
+        }
+        if (action == ACTION_BLE_SIGNAL) {
+          c6PreviewColor = 0xEC4899;
+          c6PreviewUntilMs = millis() + 2500;
+          c6LedForceRefresh = true;
         }
         int maxAttempts = (targetId == BROADCAST_ROVER_ID) ? 3 : 2;
         bool acked = false;

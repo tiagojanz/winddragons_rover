@@ -65,6 +65,16 @@ uint32_t lastUartPingTime = 0;
 uint32_t lastUartRxTime = 0;
 uint32_t motorTestStopAtMs = 0;
 char queuedWebCommand[256] = "NONE";
+uint32_t bleLafvinFlashUntilMs = 0;
+uint8_t bleLafvinFlashR = 0, bleLafvinFlashG = 0, bleLafvinFlashB = 0;
+
+void triggerRoverLafvinBleFlash(uint8_t r, uint8_t g, uint8_t b,
+                                uint32_t durationMs = 2500) {
+  bleLafvinFlashR = r;
+  bleLafvinFlashG = g;
+  bleLafvinFlashB = b;
+  bleLafvinFlashUntilMs = millis() + durationMs;
+}
 
 // Controlo do ecrã e botão de navegação
 volatile bool flagPageChange = false;
@@ -1798,6 +1808,105 @@ void loop() {
               gps.clearHome();
             }
           }
+        } else if (strncmp(rxBuf, "BLE_CHECKIN:", 12) == 0) {
+          lastUartRxTime = now;
+          unsigned long rdrId = 0;
+          unsigned int bRole = 0, spdCms = 0, wpIdx = 0, passType = 0;
+          if (sscanf(rxBuf + 12, "%lu:%u:%u:%u:%u", &rdrId, &bRole, &spdCms,
+                     &wpIdx, &passType) >= 4) {
+            char l1[44], l2[44];
+            if (passType == 0) {
+              snprintf(l1, sizeof(l1), "PING #%u | Rider %04lX", spdCms,
+                       rdrId & 0xFFFFUL);
+              snprintf(l2, sizeof(l2), "Encaminhado p/ Base (LoRa)");
+              roverDisplay.showBleBanner("RELOGIO -> ROVER -> BASE", l1, l2,
+                                         UI_CYAN, 4500);
+              triggerRoverLafvinBleFlash(0, 90, 120, 2500);
+            } else if (passType == 4) {
+              snprintf(l1, sizeof(l1), "ACK Cmd #%u (estado %u)", spdCms,
+                       wpIdx);
+              snprintf(l2, sizeof(l2), "Confirmacao p/ Base (LoRa)");
+              roverDisplay.showBleBanner("RELOGIO ACK -> ROVER -> BASE", l1,
+                                         l2, UI_GREEN, 4500);
+              triggerRoverLafvinBleFlash(0, 120, 40, 2500);
+            } else {
+              snprintf(l1, sizeof(l1), "WP %u | %.1f kt | Pass=%u", wpIdx,
+                       (spdCms / 100.0f) * 1.94384f, passType);
+              snprintf(l2, sizeof(l2), "Check-In p/ Base (LoRa)");
+              roverDisplay.showBleBanner("BLE CHECK-IN -> BASE", l1, l2,
+                                         UI_CYAN, 4500);
+              triggerRoverLafvinBleFlash(0, 90, 120, 2500);
+            }
+            forceDisplay = true;
+            printLog("[LAFVIN ROVER] ★ %s\n", rxBuf);
+          }
+        } else if (strncmp(rxBuf, "BLE_SIGNAL:", 11) == 0) {
+          lastUartRxTime = now;
+          unsigned int rState = 0, rSec = 0, cmdId = 0;
+          if (sscanf(rxBuf + 11, "%u:%u:%u", &rState, &rSec, &cmdId) >= 1) {
+            const char *lbl = "IDLE";
+            uint16_t col = UI_CYAN;
+            uint8_t lr = 0, lg = 90, lb = 120;
+            switch (rState) {
+            case 6:
+              lbl = "PING";
+              col = UI_MAGENTA;
+              lr = 120;
+              lg = 0;
+              lb = 100;
+              break;
+            case 1:
+              lbl = "COUNTDOWN";
+              col = UI_YELLOW;
+              lr = 120;
+              lg = 80;
+              lb = 0;
+              break;
+            case 2:
+              lbl = "GO";
+              col = UI_GREEN;
+              lr = 0;
+              lg = 120;
+              lb = 30;
+              break;
+            case 3:
+              lbl = "AP";
+              col = UI_ORANGE;
+              lr = 120;
+              lg = 50;
+              lb = 0;
+              break;
+            case 4:
+              lbl = "RECALL";
+              col = UI_YELLOW;
+              lr = 120;
+              lg = 100;
+              lb = 0;
+              break;
+            case 5:
+              lbl = "ABORT";
+              col = UI_RED;
+              lr = 130;
+              lg = 0;
+              lb = 0;
+              break;
+            default:
+              break;
+            }
+            char l1[44], l2[44];
+            if (rState == 1 || rState == 2) {
+              snprintf(l1, sizeof(l1), "SINAL: %s (%us)", lbl, rSec);
+            } else {
+              snprintf(l1, sizeof(l1), "SINAL: %s (#%u)", lbl, cmdId);
+            }
+            snprintf(l2, sizeof(l2), "A emitir BLE 0x5744 p/ Relogio");
+            roverDisplay.showBleBanner("SITE -> ROVER -> RELOGIO", l1, l2, col,
+                                       4500);
+            triggerRoverLafvinBleFlash(lr, lg, lb, 2800);
+            forceDisplay = true;
+            printLog("[LAFVIN ROVER] ★ BLE Signal Site->Relogio: %s (#%u)\n",
+                     lbl, cmdId);
+          }
         } else {
           lastUartRxTime = now;
           webConsole.logf("[C6] %s", rxBuf);
@@ -1842,25 +1951,36 @@ void loop() {
   // 5b. Atualizar LED NeoPixel onboard (GPIO 8) conforme modo e intensidade C6
   static uint32_t lastLafvinLedHash = 0xFFFFFFFFUL;
   static uint32_t lastLafvinLedPushMs = 0;
-  uint8_t c6Brt = roverConfig.getC6LedBrightness();
-  uint8_t mIdx = (currentMotorStatus < 7) ? currentMotorStatus : 0;
-  bool blinkOff =
-      (currentMotorStatus == MOTOR_FAILSAFE) && ((now % 500) >= 250);
-  String mHex = roverConfig.getC6ModeColor(mIdx);
-  uint32_t mHexNum = (mHex.length() >= 7)
-                         ? (uint32_t)strtoul(mHex.c_str() + 1, nullptr, 16)
-                         : 0;
-  uint32_t curLedHash = ((uint32_t)mIdx << 28) ^ ((uint32_t)c6Brt << 20) ^
-                        ((uint32_t)(blinkOff ? 1 : 0) << 19) ^ mHexNum;
-  if (curLedHash != lastLafvinLedHash || (now - lastLafvinLedPushMs >= 500)) {
-    lastLafvinLedHash = curLedHash;
-    lastLafvinLedPushMs = now;
-    if (c6Brt == 0 || blinkOff) {
-      setRgbColor(0, 0, 0);
-    } else {
-      uint8_t r = 0, g = 0, b = 0;
-      roverConfig.getScaledC6ModeColorRgb(mIdx, r, g, b);
-      setRgbColor(r, g, b);
+  if (bleLafvinFlashUntilMs > now) {
+    static bool lastBleBlink = false;
+    bool blinkOn = ((now / 125) % 2) == 0;
+    if (blinkOn != lastBleBlink || lastLafvinLedHash != 0xEEEEEEEEUL) {
+      lastBleBlink = blinkOn;
+      lastLafvinLedHash = 0xEEEEEEEEUL;
+      setRgbColor(blinkOn ? bleLafvinFlashR : 0, blinkOn ? bleLafvinFlashG : 0,
+                  blinkOn ? bleLafvinFlashB : 0);
+    }
+  } else {
+    uint8_t c6Brt = roverConfig.getC6LedBrightness();
+    uint8_t mIdx = (currentMotorStatus < 7) ? currentMotorStatus : 0;
+    bool blinkOff =
+        (currentMotorStatus == MOTOR_FAILSAFE) && ((now % 500) >= 250);
+    String mHex = roverConfig.getC6ModeColor(mIdx);
+    uint32_t mHexNum = (mHex.length() >= 7)
+                           ? (uint32_t)strtoul(mHex.c_str() + 1, nullptr, 16)
+                           : 0;
+    uint32_t curLedHash = ((uint32_t)mIdx << 28) ^ ((uint32_t)c6Brt << 20) ^
+                          ((uint32_t)(blinkOff ? 1 : 0) << 19) ^ mHexNum;
+    if (curLedHash != lastLafvinLedHash || (now - lastLafvinLedPushMs >= 500)) {
+      lastLafvinLedHash = curLedHash;
+      lastLafvinLedPushMs = now;
+      if (c6Brt == 0 || blinkOff) {
+        setRgbColor(0, 0, 0);
+      } else {
+        uint8_t r = 0, g = 0, b = 0;
+        roverConfig.getScaledC6ModeColorRgb(mIdx, r, g, b);
+        setRgbColor(r, g, b);
+      }
     }
   }
 

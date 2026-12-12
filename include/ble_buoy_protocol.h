@@ -25,15 +25,53 @@ enum WdBleRaceState : uint8_t {
   WD_RACE_GO = 2,
   WD_RACE_AP = 3,
   WD_RACE_RECALL = 4,
-  WD_RACE_ABORT = 5
+  WD_RACE_ABORT = 5,
+  WD_RACE_PING = 6
 };
 
 enum WdBlePassType : uint8_t {
   WD_PASS_PING = 0,
   WD_PASS_START = 1,
   WD_PASS_MARK = 2,
-  WD_PASS_FINISH = 3
+  WD_PASS_FINISH = 3,
+  WD_PASS_ACK = 4
 };
+
+inline const char *wd_ble_race_state_label(uint8_t st) {
+  switch (st) {
+  case WD_RACE_COUNTDOWN:
+    return "COUNTDOWN";
+  case WD_RACE_GO:
+    return "GO";
+  case WD_RACE_AP:
+    return "AP";
+  case WD_RACE_RECALL:
+    return "RECALL";
+  case WD_RACE_ABORT:
+    return "ABORT";
+  case WD_RACE_PING:
+    return "PING";
+  case WD_RACE_IDLE:
+  default:
+    return "IDLE";
+  }
+}
+
+inline const char *wd_ble_pass_type_label(uint8_t pt) {
+  switch (pt) {
+  case WD_PASS_START:
+    return "START";
+  case WD_PASS_MARK:
+    return "MARK";
+  case WD_PASS_FINISH:
+    return "FINISH";
+  case WD_PASS_ACK:
+    return "ACK";
+  case WD_PASS_PING:
+  default:
+    return "PING";
+  }
+}
 
 // -------------------------------------------------------------------------
 // 1. Buoy -> Watch Broadcast Beacon Payload (24 bytes, Little-Endian)

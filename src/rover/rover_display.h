@@ -171,12 +171,16 @@ public:
         _navWizStep(0),
         _navWizStartMs(0), _navWizLastSampleMs(0), _navWizTrackCount(0),
         _navWizRunId(0), _navWizSdSaved(false), _navWizRecommendedOffset(0.0f),
-        _navWizOverallPass(false) {
+        _navWizOverallPass(false), _bleBannerColor(UI_CYAN),
+        _bleBannerUntilMs(0) {
     strncpy(_c6Version, "--", sizeof(_c6Version));
     strncpy(_battMahBuf, "3000", sizeof(_battMahBuf));
     _wifiTargetSsid[0] = '\0';
     _wifiPassBuf[0] = '\0';
     _feedbackMsg[0] = '\0';
+    _bleBannerTitle[0] = '\0';
+    _bleBannerLine1[0] = '\0';
+    _bleBannerLine2[0] = '\0';
     _navWizDiagLine1[0] = '\0';
     _navWizDiagLine2[0] = '\0';
     _navWizSdPath[0] = '\0';
@@ -342,6 +346,8 @@ public:
       canvas->setCursor(114, y);
       canvas->print(_bootLogs[idx].text);
     }
+
+    renderBleBannerOverlay();
 
     display.drawPixelBuffer(0, 0, LCD_WIDTH - 1, LCD_HEIGHT - 1,
                             canvas->getFramebuffer());
@@ -1401,6 +1407,31 @@ public:
     lastRender = 0;
   }
 
+  void showBleBanner(const char *title, const char *line1, const char *line2,
+                     uint16_t accentColor = UI_CYAN, uint32_t durationMs = 4500) {
+    if (title) {
+      strncpy(_bleBannerTitle, title, sizeof(_bleBannerTitle) - 1);
+      _bleBannerTitle[sizeof(_bleBannerTitle) - 1] = '\0';
+    } else {
+      _bleBannerTitle[0] = '\0';
+    }
+    if (line1) {
+      strncpy(_bleBannerLine1, line1, sizeof(_bleBannerLine1) - 1);
+      _bleBannerLine1[sizeof(_bleBannerLine1) - 1] = '\0';
+    } else {
+      _bleBannerLine1[0] = '\0';
+    }
+    if (line2) {
+      strncpy(_bleBannerLine2, line2, sizeof(_bleBannerLine2) - 1);
+      _bleBannerLine2[sizeof(_bleBannerLine2) - 1] = '\0';
+    } else {
+      _bleBannerLine2[0] = '\0';
+    }
+    _bleBannerColor = accentColor;
+    _bleBannerUntilMs = millis() + durationMs;
+    lastRender = 0;
+  }
+
   // =========================================================================
   // ATUALIZAÇÃO GERAL DO ECRÃ EM RUNTIME
   // =========================================================================
@@ -1423,6 +1454,11 @@ public:
     if (_feedbackUntilMs > 0 && now > _feedbackUntilMs) {
       _feedbackMsg[0] = '\0';
       _feedbackUntilMs = 0;
+      force = true;
+    }
+    if (_bleBannerUntilMs > 0 && now > _bleBannerUntilMs) {
+      _bleBannerUntilMs = 0;
+      _bleBannerTitle[0] = '\0';
       force = true;
     }
 
@@ -1536,6 +1572,8 @@ public:
         break;
       }
     }
+
+    renderBleBannerOverlay();
 
     display.drawPixelBuffer(0, 0, LCD_WIDTH - 1, LCD_HEIGHT - 1,
                             canvas->getFramebuffer());
@@ -1755,6 +1793,8 @@ public:
       canvas->setCursor(10, 156);
       canvas->print("! ATENCAO: NAO DESLIGAR A ALIMENTACAO !");
     }
+
+    renderBleBannerOverlay();
 
     display.drawPixelBuffer(0, 0, LCD_WIDTH - 1, LCD_HEIGHT - 1,
                             canvas->getFramebuffer());
@@ -4928,6 +4968,31 @@ private:
     }
   }
 
+  void renderBleBannerOverlay() {
+    if (!canvas || _bleBannerUntilMs == 0 || millis() > _bleBannerUntilMs) {
+      return;
+    }
+    const int bx = 10, by = 104, bw = 300, bh = 62;
+    canvas->fillRect(bx - 2, by - 2, bw + 4, bh + 4, UI_BLACK);
+    canvas->fillRect(bx, by, bw, bh, UI_PANEL_BG);
+    canvas->drawRect(bx, by, bw, bh, _bleBannerColor);
+    canvas->drawRect(bx + 1, by + 1, bw - 2, bh - 2, _bleBannerColor);
+
+    canvas->fillRect(bx + 2, by + 2, bw - 4, 16, _bleBannerColor);
+    canvas->setTextSize(1);
+    canvas->setTextColor(UI_BLACK);
+    canvas->setCursor(bx + 8, by + 6);
+    canvas->print(_bleBannerTitle);
+
+    canvas->setTextColor(UI_WHITE);
+    canvas->setCursor(bx + 8, by + 25);
+    canvas->print(_bleBannerLine1);
+
+    canvas->setTextColor(UI_CYAN);
+    canvas->setCursor(bx + 8, by + 42);
+    canvas->print(_bleBannerLine2);
+  }
+
   ST7789Display display;
   Arduino_Canvas *canvas;
   RoverScreenPage currentPage;
@@ -5008,4 +5073,9 @@ private:
   char _navWizDiagLine2[56];
   char _navWizSdPath[32];
   String _navWizLastReport;
+  char _bleBannerTitle[36];
+  char _bleBannerLine1[44];
+  char _bleBannerLine2[44];
+  uint16_t _bleBannerColor;
+  uint32_t _bleBannerUntilMs;
 };

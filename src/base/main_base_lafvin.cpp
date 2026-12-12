@@ -58,6 +58,17 @@ uint8_t joyNeutralStopCount = 0;
 volatile bool flagPageChange = false;
 volatile uint32_t lastBtnPressTime = 0;
 
+uint32_t baseBleFlashUntilMs = 0;
+uint8_t baseBleFlashR = 0, baseBleFlashG = 0, baseBleFlashB = 0;
+
+void triggerBaseBleFlash(uint8_t r, uint8_t g, uint8_t b,
+                         uint32_t durationMs = 2500) {
+  baseBleFlashR = r;
+  baseBleFlashG = g;
+  baseBleFlashB = b;
+  baseBleFlashUntilMs = millis() + durationMs;
+}
+
 void IRAM_ATTR isrBootButton() {
   uint32_t now = millis();
   if (now - lastBtnPressTime > 200) {
@@ -453,6 +464,50 @@ void handleUartFromC6() {
             baseLoraDiag.snr = snr;
             baseLoraDiag.isPolling = (isPoll != 0);
             loraReady = baseLoraDiag.hwReady;
+          }
+        } else if (strncmp(rxBuf, "CHECKIN:", 8) == 0) {
+          unsigned int rvId = 0, bRole = 0, spdCms = 0, flagsWp = 0, evtSeq = 0;
+          unsigned long rdrId = 0;
+          long lat7 = 0, lng7 = 0;
+          int rssi = 0;
+          if (sscanf(rxBuf + 8, "%u:%u:%lu:%ld:%ld:%u:%u:%u:%d", &rvId, &bRole,
+                     &rdrId, &lat7, &lng7, &spdCms, &flagsWp, &evtSeq,
+                     &rssi) >= 7) {
+            FleetManager::PendingWatchCheckIn ci;
+            ci.rover_id = static_cast<uint8_t>(rvId);
+            ci.buoy_role = static_cast<uint8_t>(bRole);
+            ci.rider_id = static_cast<uint32_t>(rdrId);
+            ci.lat_deg7 = static_cast<int32_t>(lat7);
+            ci.lng_deg7 = static_cast<int32_t>(lng7);
+            ci.speed_cm_s = static_cast<uint16_t>(spdCms);
+            ci.wp_idx = static_cast<uint8_t>((flagsWp >> 4) & 0x0F);
+            ci.pass_type = static_cast<uint8_t>(flagsWp & 0x0F);
+            ci.event_seq = static_cast<uint8_t>(evtSeq);
+            ci.rssi = static_cast<int16_t>(rssi);
+            ci.rx_ms = now;
+            fleet.pushWatchCheckIn(ci);
+            network.triggerImmediateSync();
+
+            char title[36], l1[44], l2[44];
+            if (ci.pass_type == WD_PASS_ACK) {
+              snprintf(title, sizeof(title), "ACK RELOGIO -> BASE -> SITE");
+              snprintf(l1, sizeof(l1), "Rover #%u | Cmd #%u (%s)", rvId,
+                       ci.speed_cm_s, wd_ble_race_state_label(ci.wp_idx));
+              snprintf(l2, sizeof(l2), "A enviar confirmacao ao Site...");
+              display.showBleBanner(title, l1, l2, UI_GREEN, 4000);
+              triggerBaseBleFlash(0, 120, 40, 2500);
+            } else {
+              snprintf(title, sizeof(title), "RELOGIO -> ROVER #%u -> SITE",
+                       rvId);
+              snprintf(l1, sizeof(l1), "%s #%u | Rider %04lX",
+                       wd_ble_pass_type_label(ci.pass_type), ci.speed_cm_s,
+                       rdrId & 0xFFFFUL);
+              snprintf(l2, sizeof(l2), "A enviar p/ Site (HTTPS)...");
+              display.showBleBanner(title, l1, l2, UI_CYAN, 4000);
+              triggerBaseBleFlash(0, 90, 120, 2500);
+            }
+            printLog("[BASE LAFVIN] ★ Check-In BLE -> Site: Rover #%u %s val=%u\n",
+                     rvId, wd_ble_pass_type_label(ci.pass_type), spdCms);
           }
         } else if (strncmp(rxBuf, "PONG:", 5) == 0) {
           loraReady = true;
@@ -1462,6 +1517,56 @@ void loop() {
   // 6. Atualizar WiFi & Sincronização Cloud
   network.update();
 
+  if (network.consumeDeliveredCheckInCount() > 0) {
+    display.showBleBanner("SITE CONFIRMOU (HTTP 200)",
+                          "Relogio -> Rover -> Base -> Site",
+                          "Evento entregue no Portal!", UI_GREEN, 3800);
+    triggerBaseBleFlash(0, 130, 40, 2000);
+    forceDisplay = true;
+  }
+
+  FleetManager::BleSignalNotice sigNotice;
+  if (fleet.consumeBleSignalNotice(sigNotice)) {
+    char l1[44], l2[44];
+    const char *lbl = wd_ble_race_state_label(sigNotice.race_state);
+    if (sigNotice.race_state == WD_RACE_COUNTDOWN ||
+        sigNotice.race_state == WD_RACE_GO) {
+      snprintf(l1, sizeof(l1), "SINAL: %s (%us) -> R#%u", lbl,
+               sigNotice.race_sec, sigNotice.rover_id);
+    } else {
+      snprintf(l1, sizeof(l1), "SINAL: %s (#%u) -> R#%u", lbl, sigNotice.cmd_id,
+               sigNotice.rover_id);
+    }
+    snprintf(l2, sizeof(l2), "A transmitir LoRa -> BLE Relogio");
+    uint16_t col = UI_MAGENTA;
+    uint8_t lr = 120, lg = 0, lb = 100;
+    if (sigNotice.race_state == WD_RACE_GO) {
+      col = UI_GREEN;
+      lr = 0;
+      lg = 120;
+      lb = 30;
+    } else if (sigNotice.race_state == WD_RACE_COUNTDOWN) {
+      col = UI_YELLOW;
+      lr = 120;
+      lg = 80;
+      lb = 0;
+    } else if (sigNotice.race_state == WD_RACE_AP) {
+      col = UI_ORANGE;
+      lr = 120;
+      lg = 50;
+      lb = 0;
+    } else if (sigNotice.race_state == WD_RACE_ABORT ||
+               sigNotice.race_state == WD_RACE_RECALL) {
+      col = UI_RED;
+      lr = 130;
+      lg = 0;
+      lb = 0;
+    }
+    display.showBleBanner("SITE -> BASE -> ROVER", l1, l2, col, 4500);
+    triggerBaseBleFlash(lr, lg, lb, 2500);
+    forceDisplay = true;
+  }
+
   // 7. Atualizar estado online/offline dos rovers
   fleet.checkOnlineStatus();
 
@@ -1484,20 +1589,31 @@ void loop() {
   // configuração C6 LED
   static uint32_t lastLedSyncHash = 0xFFFFFFFF;
   static uint32_t lastLedPushMs = 0;
-  BaseOperationState curOp = fleet.getOperationState();
-  uint8_t brt = fleet.getC6LedBrightness();
-  String curHex = fleet.getC6ModeColor(static_cast<uint8_t>(curOp));
-  uint32_t hexNum = (curHex.length() >= 7)
-                        ? (uint32_t)strtoul(curHex.c_str() + 1, nullptr, 16)
-                        : 0;
-  uint32_t curHash = (static_cast<uint32_t>(curOp) << 28) ^
-                     (static_cast<uint32_t>(brt) << 20) ^ hexNum;
-  if (curHash != lastLedSyncHash || (now - lastLedPushMs >= 500)) {
-    lastLedSyncHash = curHash;
-    lastLedPushMs = now;
-    uint8_t r = 0, g = 0, b = 0;
-    fleet.getScaledModeColorRgb(static_cast<uint8_t>(curOp), r, g, b);
-    setRgbColor(r, g, b);
+  if (baseBleFlashUntilMs > now) {
+    static bool lastBaseBleBlink = false;
+    bool blinkOn = ((now / 125) % 2) == 0;
+    if (blinkOn != lastBaseBleBlink || lastLedSyncHash != 0xEEEEEEEEUL) {
+      lastBaseBleBlink = blinkOn;
+      lastLedSyncHash = 0xEEEEEEEEUL;
+      setRgbColor(blinkOn ? baseBleFlashR : 0, blinkOn ? baseBleFlashG : 0,
+                  blinkOn ? baseBleFlashB : 0);
+    }
+  } else {
+    BaseOperationState curOp = fleet.getOperationState();
+    uint8_t brt = fleet.getC6LedBrightness();
+    String curHex = fleet.getC6ModeColor(static_cast<uint8_t>(curOp));
+    uint32_t hexNum = (curHex.length() >= 7)
+                          ? (uint32_t)strtoul(curHex.c_str() + 1, nullptr, 16)
+                          : 0;
+    uint32_t curHash = (static_cast<uint32_t>(curOp) << 28) ^
+                       (static_cast<uint32_t>(brt) << 20) ^ hexNum;
+    if (curHash != lastLedSyncHash || (now - lastLedPushMs >= 500)) {
+      lastLedSyncHash = curHash;
+      lastLedPushMs = now;
+      uint8_t r = 0, g = 0, b = 0;
+      fleet.getScaledModeColorRgb(static_cast<uint8_t>(curOp), r, g, b);
+      setRgbColor(r, g, b);
+    }
   }
 
   // 10. Diagnóstico em Tempo Real do Pinout do Joystick via USB Serial

@@ -106,11 +106,15 @@ public:
         _wifiOrderSavedStartMs(0), _wifiOrderSavedDurationMs(1200),
         _wifiKbRow(0), _wifiKbCol(0), _wifiKbMode(0), _wifiTextCursorPos(0),
         _wifiConfig(nullptr), _controlExitPromptActive(false),
-        _controlExitCursorIdx(0), _bootHoldPct(0), _feedbackUntilMs(0) {
+        _controlExitCursorIdx(0), _bootHoldPct(0), _feedbackUntilMs(0),
+        _bleBannerColor(UI_CYAN), _bleBannerUntilMs(0) {
     strncpy(_c6Version, "Desconhecido", sizeof(_c6Version));
     _feedbackMsg[0] = '\0';
     _wifiTargetSsid[0] = '\0';
     _wifiPassBuf[0] = '\0';
+    _bleBannerTitle[0] = '\0';
+    _bleBannerLine1[0] = '\0';
+    _bleBannerLine2[0] = '\0';
   }
 
   void begin(uint8_t initialBrightness = 85) {
@@ -249,6 +253,8 @@ public:
       canvas->setCursor(114, y);
       canvas->print(_bootLogs[idx].text);
     }
+
+    renderBleBannerOverlay();
 
     display.drawPixelBuffer(0, 0, LCD_WIDTH - 1, LCD_HEIGHT - 1,
                             canvas->getFramebuffer());
@@ -650,6 +656,31 @@ public:
     lastRender = 0;
   }
 
+  void showBleBanner(const char *title, const char *line1, const char *line2,
+                     uint16_t accentColor = UI_CYAN, uint32_t durationMs = 4500) {
+    if (title) {
+      strncpy(_bleBannerTitle, title, sizeof(_bleBannerTitle) - 1);
+      _bleBannerTitle[sizeof(_bleBannerTitle) - 1] = '\0';
+    } else {
+      _bleBannerTitle[0] = '\0';
+    }
+    if (line1) {
+      strncpy(_bleBannerLine1, line1, sizeof(_bleBannerLine1) - 1);
+      _bleBannerLine1[sizeof(_bleBannerLine1) - 1] = '\0';
+    } else {
+      _bleBannerLine1[0] = '\0';
+    }
+    if (line2) {
+      strncpy(_bleBannerLine2, line2, sizeof(_bleBannerLine2) - 1);
+      _bleBannerLine2[sizeof(_bleBannerLine2) - 1] = '\0';
+    } else {
+      _bleBannerLine2[0] = '\0';
+    }
+    _bleBannerColor = accentColor;
+    _bleBannerUntilMs = millis() + durationMs;
+    lastRender = 0;
+  }
+
   // =========================================================================
   // ATUALIZAÇÃO GERAL DO ECRÃ EM RUNTIME
   // =========================================================================
@@ -671,6 +702,11 @@ public:
     if (_feedbackUntilMs > 0 && now > _feedbackUntilMs) {
       _feedbackMsg[0] = '\0';
       _feedbackUntilMs = 0;
+      force = true;
+    }
+    if (_bleBannerUntilMs > 0 && now > _bleBannerUntilMs) {
+      _bleBannerUntilMs = 0;
+      _bleBannerTitle[0] = '\0';
       force = true;
     }
 
@@ -774,6 +810,8 @@ public:
         break;
       }
     }
+
+    renderBleBannerOverlay();
 
     display.drawPixelBuffer(0, 0, LCD_WIDTH - 1, LCD_HEIGHT - 1,
                             canvas->getFramebuffer());
@@ -3612,6 +3650,8 @@ public:
       canvas->print("! ATENCAO: NAO DESLIGAR A ALIMENTACAO !");
     }
 
+    renderBleBannerOverlay();
+
     display.drawPixelBuffer(0, 0, LCD_WIDTH - 1, LCD_HEIGHT - 1,
                             canvas->getFramebuffer());
   }
@@ -3635,6 +3675,31 @@ public:
   const char *getC6Version() const { return _c6Version; }
 
 private:
+  void renderBleBannerOverlay() {
+    if (!canvas || _bleBannerUntilMs == 0 || millis() > _bleBannerUntilMs) {
+      return;
+    }
+    const int bx = 10, by = 104, bw = 300, bh = 62;
+    canvas->fillRect(bx - 2, by - 2, bw + 4, bh + 4, UI_BLACK);
+    canvas->fillRect(bx, by, bw, bh, UI_PANEL_BG);
+    canvas->drawRect(bx, by, bw, bh, _bleBannerColor);
+    canvas->drawRect(bx + 1, by + 1, bw - 2, bh - 2, _bleBannerColor);
+
+    canvas->fillRect(bx + 2, by + 2, bw - 4, 16, _bleBannerColor);
+    canvas->setTextSize(1);
+    canvas->setTextColor(UI_BLACK);
+    canvas->setCursor(bx + 8, by + 6);
+    canvas->print(_bleBannerTitle);
+
+    canvas->setTextColor(UI_WHITE);
+    canvas->setCursor(bx + 8, by + 25);
+    canvas->print(_bleBannerLine1);
+
+    canvas->setTextColor(UI_CYAN);
+    canvas->setCursor(bx + 8, by + 42);
+    canvas->print(_bleBannerLine2);
+  }
+
   ST7789Display display;
   Arduino_Canvas *canvas;
   BaseScreenPage currentPage;
@@ -3682,4 +3747,9 @@ private:
   // Feedback temporário na barra inferior
   char _feedbackMsg[40];
   uint32_t _feedbackUntilMs;
+  char _bleBannerTitle[36];
+  char _bleBannerLine1[44];
+  char _bleBannerLine2[44];
+  uint16_t _bleBannerColor;
+  uint32_t _bleBannerUntilMs;
 };

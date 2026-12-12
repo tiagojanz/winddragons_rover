@@ -66,8 +66,12 @@ enum CloudAction : uint8_t {
   ACTION_SET_HOME =
       19, // Set Rover Home / RTL coordinates (current GPS or target_lat/lng)
   ACTION_SET_LED_ANIMS =
-      20 // Set per-mode Nautical Animation bitmasks (packed in target_lat/lng
-         // or single mode in target_depth_cm/duration_s)
+      20, // Set per-mode Nautical Animation bitmasks (packed in target_lat/lng
+          // or single mode in target_depth_cm/duration_s)
+  ACTION_BLE_SIGNAL =
+      21 // Broadcast regatta/ping signal over BLE WdBleBeaconV1
+         // (target_depth_cm=race_state, duration_s=race_sec/cmd_id,
+         // target_lat_deg7=(buoy_seq<<16)|circuit_id)
 };
 
 // Bitmask de Animação e Sinalização Náutica (Fita WS2812B - GPIO 19)
@@ -295,7 +299,7 @@ struct __attribute__((packed)) PacketRiderCheckIn {
   int32_t lng_deg7;    // Watch Longitude * 1e7
   uint16_t speed_cm_s; // Watch speed in cm/s
   uint8_t flags_wp;    // [7:4]=wp_idx, [3:0]=WdBlePassType
-  uint8_t reserved[3]; // Zero padding
+  uint8_t reserved[3]; // reserved[0]=rover event_seq (1..255) for LoRa dedup
   uint16_t checksum;
 };
 
@@ -370,6 +374,8 @@ inline const char *get_action_str(uint8_t action) {
     return "SET_RTL";
   case ACTION_SET_LED_ANIMS:
     return "SET_LED_ANIMS";
+  case ACTION_BLE_SIGNAL:
+    return "BLE_SIGNAL";
   default:
     return "NONE";
   }

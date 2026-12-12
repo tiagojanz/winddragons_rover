@@ -34,6 +34,11 @@ public:
   const String &getLastResponseJson() const { return lastResponseJson; }
   const String &getLastRequestJson() const { return lastRequestJson; }
   uint32_t getLastResponseMs() const { return lastResponseMs; }
+  size_t consumeDeliveredCheckInCount() {
+    size_t c = lastDeliveredCheckInCount;
+    lastDeliveredCheckInCount = 0;
+    return c;
+  }
   void triggerImmediateSync() {
     lastSyncTime = 0;
     consecutiveFails = 0;
@@ -78,8 +83,10 @@ private:
 
     // 1. Construir requestBody num bloco isolado para libertar o JsonDocument
     // antes do handshake TLS
+    const auto &pendingCi = fleetManager.getPendingWatchCheckIns();
+    size_t sentCiCount = pendingCi.size();
     String requestBody;
-    requestBody.reserve(768);
+    requestBody.reserve(sentCiCount > 0 ? 1280 : 768);
     {
       JsonDocument doc;
       doc["station_id"] = macStr;
@@ -148,6 +155,27 @@ private:
         }
       }
       doc["rovers_count"] = onlineCount;
+
+      if (sentCiCount > 0) {
+        JsonArray ciArr = doc["watch_checkins"].to<JsonArray>();
+        for (const auto &ci : pendingCi) {
+          JsonObject ciObj = ciArr.add<JsonObject>();
+          ciObj["rover_id"] = ci.rover_id;
+          const FleetRover *rv = fleetManager.getRoverById(ci.rover_id);
+          if (rv && rv->code[0] != '\0') {
+            ciObj["rover_code"] = rv->code;
+          }
+          ciObj["buoy_role"] = ci.buoy_role;
+          ciObj["rider_id"] = ci.rider_id;
+          ciObj["lat"] = serialized(String(ci.lat_deg7 / 10000000.0, 6));
+          ciObj["lng"] = serialized(String(ci.lng_deg7 / 10000000.0, 6));
+          ciObj["speed_cm_s"] = ci.speed_cm_s;
+          ciObj["wp_idx"] = ci.wp_idx;
+          ciObj["pass_type"] = ci.pass_type;
+          ciObj["event_seq"] = ci.event_seq;
+          ciObj["rssi"] = ci.rssi;
+        }
+      }
 
       serializeJson(doc, requestBody);
     }
@@ -225,6 +253,10 @@ private:
       syncSuccess = true;
       successCount++;
       consecutiveFails = 0;
+      if (sentCiCount > 0) {
+        fleetManager.ackSentWatchCheckIns(sentCiCount);
+        lastDeliveredCheckInCount += sentCiCount;
+      }
       printFullJsonToSerial("[CLOUD] Resposta Portal: ", responsePayload);
       parseCloudResponse(responsePayload);
       if (successCount % 5 == 1) {
@@ -447,8 +479,15 @@ private:
     double targetLat = c["target_lat"] | 0.0;
     double targetLng = c["target_lng"] | 0.0;
 
-    uint8_t roverId =
-        c["rover_id"] | fleetManager.resolveRoverCodeToId(roverCode);
+    uint8_t roverId = c["rover_id"] | 0;
+    if (roverId == 0 || fleetManager.getRoverById(roverId) == nullptr) {
+      uint8_t resolved = fleetManager.resolveRoverCodeToId(roverCode);
+      if (resolved > 0) {
+        roverId = resolved;
+      } else if (roverId == 0) {
+        roverId = fleetManager.getSelectedRoverId();
+      }
+    }
     if (cmdId != 0 && wasCloudCmdProcessed(cmdId)) {
       Serial.printf("[CLOUD] Ignorado comando duplicado #%u (%s)\n", cmdId,
                     actionStr);
@@ -493,6 +532,9 @@ private:
     } else if (strcmp(actionStr, "SET_RTL") == 0 ||
                strcmp(actionStr, "SET_HOME") == 0) {
       action = ACTION_SET_HOME;
+    } else if (strcmp(actionStr, "BLE_SIGNAL") == 0 ||
+               strcmp(actionStr, "WATCH_PING") == 0) {
+      action = ACTION_BLE_SIGNAL;
     }
 
     if (action != ACTION_NONE) {
@@ -538,6 +580,17 @@ private:
             roverId, cmdId, action, static_cast<uint16_t>(depthM * 100.0f),
             durationS, static_cast<int32_t>(targetLat * 10000000.0),
             static_cast<int32_t>(targetLng * 10000000.0));
+      } else if (action == ACTION_BLE_SIGNAL) {
+        uint8_t raceState = c["race_state"] | WD_RACE_PING;
+        uint16_t raceSec = c["race_sec"] | (durationS > 0 ? durationS : cmdId);
+        uint16_t circuitId =
+            c["circuit_id"] | static_cast<uint16_t>(fleetManager.getCircuitId());
+        uint8_t buoySeq = c["buoy_seq"] | 0;
+        int32_t packedInfo = (static_cast<int32_t>(buoySeq) << 16) |
+                             static_cast<int32_t>(circuitId & 0xFFFF);
+        fleetManager.queueCommand(roverId, cmdId, ACTION_BLE_SIGNAL, raceState,
+                                  raceSec, packedInfo, 0);
+        fleetManager.setBleSignalNotice(roverId, cmdId, raceState, raceSec);
       } else {
         fleetManager.queueCommand(
             roverId, cmdId, action, static_cast<uint16_t>(depthM * 100.0f),
@@ -578,4 +631,5 @@ private:
   String lastResponseJson;
   String lastRequestJson;
   uint32_t lastResponseMs;
+  size_t lastDeliveredCheckInCount = 0;
 };
