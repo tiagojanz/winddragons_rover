@@ -190,6 +190,10 @@ public:
     _loraDiag = diag;
   }
 
+  void setBleDiagnosticsPtr(const RoverBleDiagnostics *diag) {
+    _bleDiag = diag;
+  }
+
   bool isBusy() const { return _isBusy || _otaMgr.isActive(); }
   bool isOtaActive() const { return _otaMgr.isActive(); }
 
@@ -197,6 +201,7 @@ private:
   WebServer _server;
   CommandQueueCallback _commandQueueCb = nullptr;
   const RoverLoraDiagnostics *_loraDiag = nullptr;
+  const RoverBleDiagnostics *_bleDiag = nullptr;
   WiFiConfigManager &_wifi;
   GPSTracker &_gps;
   BatteryMonitor &_battery;
@@ -439,6 +444,7 @@ private:
         return;
       handleControlPage();
     });
+    _server.on("/ble", [this]() { handleBlePage(); });
     _server.on("/www/control.html", [this]() { handleControlPage(); });
     _server.on("/www/rover/control.html", [this]() { handleControlPage(); });
     _server.on("/sd", [this]() {
@@ -484,6 +490,8 @@ private:
                      "indisponivel\"}");
       }
     });
+    _server.on("/api/ble/status", HTTP_GET, [this]() { handleApiBleStatus(); });
+    _server.on("/api/ble/test", HTTP_POST, [this]() { handleApiBleTest(); });
     _server.on("/api/scan", [this]() { handleApiScan(); });
     _server.on("/api/wifi/save", [this]() { handleApiWifiSave(); });
     _server.on("/api/wifi/setdefault", [this]() { handleApiWifiSetDefault(); });
@@ -691,6 +699,60 @@ private:
     _server.on("/api/ota/cancel", HTTP_ANY, [this]() {
       _otaMgr.cancel();
       _server.send(200, "application/json", "{\"success\":true}");
+    });
+    _server.on("/api/ota/versions", HTTP_GET, [this]() {
+      _server.send(200, "application/json",
+                   _otaMgr.buildVersionsJson(ROVER_LAFVIN_VERSION,
+                                             _c6Version.c_str()));
+    });
+    _server.on("/api/ota/apply", HTTP_POST, [this]() {
+      String version = _server.hasArg("version") ? _server.arg("version") : "";
+      String target = _server.hasArg("target") ? _server.arg("target") : "both";
+      if (_server.hasArg("plain") && _server.arg("plain").length() > 0) {
+        JsonDocument body;
+        if (!deserializeJson(body, _server.arg("plain"))) {
+          if (body["version"].is<const char *>()) {
+            version = body["version"].as<const char *>();
+          }
+          if (body["target"].is<const char *>()) {
+            target = body["target"].as<const char *>();
+          }
+        }
+      }
+      String err;
+      if (_otaMgr.startFromSd(version, target, err)) {
+        _server.send(200, "application/json",
+                     "{\"success\":true,\"state\":\"VERIFYING\"}");
+      } else {
+        JsonDocument res;
+        res["success"] = false;
+        res["error"] = err;
+        String out;
+        serializeJson(res, out);
+        _server.send(400, "application/json", out);
+      }
+    });
+    _server.on("/api/ota/versions/delete", HTTP_POST, [this]() {
+      String version = _server.hasArg("version") ? _server.arg("version") : "";
+      if (_server.hasArg("plain") && _server.arg("plain").length() > 0) {
+        JsonDocument body;
+        if (!deserializeJson(body, _server.arg("plain"))) {
+          if (body["version"].is<const char *>()) {
+            version = body["version"].as<const char *>();
+          }
+        }
+      }
+      String err;
+      if (_otaMgr.deleteVersion(version, err)) {
+        _server.send(200, "application/json", "{\"success\":true}");
+      } else {
+        JsonDocument res;
+        res["success"] = false;
+        res["error"] = err;
+        String out;
+        serializeJson(res, out);
+        _server.send(400, "application/json", out);
+      }
     });
 
     // Endpoints legados de atualizacao OTA do Rover (Dual-Core C6 + Lafvin)
@@ -1012,6 +1074,9 @@ private:
       html += "<a href='/wifi' class='nav-item " +
               String(activeTab == "wifi" ? "active" : "") +
               "'><i class='fa-solid fa-wifi'></i> Configuração WiFi</a>";
+      html += "<a href='/ble' class='nav-item " +
+              String(activeTab == "ble" ? "active" : "") +
+              "'><i class='fa-solid fa-tower-broadcast'></i> BLE</a>";
       html += "<a href='/config' class='nav-item " +
               String(activeTab == "config" ? "active" : "") +
               "'><i class='fa-solid fa-gear'></i> Configurações</a>";
@@ -1032,6 +1097,9 @@ private:
       html += "<a href='/control' class='nav-item " +
               String(activeTab == "control" ? "active" : "") +
               "'><i class='fa-solid fa-gamepad'></i> Comandos</a>";
+      html += "<a href='/ble' class='nav-item " +
+              String(activeTab == "ble" ? "active" : "") +
+              "'><i class='fa-solid fa-tower-broadcast'></i> BLE</a>";
       html += "<a href='/config' class='nav-item " +
               String(activeTab == "config" ? "active" : "") +
               "'><i class='fa-solid fa-gear'></i> Configurações</a>";
@@ -5415,5 +5483,137 @@ private:
                    "com sucesso! A reiniciar em 2 segundos...\"}");
       _restartScheduled = millis() + 1500;
     }
+  }
+
+  void handleApiBleStatus() {
+    JsonDocument doc;
+    bool hasStat = (_bleDiag != nullptr && _bleDiag->lastStatMs > 0);
+    doc["has_stat"] = hasStat;
+    doc["active"] = _bleDiag ? _bleDiag->active : false;
+    doc["advertising"] = _bleDiag ? _bleDiag->advertising : false;
+    doc["client_connected"] = _bleDiag ? _bleDiag->clientConnected : false;
+    doc["device_name"] = _bleDiag ? _bleDiag->deviceName : "WD-R01";
+    doc["company_id"] = "0x5744";
+    doc["service_uuid"] = WD_BLE_SERVICE_UUID;
+    doc["char_uuid"] = WD_BLE_CHECKIN_CHAR_UUID;
+    uint8_t rSt = _bleDiag ? _bleDiag->raceState : 0;
+    doc["race_state"] = rSt;
+    doc["race_state_label"] = wd_ble_race_state_label(rSt);
+    doc["race_sec"] = _bleDiag ? _bleDiag->raceSec : 65535;
+    doc["adv_updates"] = _bleDiag ? _bleDiag->advUpdates : 0;
+    doc["rx_checkins"] = _bleDiag ? _bleDiag->rxCheckIns : 0;
+    doc["gatt_connects"] = _bleDiag ? _bleDiag->gattConnects : 0;
+    doc["err_flags"] = _bleDiag ? _bleDiag->errFlags : 0;
+    doc["last_rx_summary"] = _bleDiag ? _bleDiag->lastRxSummary : "Sem eventos";
+    doc["last_sig_summary"] = _bleDiag ? _bleDiag->lastSigSummary : "IDLE";
+    doc["lora_contact"] = _loraDiag ? _loraDiag->hasContact : false;
+    doc["stat_age_ms"] =
+        hasStat ? (millis() - _bleDiag->lastStatMs) : 999999UL;
+    String res;
+    serializeJson(doc, res);
+    _server.send(200, "application/json", res);
+  }
+
+  void handleApiBleTest() {
+    String action = _server.hasArg("action") ? _server.arg("action") : "";
+    if (action.length() == 0 && _server.hasArg("plain")) {
+      JsonDocument doc;
+      if (deserializeJson(doc, _server.arg("plain")) == DeserializationError::Ok) {
+        action = doc["action"] | "";
+      }
+    }
+    action.toLowerCase();
+    const char *cmd = nullptr;
+    if (action == "ping") {
+      cmd = "CMD:BLE_TEST:PING";
+    } else if (action == "countdown" || action == "cd") {
+      cmd = "CMD:BLE_TEST:CD";
+    } else if (action == "go") {
+      cmd = "CMD:BLE_TEST:GO";
+    } else if (action == "idle") {
+      cmd = "CMD:BLE_TEST:IDLE";
+    } else if (action == "lora_ping") {
+      cmd = "CMD:BLE_TEST:LORA_PING";
+    } else if (action == "restart") {
+      cmd = "CMD:BLE_RESTART";
+    } else if (action == "refresh") {
+      cmd = "CMD:BLE_STAT";
+    } else {
+      _server.send(400, "application/json",
+                   "{\"status\":\"error\",\"message\":\"Acao invalida\"}");
+      return;
+    }
+    if (!_commandQueueCb) {
+      _server.send(500, "application/json",
+                   "{\"status\":\"error\",\"message\":\"UART C6 indisponivel\"}");
+      return;
+    }
+    _commandQueueCb(cmd);
+    JsonDocument resp;
+    resp["status"] = "ok";
+    resp["action"] = action;
+    resp["cmd"] = cmd;
+    String out;
+    serializeJson(resp, out);
+    _server.send(200, "application/json", out);
+  }
+
+  void handleBlePage() {
+    String html = getHtmlHeader("Teste BLE", "ble");
+    html += "<div class='card'><div class='card-title'>"
+            "<span><i class='fa-solid fa-tower-broadcast'></i> Diagnóstico &amp; Teste BLE</span>"
+            "<span id='bleBadge' class='badge badge-ap'>A carregar...</span></div>";
+    html += "<div class='grid-4'>"
+            "<div class='stat-box'><div class='stat-label'>Dispositivo</div><div id='bName' class='stat-value'>--</div></div>"
+            "<div class='stat-box'><div class='stat-label'>Advertising</div><div id='bAdv' class='stat-value'>--</div></div>"
+            "<div class='stat-box'><div class='stat-label'>RX Relógio</div><div id='bRx' class='stat-value'>0</div></div>"
+            "<div class='stat-box'><div class='stat-label'>Sinal Ativo</div><div id='bSig' class='stat-value'>IDLE</div></div>"
+            "</div>";
+    html += "<div class='grid-2' style='margin-top:12px;'>"
+            "<div class='stat-box'><div class='stat-label'>Último RX do Relógio</div>"
+            "<div id='bLastRx' style='font-size:0.9rem;margin-top:4px;'>--</div>"
+            "<div style='font-size:0.75rem;color:var(--muted);margin-top:6px;'>GATT: <span id='bConn'>0</span> | ADV Updates: <span id='bAdvCnt'>0</span> | Erros: <span id='bErr'>0x0</span></div></div>"
+            "<div class='stat-box'><div class='stat-label'>Último Sinal &amp; LoRa Base</div>"
+            "<div id='bLastSig' style='font-size:0.9rem;margin-top:4px;'>--</div>"
+            "<div style='font-size:0.75rem;color:var(--muted);margin-top:6px;'>LoRa Base: <span id='bLora'>--</span> | Company ID: <code>0x5744</code></div></div>"
+            "</div>";
+    html += "<div style='margin-top:12px;font-size:0.78rem;color:var(--muted);'>"
+            "Service UUID: <code>" WD_BLE_SERVICE_UUID "</code><br>"
+            "Check-In UUID: <code>" WD_BLE_CHECKIN_CHAR_UUID "</code></div></div>";
+
+    html += "<div class='card'><div class='card-title'>"
+            "<span><i class='fa-solid fa-bolt'></i> Disparos de Teste (Rover C6)</span></div>"
+            "<div class='btn-group'>"
+            "<button class='btn btn-primary' onclick=\"bleAct('ping')\">PING -> Relógio</button>"
+            "<button class='btn btn-secondary' onclick=\"bleAct('countdown')\">COUNTDOWN 60s -> Relógio</button>"
+            "<button class='btn btn-primary' style='background:var(--green);' onclick=\"bleAct('go')\">GO -> Relógio</button>"
+            "<button class='btn btn-secondary' onclick=\"bleAct('idle')\">Limpar IDLE</button>"
+            "<button class='btn btn-primary' style='background:#0284c7;color:#fff;' onclick=\"bleAct('lora_ping')\">PING LoRa -> Base/Site</button>"
+            "<button class='btn btn-danger' onclick=\"bleAct('restart')\">Reiniciar BLE C6</button>"
+            "</div><div id='bleMsg' style='margin-top:12px;font-size:0.85rem;color:var(--primary);'></div></div>";
+
+    html += "<script>"
+            "function updBle(){fetch('/api/ble/status').then(r=>r.json()).then(d=>{"
+            "document.getElementById('bName').textContent=d.device_name||'--';"
+            "document.getElementById('bAdv').textContent=!d.has_stat?'SEM C6':(d.advertising?'ATIVO':(d.client_connected?'GATT':'OFF'));"
+            "document.getElementById('bRx').textContent=d.rx_checkins;"
+            "document.getElementById('bSig').textContent=d.race_state_label+(d.race_sec!==65535?' #'+d.race_sec:'');"
+            "document.getElementById('bLastRx').textContent=d.last_rx_summary||'--';"
+            "document.getElementById('bLastSig').textContent=d.last_sig_summary||'--';"
+            "document.getElementById('bConn').textContent=d.gatt_connects;"
+            "document.getElementById('bAdvCnt').textContent=d.adv_updates;"
+            "document.getElementById('bErr').textContent='0x'+(d.err_flags||0).toString(16);"
+            "document.getElementById('bLora').textContent=d.lora_contact?'ONLINE':'A aguardar';"
+            "var b=document.getElementById('bleBadge');"
+            "b.className='badge '+(d.active?'badge-sta':'badge-ap');"
+            "b.textContent=!d.has_stat?'A aguardar C6':(d.active?(d.advertising?'ADV OK':'GATT LIGADO'):'INATIVO');"
+            "}).catch(()=>{});}"
+            "function bleAct(a){fetch('/api/ble/test?action='+encodeURIComponent(a),{method:'POST'}).then(r=>r.json()).then(d=>{"
+            "document.getElementById('bleMsg').textContent=d.status==='ok'?('Comando enviado: '+d.cmd):('Erro: '+(d.message||''));"
+            "setTimeout(updBle,250);});}"
+            "updBle();setInterval(updBle,1500);"
+            "</script>";
+    html += getHtmlFooter();
+    _server.send(200, "text/html", html);
   }
 };

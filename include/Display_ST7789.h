@@ -134,7 +134,7 @@ private:
 #define EXAMPLE_PIN_NUM_BK_LIGHT       22
 
 // SPI and backlight configuration
-#define SPIFreq      80000000
+#define SPIFreq      40000000
 #define Frequency    1000
 #define Resolution   10
 

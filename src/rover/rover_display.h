@@ -3,6 +3,7 @@
 #include "Display_ST7789.h"
 #include "actuators.h"
 #include "battery_monitor.h"
+#include "ble_buoy_protocol.h"
 #include "config_common.h"
 #include "gps_tracker.h"
 #include "logo_bmp.h"
@@ -85,7 +86,9 @@ enum RoverScreenPage : uint8_t {
       24, // Configurações -> Cartão SD (Estado, Detetar e Formatar FAT32)
   ROVER_PAGE_CONFIG_WIFI_ORDER =
       25, // Configurações -> WiFi -> Ordenar Prioridade da Rede
-  ROVER_PAGE_COUNT = 26,
+  ROVER_PAGE_CONFIG_BLE =
+      26, // Configurações -> Teste BLE (Diagnóstico & Disparo Beacon)
+  ROVER_PAGE_COUNT = 27,
 
   // Aliases de compatibilidade
   ROVER_PAGE_NETWORK = ROVER_PAGE_CONFIG_WIFI,
@@ -144,6 +147,24 @@ struct BootLogItem {
   uint16_t color;
 };
 
+struct RoverBleDiagnostics {
+  bool active = false;
+  bool advertising = false;
+  bool clientConnected = false;
+  char deviceName[16] = "WD-R01";
+  uint8_t raceState = 0;
+  uint16_t raceSec = 0xFFFF;
+  uint32_t advUpdates = 0;
+  uint32_t rxCheckIns = 0;
+  uint32_t gattConnects = 0;
+  uint32_t errFlags = 0;
+  uint32_t lastStatMs = 0;
+  char lastRxSummary[40] = "Sem eventos";
+  uint32_t lastRxMs = 0;
+  char lastSigSummary[40] = "IDLE";
+  uint32_t lastSigMs = 0;
+};
+
 static const uint8_t BOOT_MAX_LINES = 24;
 static const uint8_t BOOT_VISIBLE_LINES = 13;
 
@@ -172,7 +193,7 @@ public:
         _navWizStartMs(0), _navWizLastSampleMs(0), _navWizTrackCount(0),
         _navWizRunId(0), _navWizSdSaved(false), _navWizRecommendedOffset(0.0f),
         _navWizOverallPass(false), _bleBannerColor(UI_CYAN),
-        _bleBannerUntilMs(0) {
+        _bleBannerUntilMs(0), _bleTestBtnIdx(0) {
     strncpy(_c6Version, "--", sizeof(_c6Version));
     strncpy(_battMahBuf, "3000", sizeof(_battMahBuf));
     _wifiTargetSsid[0] = '\0';
@@ -416,7 +437,15 @@ public:
 
   uint8_t getConfigMenuIdx() const { return _configMenuIdx; }
   void setConfigMenuIdx(uint8_t idx) {
-    _configMenuIdx = idx % 10;
+    _configMenuIdx = idx % 11;
+    lastRender = 0;
+  }
+
+  void setBleDiagnostics(const RoverBleDiagnostics &diag) { _bleDiag = diag; }
+
+  uint8_t getBleTestBtnIdx() const { return _bleTestBtnIdx; }
+  void setBleTestBtnIdx(uint8_t idx) {
+    _bleTestBtnIdx = idx % 4;
     lastRender = 0;
   }
 
@@ -1566,6 +1595,9 @@ public:
       case ROVER_PAGE_CONFIG_SD:
         renderSdConfigPage(sdOk);
         break;
+      case ROVER_PAGE_CONFIG_BLE:
+        renderBleTestPage();
+        break;
       default:
         renderHomePage(roverId, gps, batt, motorStatus, lastRssi,
                        failsafeActive, sdOk, isApMode);
@@ -2171,6 +2203,11 @@ private:
       canvas->setTextColor(UI_YELLOW);
       canvas->print("CARTAO SD");
       break;
+    case ROVER_PAGE_CONFIG_BLE:
+      canvas->print("CONFIG > ");
+      canvas->setTextColor(UI_YELLOW);
+      canvas->print("TESTE BLE");
+      break;
     default:
       canvas->printf("ROVER-%02d", _roverId);
       break;
@@ -2697,11 +2734,11 @@ private:
     (void)roverId;
     String mac = getDeviceMacAddress();
 
-    const uint8_t total = 10;
+    const uint8_t total = 11;
     const uint8_t visibleRows = 4;
-    const char *titles[10] = {"WIFI",       "BATERIA",   "JOYSTICK", "MOTOR",
-                              "CAL. NORTE", "TESTE NAV", "ID",       "FIRMWARE",
-                              "LORA",       "CARTAO SD"};
+    const char *titles[11] = {"WIFI",       "BATERIA",   "JOYSTICK",  "MOTOR",
+                              "CAL. NORTE", "TESTE NAV", "ID",        "FIRMWARE",
+                              "LORA",       "CARTAO SD", "TESTE BLE"};
 
     if (_configMenuIdx >= total)
       _configMenuIdx = 0;
@@ -2780,7 +2817,7 @@ private:
         } else {
           canvas->print("433MHz | A aguardar");
         }
-      } else {
+      } else if (i == 9) {
         canvas->setCursor(x + 128, y + 10);
         if (sdOk && _sdCard) {
           canvas->setTextColor(UI_GREEN);
@@ -2793,6 +2830,22 @@ private:
         } else {
           canvas->setTextColor(UI_ORANGE);
           canvas->print("NAO MONTADO / FORMATAR");
+        }
+      } else {
+        canvas->setCursor(x + 128, y + 10);
+        if (_bleDiag.lastStatMs == 0) {
+          canvas->setTextColor(UI_YELLOW);
+          canvas->print("A aguardar C6...");
+        } else if (_bleDiag.active && _bleDiag.advertising) {
+          canvas->setTextColor(UI_GREEN);
+          canvas->printf("%s | ADV OK | RX:%lu", _bleDiag.deviceName,
+                         (unsigned long)_bleDiag.rxCheckIns);
+        } else if (_bleDiag.active && _bleDiag.clientConnected) {
+          canvas->setTextColor(UI_CYAN);
+          canvas->printf("%s | GATT LIGADO", _bleDiag.deviceName);
+        } else {
+          canvas->setTextColor(UI_RED);
+          canvas->printf("OFF (err=0x%lX)", (unsigned long)_bleDiag.errFlags);
         }
       }
 
@@ -4392,6 +4445,123 @@ private:
   }
 
   // =========================================================================
+  // CONFIGURAÇÕES -> TESTE BLE (DIAGNÓSTICO & DISPARO DIRETO RELÓGIO / SITE)
+  // =========================================================================
+  void renderBleTestPage() {
+    // Barra superior de estado BLE (y=26..47)
+    canvas->fillRect(4, 26, 312, 21, UI_PANEL_BG);
+    canvas->drawRect(4, 26, 312, 21, UI_CARD_BG);
+    canvas->setTextSize(1);
+    canvas->setCursor(10, 33);
+    if (_bleDiag.lastStatMs == 0) {
+      canvas->setTextColor(UI_YELLOW);
+      canvas->print("BLE: A AGUARDAR C6");
+    } else if (_bleDiag.active && _bleDiag.clientConnected) {
+      canvas->setTextColor(UI_CYAN);
+      canvas->printf("GATT LIGADO (%s)", _bleDiag.deviceName);
+    } else if (_bleDiag.active && _bleDiag.advertising) {
+      canvas->setTextColor(UI_GREEN);
+      canvas->printf("BEACON ATIVO: %s", _bleDiag.deviceName);
+    } else {
+      canvas->setTextColor(UI_RED);
+      canvas->printf("BLE ERRO (0x%lX)", (unsigned long)_bleDiag.errFlags);
+    }
+
+    canvas->setTextColor(UI_CYAN);
+    canvas->setCursor(206, 33);
+    canvas->printf("0x%04X ADV:%lu", WD_BLE_COMPANY_ID,
+                   (unsigned long)_bleDiag.advUpdates);
+
+    // Cartão de telemetria BLE/LoRa (y=50..104)
+    canvas->fillRect(4, 50, 312, 54, UI_PANEL_BG);
+    canvas->drawRect(4, 50, 312, 54, UI_CARD_BG);
+    canvas->drawFastVLine(152, 54, 46, UI_CARD_BG);
+
+    // Metade esquerda: RX do Relógio + GATT/LoRa
+    canvas->setTextColor(UI_LIGHTGREY);
+    canvas->setCursor(10, 54);
+    canvas->print("RX RELOGIO:");
+    canvas->setTextSize(2);
+    canvas->setTextColor(_bleDiag.rxCheckIns > 0 ? UI_CYAN : UI_WHITE);
+    canvas->setCursor(10, 66);
+    canvas->printf("%lu", (unsigned long)_bleDiag.rxCheckIns);
+
+    canvas->setTextSize(1);
+    canvas->setTextColor(UI_LIGHTGREY);
+    canvas->setCursor(10, 90);
+    canvas->printf("GATT:%lu | LoRa:%s", (unsigned long)_bleDiag.gattConnects,
+                   _loraHasContact ? "OK" : "--");
+
+    // Metade direita: Sinal BLE emitido + último evento
+    canvas->setTextColor(UI_LIGHTGREY);
+    canvas->setCursor(160, 54);
+    canvas->print("SINAL BLE ATIVO:");
+    uint16_t sigCol = UI_CYAN;
+    switch (_bleDiag.raceState) {
+    case WD_RACE_GO:
+      sigCol = UI_GREEN;
+      break;
+    case WD_RACE_COUNTDOWN:
+      sigCol = UI_YELLOW;
+      break;
+    case WD_RACE_AP:
+      sigCol = UI_ORANGE;
+      break;
+    case WD_RACE_RECALL:
+    case WD_RACE_ABORT:
+      sigCol = UI_RED;
+      break;
+    case WD_RACE_PING:
+      sigCol = UI_MAGENTA;
+      break;
+    default:
+      sigCol = UI_CYAN;
+      break;
+    }
+    canvas->setTextSize(2);
+    canvas->setTextColor(sigCol);
+    canvas->setCursor(160, 66);
+    if (_bleDiag.raceSec != 0xFFFF &&
+        (_bleDiag.raceState == WD_RACE_COUNTDOWN ||
+         _bleDiag.raceState == WD_RACE_GO ||
+         _bleDiag.raceState == WD_RACE_PING)) {
+      canvas->printf("%.7s #%u", wd_ble_race_state_label(_bleDiag.raceState),
+                     (unsigned)_bleDiag.raceSec);
+    } else {
+      canvas->printf("%.11s", wd_ble_race_state_label(_bleDiag.raceState));
+    }
+
+    canvas->setTextSize(1);
+    canvas->setTextColor(UI_LIGHTGREY);
+    canvas->setCursor(160, 90);
+    canvas->printf("%.24s", _bleDiag.lastRxSummary);
+
+    // 4 Botões de ação (y=108..144)
+    static const char *btnLabels[4] = {"PING REL", "GO REL", "-> SITE",
+                                       "RESET"};
+    static const uint16_t btnCols[4] = {UI_MAGENTA, UI_GREEN, UI_CYAN,
+                                        UI_ORANGE};
+    const int startX = 6, btnW = 74, btnH = 36, gap = 4;
+    for (uint8_t i = 0; i < 4; ++i) {
+      int bx = startX + i * (btnW + gap);
+      int by = 108;
+      bool sel = (_bleTestBtnIdx == i);
+      canvas->fillRect(bx, by, btnW, btnH, sel ? UI_NAVY : UI_CARD_BG);
+      canvas->drawRect(bx, by, btnW, btnH, sel ? btnCols[i] : UI_DARKGREY);
+      if (sel) {
+        canvas->drawRect(bx + 1, by + 1, btnW - 2, btnH - 2, UI_YELLOW);
+      }
+      canvas->setTextSize(1);
+      canvas->setTextColor(sel ? UI_YELLOW : btnCols[i]);
+      int tw = (int)strlen(btnLabels[i]) * 6;
+      canvas->setCursor(bx + max(4, (btnW - tw) / 2), by + 14);
+      canvas->print(btnLabels[i]);
+    }
+
+    renderFooter("X/Y: Botao | BOOT: Enviar | MODE: Voltar");
+  }
+
+  // =========================================================================
   // CONFIGURAÇÕES -> TESTE NAV (WIZARD DE BÚSSOLA, GPS WALK & RTL -> SD)
   // Layout de Alta Visibilidade (letras grandes Size 2 e Size 3)
   // =========================================================================
@@ -5078,4 +5248,6 @@ private:
   char _bleBannerLine2[44];
   uint16_t _bleBannerColor;
   uint32_t _bleBannerUntilMs;
+  RoverBleDiagnostics _bleDiag;
+  uint8_t _bleTestBtnIdx;
 };

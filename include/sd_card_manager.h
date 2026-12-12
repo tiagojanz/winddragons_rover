@@ -23,18 +23,24 @@ extern "C" {
 class SDCardManager {
 public:
     SDCardManager() 
-        : _initialized(false), _csPin(PIN_SD_CS), _cardType(CARD_NONE),
-          _cardSizeMB(0), _totalBytes(0), _usedBytes(0), _freeBytes(0) {}
+        : _initialized(false), _csPin(PIN_SD_CS), _spiBus(&SPI), _frequency(8000000),
+          _cardType(CARD_NONE), _cardSizeMB(0), _totalBytes(0), _usedBytes(0),
+          _freeBytes(0) {}
 
     /**
      * Inicializa a comunicação com o cartão MicroSD.
      * @param csPin Pino de Chip Select (padrão: PIN_SD_CS = 4)
      * @param spiBus Instância SPI partilhada (padrão: SPI)
-     * @param frequency Frequência do barramento SPI (padrão: 20MHz com fallback para 4MHz)
+     * @param frequency Frequência do barramento SPI (padrão: 8MHz com fallback para 4MHz)
      * @return true se montado com sucesso e cartão válido detectado
      */
-    bool begin(uint8_t csPin = PIN_SD_CS, SPIClass &spiBus = SPI, uint32_t frequency = 20000000) {
+    bool begin(uint8_t csPin = PIN_SD_CS, SPIClass &spiBus = SPI, uint32_t frequency = 8000000) {
         _csPin = csPin;
+        _spiBus = &spiBus;
+        _frequency = frequency;
+
+        // Limpar qualquer montagem anterior antes de reconfigurar pinos e barramento
+        SD.end();
 
         // 1. Assegurar estados de CS para prevenir colisões no barramento SPI partilhado
         pinMode(PIN_LCD_CS, OUTPUT);
@@ -45,11 +51,14 @@ public:
 
         // 2. Garantir que o barramento SPI partilhado tem os pinos corretos configurados
         spiBus.begin(PIN_SD_SCLK, PIN_SD_MISO, PIN_SD_MOSI, -1);
+        releaseBusClock(spiBus);
 
         // 3. Tentar montar o cartão SD na frequência pedida (suporta até 16 ficheiros abertos)
         if (!SD.begin(_csPin, spiBus, frequency, "/sd", 16)) {
             // Tentativa de fallback para 4MHz (compatibilidade com cartões mais antigos / cabos)
             if (frequency > 4000000) {
+                SD.end();
+                releaseBusClock(spiBus);
                 if (!SD.begin(_csPin, spiBus, 4000000, "/sd", 16)) {
                     _initialized = false;
                     _cardType = CARD_NONE;
@@ -57,6 +66,7 @@ public:
                     digitalWrite(_csPin, HIGH);
                     return false;
                 }
+                _frequency = 4000000;
             } else {
                 _initialized = false;
                 _cardType = CARD_NONE;
@@ -87,6 +97,29 @@ public:
      */
     inline void prepareBus() {
         digitalWrite(PIN_LCD_CS, HIGH); // Garante que o LCD não escuta o barramento
+    }
+
+    /**
+     * Envia pulsos de clock no SPI com todos os CS em HIGH para libertar MISO/estado do cartão.
+     */
+    void releaseBusClock(SPIClass &spiBus = SPI) {
+        digitalWrite(PIN_LCD_CS, HIGH);
+        digitalWrite(_csPin, HIGH);
+        spiBus.beginTransaction(SPISettings(400000, MSBFIRST, SPI_MODE0));
+        for (int i = 0; i < 16; ++i) {
+            spiBus.transfer(0xFF);
+        }
+        spiBus.endTransaction();
+    }
+
+    /**
+     * Desmonta e remonta o cartão MicroSD na frequência indicada.
+     */
+    bool remount(uint32_t frequency = 4000000) {
+        end();
+        SD.end();
+        SPIClass &bus = _spiBus ? *_spiBus : SPI;
+        return begin(_csPin, bus, frequency);
     }
 
     /**
@@ -164,7 +197,7 @@ public:
      * Distingue cartão ausente, cartão presente não formatado, e cartão montado em FAT32.
      */
     bool probeCard(SDProbeInfo &info, bool forceReprobe = false,
-                   SPIClass &spiBus = SPI, uint32_t frequency = 20000000) {
+                   SPIClass &spiBus = SPI, uint32_t frequency = 8000000) {
         info = SDProbeInfo();
 
         if (forceReprobe) {
@@ -227,7 +260,7 @@ public:
      * Formata o cartão MicroSD em FAT32 (MBR + FAT32 via FatFs f_mkfs) e remonta-o.
      * Funciona em cartões não formatados, exFAT ou já formatados em FAT.
      */
-    bool formatCard(String *outErr = nullptr, SPIClass &spiBus = SPI, uint32_t frequency = 20000000) {
+    bool formatCard(String *outErr = nullptr, SPIClass &spiBus = SPI, uint32_t frequency = 8000000) {
         auto setErr = [&](const String &msg) {
             if (outErr) *outErr = msg;
         };
@@ -562,7 +595,7 @@ public:
             }
             idx++;
         }
-        return createDir(p.c_str());
+        return createDir(p.c_str()) || dirExists(p.c_str());
     }
 
     /**
@@ -687,10 +720,10 @@ public:
     /**
      * Abre diretamente um ficheiro no SD Card para streaming/download
      */
-    File openFile(const char* path, const char* mode = FILE_READ) {
+    File openFile(const char* path, const char* mode = FILE_READ, bool create = false) {
         if (!_initialized || !path) return File();
         prepareBus();
-        return SD.open(path, mode);
+        return SD.open(path, mode, create);
     }
 
     /**
@@ -716,6 +749,8 @@ public:
 private:
     bool _initialized;
     uint8_t _csPin;
+    SPIClass *_spiBus;
+    uint32_t _frequency;
     uint8_t _cardType;
     uint64_t _cardSizeMB;
     uint64_t _totalBytes;

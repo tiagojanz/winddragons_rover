@@ -160,6 +160,22 @@ void sendWindStatToMaster() {
   interSerial.print(wndLine);
 }
 
+void sendBleStatToMaster() {
+  char bleLine[128];
+  // Formato:
+  // BLE_STAT:<active>:<adv>:<conn>:<devName>:<raceState>:<raceSec>:<advUpd>:<rxCnt>:<connCnt>:<errFlags>
+  snprintf(bleLine, sizeof(bleLine),
+           "BLE_STAT:%d:%d:%d:%s:%u:%u:%lu:%lu:%lu:%lu\n",
+           bleBuoy.isActive() ? 1 : 0, bleBuoy.isAdvertising() ? 1 : 0,
+           bleBuoy.isClientConnected() ? 1 : 0, bleBuoy.getDeviceName(),
+           (unsigned)bleRaceState, (unsigned)bleRaceSec,
+           (unsigned long)bleBuoy.getAdvUpdateCount(),
+           (unsigned long)bleBuoy.getRxCheckInCount(),
+           (unsigned long)bleBuoy.getConnectCount(),
+           (unsigned long)bleBuoy.getErrorFlags());
+  interSerial.print(bleLine);
+}
+
 // Estado de controlo e navegação
 uint16_t telemetrySeq = 0;
 uint32_t lastTelemetryTime = 0;
@@ -764,6 +780,7 @@ void updateBleBuoyAndCheckIns(uint32_t now) {
   if (!bleBuoy.isActive()) {
     return;
   }
+  bleBuoy.maintain(now);
 
   // Avanço local do cronómetro oficial da regata (1 Hz) entre atualizações
   if ((bleRaceState == WD_RACE_COUNTDOWN || bleRaceState == WD_RACE_GO) &&
@@ -890,6 +907,7 @@ void updateBleBuoyAndCheckIns(uint32_t now) {
              (passType == WD_PASS_ACK) ? "ACK" : "Check-In",
              (unsigned long)ci.rider_id, wpIdx, passType,
              wd_ble_pass_type_label(passType), (unsigned)ci.speed_cm_s);
+    sendBleStatToMaster();
   }
 }
 
@@ -1214,6 +1232,7 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
       interSerial.print(sigLine);
       printLog("[C6 ROVER] ★ Sinal BLE %s (sec/id=%u, cmd=#%u) -> Relógio\n",
                wd_ble_race_state_label(sigState), sigSec, cmd->command_id);
+      sendBleStatToMaster();
       break;
     }
     default:
@@ -1678,6 +1697,7 @@ void setup() {
 
   // 8. Bluetooth Low Energy (Beacon 24B + Check-In GATT 16B)
   bleBuoy.begin(roverId);
+  sendBleStatToMaster();
 }
 
 void handleIncomingCommand(const char *cmdStr) {
@@ -2325,7 +2345,106 @@ void handleIncomingCommand(const char *cmdStr) {
       lastBleAdvUpdateMs = 0;
       printLog("[BLE] Estado regata atualizado: state=%u sec=%u circuit=%u seq=%u\n",
                bleRaceState, bleRaceSec, bleCircuitId, bleBuoySeq);
+      sendBleStatToMaster();
     }
+  } else if (strcmp(cmdStr, "CMD:BLE_STAT") == 0) {
+    sendBleStatToMaster();
+  } else if (strncmp(cmdStr, "CMD:BLE_TEST:", 13) == 0) {
+    static uint16_t localBleTestSeq = 0;
+    const char *sub = cmdStr + 13;
+    if (strcmp(sub, "PING") == 0) {
+      bleRaceState = WD_RACE_PING;
+      bleRaceSec = ++localBleTestSeq;
+      bleRaceLastTickMs = now;
+      lastBleAdvUpdateMs = 0;
+      updateBleBuoyAndCheckIns(now);
+      triggerBleVisualFlash(0xEC4899, 2500);
+      interSerial.printf("BLE_SIGNAL:6:%u:0\n", (unsigned)bleRaceSec);
+      printLog("[BLE TEST] PING local #%u -> Relogio\n", (unsigned)bleRaceSec);
+      sendBleStatToMaster();
+    } else if (strcmp(sub, "CD") == 0) {
+      bleRaceState = WD_RACE_COUNTDOWN;
+      bleRaceSec = 60;
+      bleRaceLastTickMs = now;
+      lastBleAdvUpdateMs = 0;
+      updateBleBuoyAndCheckIns(now);
+      triggerBleVisualFlash(0xF59E0B, 2500);
+      interSerial.print("BLE_SIGNAL:1:60:0\n");
+      printLog("[BLE TEST] COUNTDOWN 60s local -> Relogio\n");
+      sendBleStatToMaster();
+    } else if (strcmp(sub, "GO") == 0) {
+      bleRaceState = WD_RACE_GO;
+      bleRaceSec = 0;
+      bleRaceLastTickMs = now;
+      lastBleAdvUpdateMs = 0;
+      updateBleBuoyAndCheckIns(now);
+      triggerBleVisualFlash(0x10B981, 2500);
+      interSerial.print("BLE_SIGNAL:2:0:0\n");
+      printLog("[BLE TEST] GO local -> Relogio\n");
+      sendBleStatToMaster();
+    } else if (strcmp(sub, "IDLE") == 0) {
+      bleRaceState = WD_RACE_IDLE;
+      bleRaceSec = 0xFFFF;
+      bleRaceLastTickMs = now;
+      lastBleAdvUpdateMs = 0;
+      updateBleBuoyAndCheckIns(now);
+      triggerBleVisualFlash(0x06B6D4, 1500);
+      interSerial.print("BLE_SIGNAL:0:65535:0\n");
+      printLog("[BLE TEST] Estado BLE reposto para IDLE\n");
+      sendBleStatToMaster();
+    } else if (strcmp(sub, "LORA_PING") == 0) {
+      uint16_t seqVal = ++localBleTestSeq;
+      uint32_t syntheticRider = 0x524F5600UL | roverId;
+      uint8_t wpIdx = static_cast<uint8_t>(seqVal & 0x0F);
+      uint8_t flagsWp = static_cast<uint8_t>((wpIdx << 4) | WD_PASS_PING);
+      uint8_t roleNow = BUOY_ROLE_NONE;
+#if defined(PIN_STROBE_LEDS) && (PIN_STROBE_LEDS >= 0)
+      roleNow = buoyLightRole;
+#endif
+      interSerial.printf("BLE_CHECKIN:%lu:%u:%u:%u:0\n",
+                         (unsigned long)syntheticRider, (unsigned)roleNow,
+                         (unsigned)seqVal, (unsigned)wpIdx);
+      if (loraReady) {
+        static uint8_t roverTestLoRaSeq = 0;
+        if (++roverTestLoRaSeq == 0) {
+          roverTestLoRaSeq = 1;
+        }
+        PacketRiderCheckIn loraCi;
+        memset(&loraCi, 0, sizeof(loraCi));
+        loraCi.magic = LORA_MAGIC_BYTE;
+        loraCi.msg_type = MSG_RIDER_CHECKIN;
+        loraCi.rover_id = roverId;
+        loraCi.buoy_role = roleNow;
+        loraCi.rider_id = syntheticRider;
+        loraCi.lat_deg7 = gps.hasFix() ? gps.getLatDeg7() : 0;
+        loraCi.lng_deg7 = gps.hasFix() ? gps.getLngDeg7() : 0;
+        loraCi.speed_cm_s = seqVal;
+        loraCi.flags_wp = flagsWp;
+        loraCi.reserved[0] = roverTestLoRaSeq;
+        loraCi.checksum = calculate_checksum(
+            reinterpret_cast<const uint8_t *>(&loraCi),
+            sizeof(loraCi) - sizeof(loraCi.checksum));
+        for (int txTry = 0; txTry < 2; txTry++) {
+          radio.standby();
+          radio.transmit(reinterpret_cast<uint8_t *>(&loraCi), sizeof(loraCi));
+          packetReceived = false;
+          radio.startReceive();
+          if (txTry == 0) {
+            delay(40);
+          }
+        }
+      }
+      triggerBleVisualFlash(0x00E5FF, 2500);
+      printLog("[BLE TEST] PING LoRa #%u enviado Rover -> Base -> Site\n",
+               (unsigned)seqVal);
+      sendBleStatToMaster();
+    }
+  } else if (strcmp(cmdStr, "CMD:BLE_RESTART") == 0) {
+    bleBuoy.restartAdvertising();
+    lastBleAdvUpdateMs = 0;
+    updateBleBuoyAndCheckIns(millis());
+    printLog("[BLE TEST] Beacon BLE reiniciado no C6\n");
+    sendBleStatToMaster();
   } else if (strncmp(cmdStr, "CMD:GET_VER", 11) == 0 ||
              strncmp(cmdStr, "CMD:VER", 7) == 0) {
     interSerial.println("PONG:VER:" ROVER_C6_VERSION);
@@ -2492,6 +2611,7 @@ void loop() {
           sendCompassStatToMaster();
           sendWindStatToMaster();
           sendHomeStatToMaster();
+          sendBleStatToMaster();
           printLog("[C6 ROVER] <<< %s | >>> PONG: Bat=%.2fV / "
                    "%.2fA (%d%%) "
                    "LoRa=%s | Head=%.1f° (%s) | Winch=%dus | "

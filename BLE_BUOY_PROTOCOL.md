@@ -8,8 +8,8 @@ Este documento especifica o protocolo **Bluetooth Low Energy (BLE 5.0)** impleme
 - **Manufacturer / Company ID (`AD Type 0xFF`)**: `0x5744` (`"WD"`, *little-endian* `0x44, 0x57`)
 - **Versão do Protocolo**: `1`
 - **Nome de Dispositivo (Scan Response)**: `WD-R01` .. `WD-R99`
-- **Service UUID**: `57440001-5749-4E44-4452-4147-4F4E53303031`
-- **Check-In Characteristic UUID** (`WRITE | WRITE_NR`): `57440002-5749-4E44-4452-4147-4F4E53303031`
+- **Service UUID**: `57440001-5749-4E44-4452-41474F4E5331`
+- **Check-In Characteristic UUID** (`WRITE | WRITE_NR`): `57440002-5749-4E44-4452-41474F4E5331`
 
 ---
 

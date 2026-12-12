@@ -5,6 +5,8 @@
 #include <Update.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include <algorithm>
+#include <errno.h>
 #include <esp_rom_crc.h>
 #include <esp_task_wdt.h>
 #include <functional>
@@ -12,6 +14,7 @@
 #include <mbedtls/sha256.h>
 #include <miniz.h>
 #include <stdarg.h>
+#include <vector>
 
 #include "rover_display.h"
 #include "sd_card_manager.h"
@@ -158,57 +161,59 @@ public:
 
       WiFi.setSleep(false);
 
-      if (!_sd.isReady()) {
-        _uploadWriteError = true;
-        failOta("Cartao MicroSD nao disponivel no Master");
-        return;
-      }
-
-      if (_uploadFilename.endsWith(".zip")) {
-        _uploadMode = MODE_ZIP;
-        _sd.ensureDir("/ota");
-        if (_sd.fileExists("/ota/package.zip")) {
-          _sd.deleteFile("/ota/package.zip", false);
-        }
-        _uploadFile = _sd.openFile("/ota/package.zip", FILE_WRITE);
-        _stepTitle = "A receber pacote ZIP no MicroSD...";
-      } else if (_uploadFilename.endsWith(".bin")) {
-        _sd.ensureDir("/firmware");
-        if (_uploadFilename.indexOf("c6") >= 0) {
-          _uploadMode = MODE_C6_BIN;
-          _hasC6Bin = true;
-          if (_sd.fileExists("/firmware/c6.bin")) {
-            _sd.deleteFile("/firmware/c6.bin", false);
-          }
-          _uploadFile = _sd.openFile("/firmware/c6.bin", FILE_WRITE);
-          _stepTitle = "A receber binario c6.bin no MicroSD...";
-        } else {
-          _uploadMode = MODE_LAFVIN_BIN;
-          _hasLafvinBin = true;
-          if (_sd.fileExists("/firmware/lafvin.bin")) {
-            _sd.deleteFile("/firmware/lafvin.bin", false);
-          }
-          _uploadFile = _sd.openFile("/firmware/lafvin.bin", FILE_WRITE);
-          _stepTitle = "A receber binario lafvin.bin no MicroSD...";
-        }
-      } else {
+      if (!_uploadFilename.endsWith(".zip") && !_uploadFilename.endsWith(".bin")) {
         _uploadWriteError = true;
         failOta("Formato nao suportado (envie .zip ou .bin)");
         return;
       }
 
+      if (!_sd.isReady()) {
+        addLog(LOG_WARN, "MicroSD nao pronto - a tentar remontar a 4MHz...");
+        if (!_sd.remount(4000000)) {
+          _uploadWriteError = true;
+          failOta("Cartao MicroSD nao disponivel no Master");
+          return;
+        }
+      }
+
+      // Atualizar LCD antes de abrir o ficheiro no SD (barramento SPI partilhado)
+      _overallProgress = 5;
+      _detailMsg = upload.filename;
+      updateDisplay("PACOTE OTA", "A RECEBER NO MICROSD", 5,
+                    upload.filename.c_str(), UI_CYAN);
+
+      String openErr;
+      if (_uploadFilename.endsWith(".zip")) {
+        _uploadMode = MODE_ZIP;
+        _uploadFile = openTargetFileForWrite("/ota", "/ota/package.zip", openErr);
+        _stepTitle = "A receber pacote ZIP no MicroSD...";
+      } else {
+        String ver = extractVersionFromFilename(_uploadFilename);
+        _packageVersion = ver;
+        String verDir = String("/firmware/") + ver;
+        if (_uploadFilename.indexOf("c6") >= 0) {
+          _uploadMode = MODE_C6_BIN;
+          _hasC6Bin = true;
+          _activeC6Path = verDir + "/c6.bin";
+          _uploadFile = openTargetFileForWrite(verDir.c_str(), _activeC6Path.c_str(), openErr);
+          _stepTitle = "A receber binario c6.bin no MicroSD...";
+        } else {
+          _uploadMode = MODE_LAFVIN_BIN;
+          _hasLafvinBin = true;
+          _activeLafvinPath = verDir + "/lafvin.bin";
+          _uploadFile = openTargetFileForWrite(verDir.c_str(), _activeLafvinPath.c_str(), openErr);
+          _stepTitle = "A receber binario lafvin.bin no MicroSD...";
+        }
+      }
+
       if (!_uploadFile) {
         _uploadWriteError = true;
-        failOta("Falha ao abrir ficheiro de destino no MicroSD");
+        failOta(openErr.length() > 0 ? openErr : String("Falha ao abrir ficheiro de destino no MicroSD"));
         return;
       }
 
-      _overallProgress = 5;
-      _detailMsg = upload.filename;
       addLog(LOG_INFO, "A receber '%s' diretamente no Master Waveshare...",
              upload.filename.c_str());
-      updateDisplay("PACOTE OTA", "A RECEBER NO MICROSD", 5,
-                    upload.filename.c_str(), UI_CYAN);
     } else if (upload.status == UPLOAD_FILE_WRITE) {
       yield();
       esp_task_wdt_reset();
@@ -216,9 +221,13 @@ public:
         _sd.prepareBus();
         size_t written = _uploadFile.write(upload.buf, upload.currentSize);
         if (written != upload.currentSize) {
+          int wrErr = errno;
+          _uploadFile.close();
           _uploadWriteError = true;
-          addLog(LOG_ERR, "Erro de escrita SD durante upload (%u/%u bytes)",
-                 (unsigned)written, (unsigned)upload.currentSize);
+          failOta(String("Erro de escrita SD durante upload (") +
+                  String((unsigned)written) + "/" +
+                  String((unsigned)upload.currentSize) +
+                  " bytes, errno=" + String(wrErr) + ")");
         } else {
           _rxBytes += written;
         }
@@ -290,16 +299,19 @@ public:
   }
 
   void handleServeC6Binary(WebServer &server) {
-    if (!_sd.isReady() || !_sd.fileExists("/firmware/c6.bin")) {
+    String c6Path = (_activeC6Path.length() > 0 && _sd.fileExists(_activeC6Path.c_str()))
+                        ? _activeC6Path
+                        : String("/firmware/c6.bin");
+    if (!_sd.isReady() || !_sd.fileExists(c6Path.c_str())) {
       server.send(404, "text/plain",
                   "Firmware c6.bin nao encontrado no cartao SD");
       return;
     }
 
     _sd.prepareBus();
-    File f = _sd.openFile("/firmware/c6.bin", FILE_READ);
+    File f = _sd.openFile(c6Path.c_str(), FILE_READ);
     if (!f) {
-      server.send(500, "text/plain", "Erro ao abrir /firmware/c6.bin");
+      server.send(500, "text/plain", String("Erro ao abrir ") + c6Path);
       return;
     }
 
@@ -535,6 +547,226 @@ public:
     return out;
   }
 
+  String buildVersionsJson(const char *currentLafvinVer, const char *currentC6Ver) {
+    JsonDocument doc;
+    bool ready = _sd.isReady();
+    doc["sd_ready"] = ready;
+    doc["current_lafvin"] = currentLafvinVer ? currentLafvinVer : "--";
+    doc["current_c6"] = currentC6Ver ? currentC6Ver : "--";
+    JsonArray arr = doc["versions"].to<JsonArray>();
+
+    if (!ready) {
+      String out;
+      serializeJson(doc, out);
+      return out;
+    }
+
+    struct VerItem {
+      String id;
+      String version;
+      String createdAt;
+      size_t c6Bytes = 0;
+      size_t lafvinBytes = 0;
+      bool isRoot = false;
+    };
+
+    std::vector<VerItem> items;
+    if (_sd.dirExists("/firmware")) {
+      auto entries = _sd.listEntries("/firmware");
+      for (const auto &e : entries) {
+        if (!e.isDirectory || !isValidVersionFolder(e.name)) {
+          continue;
+        }
+        String baseDir = String("/firmware/") + e.name;
+        size_t c6Sz = _sd.getFileSize((baseDir + "/c6.bin").c_str());
+        size_t lafSz = _sd.getFileSize((baseDir + "/lafvin.bin").c_str());
+        if (c6Sz == 0 && lafSz == 0) {
+          continue;
+        }
+        VerItem it;
+        it.id = e.name;
+        it.version = e.name;
+        it.c6Bytes = c6Sz;
+        it.lafvinBytes = lafSz;
+        String manPath = baseDir + "/manifest.json";
+        if (_sd.fileExists(manPath.c_str())) {
+          String manStr = _sd.readFile(manPath.c_str(), 2048);
+          if (manStr.length() > 0) {
+            JsonDocument manDoc;
+            if (!deserializeJson(manDoc, manStr)) {
+              if (manDoc["version"].is<const char *>()) {
+                it.version = manDoc["version"].as<const char *>();
+              }
+              if (manDoc["created_at"].is<const char *>()) {
+                it.createdAt = manDoc["created_at"].as<const char *>();
+              }
+            }
+          }
+        }
+        items.push_back(it);
+      }
+    }
+
+    size_t rootC6 = _sd.getFileSize("/firmware/c6.bin");
+    size_t rootLaf = _sd.getFileSize("/firmware/lafvin.bin");
+    if (rootC6 > 0 || rootLaf > 0) {
+      VerItem rootIt;
+      rootIt.id = "root";
+      rootIt.version = "Sem versao (/firmware)";
+      rootIt.c6Bytes = rootC6;
+      rootIt.lafvinBytes = rootLaf;
+      rootIt.isRoot = true;
+      items.push_back(rootIt);
+    }
+
+    std::sort(items.begin(), items.end(), [](const VerItem &a, const VerItem &b) {
+      if (a.isRoot != b.isRoot) return !a.isRoot;
+      int aMaj = 0, aMin = 0, aPat = 0;
+      int bMaj = 0, bMin = 0, bPat = 0;
+      parseSemverTuple(a.version, aMaj, aMin, aPat);
+      parseSemverTuple(b.version, bMaj, bMin, bPat);
+      if (aMaj != bMaj) return aMaj > bMaj;
+      if (aMin != bMin) return aMin > bMin;
+      if (aPat != bPat) return aPat > bPat;
+      return a.id > b.id;
+    });
+
+    for (const auto &it : items) {
+      JsonObject obj = arr.add<JsonObject>();
+      obj["id"] = it.id;
+      obj["version"] = it.version;
+      obj["created_at"] = it.createdAt;
+      obj["has_c6"] = (it.c6Bytes > 0);
+      obj["c6_kb"] = (uint32_t)(it.c6Bytes / 1024);
+      obj["has_lafvin"] = (it.lafvinBytes > 0);
+      obj["lafvin_kb"] = (uint32_t)(it.lafvinBytes / 1024);
+    }
+
+    String out;
+    serializeJson(doc, out);
+    return out;
+  }
+
+  bool startFromSd(const String &versionId, const String &target, String &outErr) {
+    if (isActive()) {
+      outErr = "Ja existe uma atualizacao OTA em curso";
+      return false;
+    }
+
+    if (!_sd.isReady()) {
+      if (!_sd.remount(4000000)) {
+        outErr = "Cartao MicroSD nao disponivel no Master";
+        return false;
+      }
+    }
+
+    String cleanId = versionId;
+    cleanId.trim();
+    bool isRoot = (cleanId.length() == 0 || cleanId == "root");
+    if (!isRoot && !isValidVersionFolder(cleanId)) {
+      outErr = "Identificador de versao invalido";
+      return false;
+    }
+
+    String baseDir = isRoot ? String("/firmware") : (String("/firmware/") + cleanId);
+    String c6Path = baseDir + "/c6.bin";
+    String lafPath = baseDir + "/lafvin.bin";
+
+    size_t c6Sz = _sd.getFileSize(c6Path.c_str());
+    size_t lafSz = _sd.getFileSize(lafPath.c_str());
+
+    String tgt = target;
+    tgt.trim();
+    tgt.toLowerCase();
+    if (tgt.length() == 0) tgt = "both";
+
+    bool wantC6 = false;
+    bool wantLafvin = false;
+    if (tgt == "c6") {
+      if (c6Sz == 0) {
+        outErr = "Binario c6.bin nao encontrado nesta versao";
+        return false;
+      }
+      wantC6 = true;
+    } else if (tgt == "lafvin") {
+      if (lafSz == 0) {
+        outErr = "Binario lafvin.bin nao encontrado nesta versao";
+        return false;
+      }
+      wantLafvin = true;
+    } else if (tgt == "both") {
+      if (c6Sz == 0 && lafSz == 0) {
+        outErr = "Nenhum binario valido encontrado nesta versao";
+        return false;
+      }
+      wantC6 = (c6Sz > 0);
+      wantLafvin = (lafSz > 0);
+    } else {
+      outErr = "Alvo OTA invalido (use both, c6 ou lafvin)";
+      return false;
+    }
+
+    resetSession(false);
+    WiFi.setSleep(false);
+
+    _packageVersion = isRoot ? String("root") : cleanId;
+    _activeC6Path = wantC6 ? c6Path : String("");
+    _activeLafvinPath = wantLafvin ? lafPath : String("");
+    _hasC6Bin = wantC6;
+    _hasLafvinBin = wantLafvin;
+
+    _state = OTA_VERIFYING;
+    _stateEnteredMs = millis();
+    _overallProgress = 25;
+    _stepTitle = "A validar integridade dos binarios...";
+    _detailMsg = "A verificar cabecalho ESP32-C6 e SHA-256...";
+    addLog(LOG_INFO, "A aplicar firmware '%s' do MicroSD (alvo: %s)...",
+           _packageVersion.c_str(), tgt.c_str());
+    updateDisplay("PACOTE OTA", "A VALIDAR NO MICROSD", 25,
+                  _packageVersion.c_str(), UI_CYAN);
+    return true;
+  }
+
+  bool deleteVersion(const String &versionId, String &outErr) {
+    if (isActive()) {
+      outErr = "Nao e possivel apagar durante uma atualizacao OTA";
+      return false;
+    }
+    if (!_sd.isReady()) {
+      outErr = "Cartao MicroSD nao disponivel no Master";
+      return false;
+    }
+
+    String cleanId = versionId;
+    cleanId.trim();
+    if (cleanId == "root") {
+      bool ok1 = !_sd.fileExists("/firmware/c6.bin") || _sd.deleteFile("/firmware/c6.bin", false);
+      bool ok2 = !_sd.fileExists("/firmware/lafvin.bin") || _sd.deleteFile("/firmware/lafvin.bin", false);
+      _sd.refreshStorageInfo();
+      if (!ok1 || !ok2) {
+        outErr = "Falha ao apagar binarios em /firmware";
+        return false;
+      }
+      return true;
+    }
+
+    if (!isValidVersionFolder(cleanId)) {
+      outErr = "Identificador de versao invalido";
+      return false;
+    }
+
+    String targetDir = String("/firmware/") + cleanId;
+    if (!_sd.dirExists(targetDir.c_str())) {
+      outErr = "Versao nao encontrada no MicroSD";
+      return false;
+    }
+    if (!_sd.deleteDir(targetDir.c_str(), true)) {
+      outErr = "Falha ao apagar pasta da versao no MicroSD";
+      return false;
+    }
+    return true;
+  }
+
 private:
   enum UploadMode : uint8_t {
     MODE_NONE = 0,
@@ -550,7 +782,8 @@ private:
   };
 
   static constexpr size_t LOG_CAPACITY = 40;
-  static constexpr size_t IN_BUF_SIZE = 2048;
+  static constexpr size_t IN_BUF_SIZE = 4096;
+  static constexpr size_t WRITE_BUF_SIZE = 4096;
 
   SDCardManager &_sd;
   WiFiConfigManager &_wifi;
@@ -574,6 +807,9 @@ private:
   size_t _lafvinSize = 0;
   String _c6Md5;
   String _lafvinMd5;
+  String _packageVersion = "atual";
+  String _activeC6Path = "/firmware/c6.bin";
+  String _activeLafvinPath = "/firmware/lafvin.bin";
 
   String _stepTitle = "Aguardando pacote...";
   String _detailMsg;
@@ -614,9 +850,11 @@ private:
   tinfl_decompressor *_tinfl = nullptr;
   uint8_t *_dictBuf = nullptr;
   uint8_t *_inBuf = nullptr;
+  uint8_t *_writeBuf = nullptr;
   size_t _dictOfs = 0;
   size_t _inPos = 0;
   size_t _inAvail = 0;
+  size_t _writePos = 0;
 
   // Lafvin Flash streaming state
   size_t _lafvinFlashed = 0;
@@ -675,6 +913,9 @@ private:
     _lafvinSize = 0;
     _c6Md5 = "";
     _lafvinMd5 = "";
+    _packageVersion = "atual";
+    _activeC6Path = "";
+    _activeLafvinPath = "";
     _errorMsg = "";
     _c6State = "IDLE";
     _c6Progress = 0;
@@ -684,6 +925,7 @@ private:
     _streamingC6 = false;
     _rebootPending = false;
     _entryOpen = false;
+    _writePos = 0;
     _lafvinFlashed = 0;
     _lastLcdPctBucket = 255;
     if (clearLogs) {
@@ -726,6 +968,11 @@ private:
       free(_inBuf);
       _inBuf = nullptr;
     }
+    if (_writeBuf) {
+      free(_writeBuf);
+      _writeBuf = nullptr;
+    }
+    _writePos = 0;
   }
 
   bool ensureDecompressorAllocated() {
@@ -738,11 +985,230 @@ private:
     if (!_inBuf) {
       _inBuf = (uint8_t *)malloc(IN_BUF_SIZE);
     }
-    if (!_tinfl || !_dictBuf || !_inBuf) {
+    if (!_writeBuf) {
+      _writeBuf = (uint8_t *)malloc(WRITE_BUF_SIZE);
+    }
+    if (!_tinfl || !_dictBuf || !_inBuf || !_writeBuf) {
       freeDecompressor();
       return false;
     }
     return true;
+  }
+
+  static bool isAllowedVerChar(char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+           (c >= 'A' && c <= 'Z') || c == '.' || c == '_' || c == '-';
+  }
+
+  static String sanitizeVersionName(const String &raw) {
+    String s;
+    s.reserve(24);
+    for (size_t i = 0; i < raw.length() && s.length() < 24; i++) {
+      char c = raw[i];
+      if (isAllowedVerChar(c)) {
+        s += c;
+      }
+    }
+    while (s.startsWith(".")) s.remove(0, 1);
+    while (s.endsWith(".")) s.remove(s.length() - 1);
+    if (s.length() == 0 || s == "." || s == ".." || s == "root") {
+      return String("atual");
+    }
+    return s;
+  }
+
+  static bool isValidVersionFolder(const String &id) {
+    if (id.length() == 0 || id.length() > 24 || id == "." || id == ".." || id == "root") {
+      return false;
+    }
+    for (size_t i = 0; i < id.length(); i++) {
+      if (!isAllowedVerChar(id[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static String extractVersionFromFilename(const String &name) {
+    int slash = name.lastIndexOf('/');
+    String base = (slash >= 0) ? name.substring(slash + 1) : name;
+    for (int i = 0; i < (int)base.length(); i++) {
+      char c = base[i];
+      if ((c == 'v' || c == 'V') && i + 1 < (int)base.length() &&
+          base[i + 1] >= '0' && base[i + 1] <= '9') {
+        int end = i + 1;
+        bool hasDot = false;
+        while (end < (int)base.length()) {
+          char nc = base[end];
+          if ((nc >= '0' && nc <= '9') || nc == '.') {
+            if (nc == '.') hasDot = true;
+            end++;
+          } else {
+            break;
+          }
+        }
+        if (hasDot) {
+          return sanitizeVersionName(base.substring(i, end));
+        }
+      }
+    }
+    return String("manual");
+  }
+
+  static void parseSemverTuple(const String &ver, int &maj, int &min, int &pat) {
+    maj = 0;
+    min = 0;
+    pat = 0;
+    int idx = 0;
+    while (idx < (int)ver.length() && (ver[idx] < '0' || ver[idx] > '9')) {
+      idx++;
+    }
+    int parts[3] = {0, 0, 0};
+    int p = 0;
+    while (idx < (int)ver.length() && p < 3) {
+      if (ver[idx] >= '0' && ver[idx] <= '9') {
+        parts[p] = parts[p] * 10 + (ver[idx] - '0');
+      } else if (ver[idx] == '.') {
+        p++;
+      } else {
+        break;
+      }
+      idx++;
+    }
+    maj = parts[0];
+    min = parts[1];
+    pat = parts[2];
+  }
+
+  void peekZipManifestVersion() {
+    _packageVersion = "atual";
+    uint32_t cursor = _cdOffset;
+    for (uint16_t idx = 0; idx < _cdTotalEntries; idx++) {
+      esp_task_wdt_reset();
+      _sd.prepareBus();
+      if (!_zipFile.seek(cursor)) break;
+      uint8_t cd[46];
+      if (_zipFile.read(cd, 46) != 46 || rd32(cd) != 0x02014B50UL) break;
+
+      uint16_t method = rd16(cd + 10);
+      uint32_t compSize = rd32(cd + 20);
+      uint32_t uncompSize = rd32(cd + 24);
+      uint16_t nameLen = rd16(cd + 28);
+      uint16_t extraLen = rd16(cd + 30);
+      uint16_t commentLen = rd16(cd + 32);
+      uint32_t localOff = rd32(cd + 42);
+
+      char nameBuf[192];
+      size_t toReadName = (nameLen < sizeof(nameBuf) - 1) ? nameLen : (sizeof(nameBuf) - 1);
+      if (_zipFile.read((uint8_t *)nameBuf, toReadName) != toReadName) break;
+      nameBuf[toReadName] = '\0';
+      cursor += 46 + nameLen + extraLen + commentLen;
+
+      String rawName(nameBuf);
+      rawName.replace("\\", "/");
+      while (rawName.startsWith("/")) rawName.remove(0, 1);
+      String lower = rawName;
+      lower.toLowerCase();
+
+      if (lower == "manifest.json" || lower.endsWith("/manifest.json")) {
+        if (uncompSize > 0 && uncompSize <= 2048 && compSize <= 2048 &&
+            (method == 0 || method == 8)) {
+          _sd.prepareBus();
+          uint8_t lfh[30];
+          if (_zipFile.seek(localOff) && _zipFile.read(lfh, 30) == 30 &&
+              rd32(lfh) == 0x04034B50UL) {
+            uint32_t dataOff = localOff + 30 + rd16(lfh + 26) + rd16(lfh + 28);
+            char *jsonBuf = (char *)malloc(uncompSize + 1);
+            if (jsonBuf) {
+              bool readOk = false;
+              if (method == 0) {
+                _sd.prepareBus();
+                readOk = (_zipFile.seek(dataOff) &&
+                          _zipFile.read((uint8_t *)jsonBuf, uncompSize) == uncompSize);
+              } else if (ensureDecompressorAllocated()) {
+                _sd.prepareBus();
+                if (_zipFile.seek(dataOff) &&
+                    _zipFile.read(_inBuf, compSize) == compSize) {
+                  tinfl_init(_tinfl);
+                  size_t inSz = compSize;
+                  size_t outSz = TINFL_LZ_DICT_SIZE;
+                  tinfl_status st = tinfl_decompress(
+                      _tinfl, _inBuf, &inSz, _dictBuf, _dictBuf, &outSz,
+                      TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
+                  if ((st == TINFL_STATUS_DONE || st == TINFL_STATUS_HAS_MORE_OUTPUT) &&
+                      outSz == uncompSize) {
+                    memcpy(jsonBuf, _dictBuf, uncompSize);
+                    readOk = true;
+                  }
+                }
+              }
+              if (readOk) {
+                jsonBuf[uncompSize] = '\0';
+                JsonDocument doc;
+                if (!deserializeJson(doc, jsonBuf) && doc["version"].is<const char *>()) {
+                  _packageVersion = sanitizeVersionName(doc["version"].as<const char *>());
+                }
+              }
+              free(jsonBuf);
+            }
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  bool flushExtractWriteBuf() {
+    if (_writePos == 0) return true;
+    _sd.prepareBus();
+    size_t w = _outFile.write(_writeBuf, _writePos);
+    if (w != _writePos) {
+      return false;
+    }
+    _writePos = 0;
+    return true;
+  }
+
+  File openTargetFileForWrite(const char *dirPath, const char *filePath, String &outErr) {
+    bool dirOk = _sd.ensureDir(dirPath);
+    if (!dirOk && _sd.fileExists(dirPath)) {
+      _sd.deleteFile(dirPath, false);
+      dirOk = _sd.ensureDir(dirPath);
+    }
+    if (!dirOk) {
+      if (_sd.remount(4000000)) {
+        dirOk = _sd.ensureDir(dirPath);
+      }
+    }
+    if (!dirOk) {
+      outErr = String("Falha ao criar pasta ") + dirPath + " no MicroSD (errno=" + String(errno) + ")";
+      return File();
+    }
+
+    if (_sd.fileExists(filePath)) {
+      _sd.deleteFile(filePath, false);
+    }
+
+    errno = 0;
+    File f = _sd.openFile(filePath, FILE_WRITE, true);
+    if (!f) {
+      int err1 = errno;
+      addLog(LOG_WARN, "Falha ao abrir %s (errno=%d) - a remontar MicroSD a 4MHz...", filePath, err1);
+      if (_sd.remount(4000000)) {
+        _sd.ensureDir(dirPath);
+        if (_sd.fileExists(filePath)) {
+          _sd.deleteFile(filePath, false);
+        }
+        errno = 0;
+        f = _sd.openFile(filePath, FILE_WRITE, true);
+      }
+      if (!f) {
+        int finalErr = (errno != 0) ? errno : err1;
+        outErr = String("Falha ao abrir ") + filePath + " no MicroSD (errno=" + String(finalErr) + ")";
+        return File();
+      }
+    }
+    return f;
   }
 
   bool beginExtracting() {
@@ -800,8 +1266,9 @@ private:
     }
 
     _cdOffset = cdOff;
-    _cdCursor = cdOff;
     _cdTotalEntries = cdTotal;
+    peekZipManifestVersion();
+    _cdCursor = _cdOffset;
     _cdCurrentIdx = 0;
     _entryOpen = false;
     _state = OTA_EXTRACTING;
@@ -809,7 +1276,8 @@ private:
     _overallProgress = 20;
     _stepTitle = "A descompactar pacote no Master...";
     _detailMsg = "A extrair ficheiros para o MicroSD...";
-    addLog(LOG_INFO, "A extrair %u entradas do ZIP no Master...", cdTotal);
+    addLog(LOG_INFO, "A extrair %u entradas do ZIP (versao %s) no Master...",
+           cdTotal, _packageVersion.c_str());
     updateDisplay("PACOTE OTA", "A EXTRAIR NO MICROSD", 20,
                   "A descompactar no Waveshare...", UI_CYAN);
     return true;
@@ -877,13 +1345,17 @@ private:
 
       if (lower.endsWith("c6.bin") ||
           (lower.indexOf("c6") >= 0 && lower.endsWith(".bin"))) {
-        targetPath = "/firmware/c6.bin";
+        targetPath = "/firmware/" + _packageVersion + "/c6.bin";
+        _activeC6Path = targetPath;
         isC6 = true;
       } else if (lower.endsWith("lafvin.bin") ||
                  ((lower.indexOf("lafvin") >= 0 || lower.indexOf("master") >= 0) &&
                   lower.endsWith(".bin"))) {
-        targetPath = "/firmware/lafvin.bin";
+        targetPath = "/firmware/" + _packageVersion + "/lafvin.bin";
+        _activeLafvinPath = targetPath;
         isLafvin = true;
+      } else if (lower == "manifest.json" || lower.endsWith("/manifest.json")) {
+        targetPath = "/firmware/" + _packageVersion + "/manifest.json";
       } else if (lower.startsWith("www/") || lower.startsWith("system/")) {
         targetPath = "/" + rawName;
         isWeb = true;
@@ -925,9 +1397,10 @@ private:
         _sd.deleteFile(targetPath.c_str(), false);
       }
 
-      _outFile = _sd.openFile(targetPath.c_str(), FILE_WRITE);
+      errno = 0;
+      _outFile = _sd.openFile(targetPath.c_str(), FILE_WRITE, true);
       if (!_outFile) {
-        failOta("Falha ao criar ficheiro no SD: " + targetPath);
+        failOta("Falha ao criar ficheiro no SD: " + targetPath + " (errno=" + String(errno) + ")");
         return false;
       }
 
@@ -946,6 +1419,7 @@ private:
       _dictOfs = 0;
       _inPos = 0;
       _inAvail = 0;
+      _writePos = 0;
       if (_tinfl && method == 8) {
         tinfl_init(_tinfl);
       }
@@ -1037,6 +1511,7 @@ private:
           failOta("Erro de leitura ZIP (STORED) em " + _entryTargetPath);
           return;
         }
+        _sd.prepareBus();
         size_t w = _outFile.write(buf, (size_t)n);
         if (w != (size_t)n) {
           failOta("Erro de escrita SD em " + _entryTargetPath);
@@ -1086,13 +1561,23 @@ private:
       }
 
       if (outBytes > 0) {
-        _sd.prepareBus();
-        size_t w = _outFile.write(_dictBuf + _dictOfs, outBytes);
-        if (w != outBytes) {
-          failOta("Erro de escrita SD (DEFLATE) em " + _entryTargetPath);
-          return;
-        }
         _entryCrc = esp_rom_crc32_le(_entryCrc, _dictBuf + _dictOfs, (uint32_t)outBytes);
+        const uint8_t *src = _dictBuf + _dictOfs;
+        size_t rem = outBytes;
+        while (rem > 0) {
+          size_t space = WRITE_BUF_SIZE - _writePos;
+          size_t copyLen = (rem < space) ? rem : space;
+          memcpy(_writeBuf + _writePos, src, copyLen);
+          _writePos += copyLen;
+          src += copyLen;
+          rem -= copyLen;
+          if (_writePos == WRITE_BUF_SIZE) {
+            if (!flushExtractWriteBuf()) {
+              failOta("Erro de escrita SD (DEFLATE) em " + _entryTargetPath);
+              return;
+            }
+          }
+        }
         _entryWritten += (uint32_t)outBytes;
         producedThisTick += outBytes;
         _dictOfs = (_dictOfs + outBytes) & (TINFL_LZ_DICT_SIZE - 1);
@@ -1103,6 +1588,10 @@ private:
         return;
       }
       if (st == TINFL_STATUS_DONE) {
+        if (!flushExtractWriteBuf()) {
+          failOta("Erro ao finalizar escrita SD em " + _entryTargetPath);
+          return;
+        }
         finalizeCurrentZipEntry();
         return;
       }
@@ -1223,7 +1712,8 @@ private:
   void stepVerifying() {
     String err;
     if (_hasC6Bin) {
-      if (!verifyEsp32C6Image("/firmware/c6.bin", _c6Size, _c6Md5, err)) {
+      String c6Path = (_activeC6Path.length() > 0) ? _activeC6Path : String("/firmware/c6.bin");
+      if (!verifyEsp32C6Image(c6Path.c_str(), _c6Size, _c6Md5, err)) {
         failOta(err);
         return;
       }
@@ -1232,7 +1722,8 @@ private:
     }
 
     if (_hasLafvinBin) {
-      if (!verifyEsp32C6Image("/firmware/lafvin.bin", _lafvinSize, _lafvinMd5, err)) {
+      String lafPath = (_activeLafvinPath.length() > 0) ? _activeLafvinPath : String("/firmware/lafvin.bin");
+      if (!verifyEsp32C6Image(lafPath.c_str(), _lafvinSize, _lafvinMd5, err)) {
         failOta(err);
         return;
       }
@@ -1318,10 +1809,13 @@ private:
   }
 
   void beginLafvinFlash() {
+    String lafPath = (_activeLafvinPath.length() > 0 && _sd.fileExists(_activeLafvinPath.c_str()))
+                         ? _activeLafvinPath
+                         : String("/firmware/lafvin.bin");
     _sd.prepareBus();
-    _outFile = _sd.openFile("/firmware/lafvin.bin", FILE_READ);
+    _outFile = _sd.openFile(lafPath.c_str(), FILE_READ);
     if (!_outFile) {
-      failOta("Nao foi possivel abrir /firmware/lafvin.bin no SD");
+      failOta(String("Nao foi possivel abrir ") + lafPath + " no SD");
       return;
     }
 
@@ -1399,8 +1893,6 @@ private:
                 Update.errorString());
         return;
       }
-      _sd.deleteFile("/firmware/c6.bin", false);
-      _sd.deleteFile("/firmware/lafvin.bin", false);
       finishAllOta(true);
     }
   }

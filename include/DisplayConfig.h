@@ -42,7 +42,7 @@ struct ST7789Config {
         cfg.pin_dc = 15;
         cfg.pin_rst = 21;
         cfg.pin_backlight = 22;
-        cfg.spi_freq = 80000000;  // 80MHz
+        cfg.spi_freq = 40000000;  // 40MHz
         cfg.width = 172;
         cfg.height = 320;
         cfg.offset_x = 34;

@@ -114,6 +114,24 @@
       </button>
     </div>
   </div>
+
+  <!-- Firmwares Guardados no MicroSD (por versão) -->
+  <div id="otaSdVersionsBox" style="margin-top:20px;background:rgba(15,23,42,0.55);padding:16px;border-radius:10px;border:1px solid var(--card-border);">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;">
+      <div style="font-weight:700;font-size:0.95rem;color:var(--text);">
+        <i class="fa-solid fa-sd-card" style="color:var(--primary);margin-right:6px;"></i> Firmwares Guardados no MicroSD (por versão)
+      </div>
+      <button type="button" class="btn btn-secondary" onclick="loadOtaSdVersions()" style="padding:6px 12px;font-size:0.78rem;">
+        <i class="fa-solid fa-rotate"></i> Atualizar
+      </button>
+    </div>
+    <p style="color:var(--muted);font-size:0.8rem;margin-bottom:12px;">
+      Permite reaplicar ou tentar novamente a gravação do <strong>C6</strong> ou do <strong>Master Lafvin</strong> diretamente a partir dos binários já extraídos no MicroSD, sem voltar a transferir o pacote ZIP.
+    </p>
+    <div id="otaSdVersionsList" style="display:flex;flex-direction:column;gap:10px;font-size:0.84rem;color:var(--muted);">
+      <div>A carregar versões do MicroSD...</div>
+    </div>
+  </div>
 </div>
 
 
@@ -443,10 +461,12 @@ function applyOtaStatus(s) {
     } else {
       setOtaProgress(100, '✔ Atualização concluída com sucesso!', false);
     }
+    loadOtaSdVersions();
   } else if (s.state === 'ERROR') {
     stopOtaPolling();
     window.otaInProgress = false;
     setOtaProgress(pct, '✖ ' + (s.error || 'Erro no OTA'), false);
+    loadOtaSdVersions();
   }
 }
 
@@ -528,7 +548,138 @@ async function onOtaFileSelected(file) {
   setOtaProgress(0, 'Falha no envio do pacote', false);
 }
 
+function otaEscHtml(str) {
+  return String(str || '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+async function loadOtaSdVersions() {
+  const listEl = document.getElementById('otaSdVersionsList');
+  if (!listEl) return;
+  listEl.innerHTML = '<div style="color:var(--muted);">A ler versões no MicroSD...</div>';
+  try {
+    const res = await fetch('/api/ota/versions');
+    if (!res.ok) {
+      listEl.innerHTML = '<div style="color:#f59e0b;">Endpoint /api/ota/versions ainda não disponível neste firmware.</div>';
+      return;
+    }
+    const data = await res.json();
+    if (!data.sd_ready) {
+      listEl.innerHTML = '<div style="color:#ef4444;"><i class="fa-solid fa-triangle-exclamation"></i> Cartão MicroSD não disponível no Master.</div>';
+      return;
+    }
+    const versions = Array.isArray(data.versions) ? data.versions : [];
+    if (versions.length === 0) {
+      listEl.innerHTML = '<div style="color:var(--muted);">Nenhuma versão extraída guardada em <code>/firmware/</code> no MicroSD.</div>';
+      return;
+    }
+    const curLaf = String(data.current_lafvin || '').toLowerCase();
+    const curC6 = String(data.current_c6 || '').toLowerCase();
+
+    listEl.innerHTML = versions.map((v) => {
+      const idEsc = otaEscHtml(v.id);
+      const verLabel = otaEscHtml(v.version || v.id);
+      const isCurLaf = curLaf && curLaf !== '--' && String(v.version || '').toLowerCase() === curLaf;
+      const isCurC6 = curC6 && curC6 !== '--' && String(v.version || '').toLowerCase() === curC6;
+      const activeTags = [];
+      if (isCurLaf) activeTags.push('<span class="badge" style="background:rgba(16,185,129,0.16);color:#10b981;font-size:0.7rem;">Lafvin Ativo</span>');
+      if (isCurC6) activeTags.push('<span class="badge" style="background:rgba(245,158,11,0.16);color:#f59e0b;font-size:0.7rem;">C6 Ativo</span>');
+
+      const metaParts = [];
+      if (v.created_at) metaParts.push(otaEscHtml(v.created_at));
+      if (v.has_c6) metaParts.push('c6.bin: ' + v.c6_kb + ' KB');
+      if (v.has_lafvin) metaParts.push('lafvin.bin: ' + v.lafvin_kb + ' KB');
+
+      const btns = [];
+      if (v.has_c6 && v.has_lafvin) {
+        btns.push('<button type="button" class="btn btn-primary" data-ver="' + idEsc + '" data-target="both" onclick="applyOtaFromSd(this.dataset.ver, this.dataset.target)" style="padding:6px 11px;font-size:0.76rem;"><i class="fa-solid fa-play"></i> Aplicar Ambos</button>');
+      }
+      if (v.has_c6) {
+        btns.push('<button type="button" class="btn btn-secondary" data-ver="' + idEsc + '" data-target="c6" onclick="applyOtaFromSd(this.dataset.ver, this.dataset.target)" style="padding:6px 11px;font-size:0.76rem;"><i class="fa-solid fa-satellite-dish"></i> Só C6</button>');
+      }
+      if (v.has_lafvin) {
+        btns.push('<button type="button" class="btn btn-secondary" data-ver="' + idEsc + '" data-target="lafvin" onclick="applyOtaFromSd(this.dataset.ver, this.dataset.target)" style="padding:6px 11px;font-size:0.76rem;"><i class="fa-solid fa-microchip"></i> Só Lafvin</button>');
+      }
+      btns.push('<button type="button" class="btn btn-danger" data-ver="' + idEsc + '" onclick="deleteOtaSdVersion(this.dataset.ver)" style="padding:6px 10px;font-size:0.76rem;" title="Apagar versão do MicroSD"><i class="fa-solid fa-trash"></i></button>');
+
+      return '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:rgba(2,6,23,0.65);border:1px solid var(--card-border);border-radius:8px;padding:10px 12px;">' +
+        '<div>' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+            '<span style="font-weight:700;color:var(--primary);font-size:0.92rem;">' + verLabel + '</span>' +
+            activeTags.join('') +
+          '</div>' +
+          '<div style="font-size:0.74rem;color:var(--muted);margin-top:3px;">' + metaParts.join(' &bull; ') + '</div>' +
+        '</div>' +
+        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' + btns.join('') + '</div>' +
+      '</div>';
+    }).join('');
+  } catch (e) {
+    listEl.innerHTML = '<div style="color:#ef4444;">Erro ao listar versões do MicroSD: ' + otaEscHtml(e.message) + '</div>';
+  }
+}
+
+async function applyOtaFromSd(versionId, target) {
+  if (!versionId) return;
+  const label = target === 'c6' ? 'Coprocessador C6' : (target === 'lafvin' ? 'Master Lafvin' : 'C6 + Master Lafvin');
+  if (!confirm('Aplicar firmware "' + versionId + '" (' + label + ') a partir do MicroSD?')) return;
+
+  stopOtaPolling();
+  otaLastLogId = 0;
+  window.otaInProgress = true;
+
+  const panel = document.getElementById('otaProgressPanel');
+  if (panel) panel.style.display = 'block';
+  const consoleEl = document.getElementById('otaLogConsole');
+  if (consoleEl) consoleEl.innerHTML = '';
+
+  setOtaProgress(25, 'A iniciar OTA a partir do MicroSD (' + versionId + ')...');
+  otaLog('A iniciar aplicação de "' + versionId + '" (alvo: ' + label + ') a partir do MicroSD...', '#06b6d4');
+
+  try {
+    const res = await fetch('/api/ota/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version: versionId, target: target || 'both' })
+    });
+    const j = await res.json().catch(() => ({}));
+    if (res.ok && j.success) {
+      otaLog('✔ OTA iniciado no Master Waveshare! A acompanhar progresso...', '#10b981');
+      startOtaStatusPolling();
+    } else {
+      window.otaInProgress = false;
+      const err = j.error || ('HTTP ' + res.status);
+      otaLog('ERRO ao iniciar OTA do SD: ' + err, '#ef4444');
+      setOtaProgress(0, '✖ ' + err, false);
+    }
+  } catch (e) {
+    window.otaInProgress = false;
+    otaLog('ERRO de rede ao iniciar OTA do SD: ' + e.message, '#ef4444');
+    setOtaProgress(0, 'Falha de comunicação', false);
+  }
+}
+
+async function deleteOtaSdVersion(versionId) {
+  if (!versionId) return;
+  if (!confirm('Apagar os binários da versão "' + versionId + '" do MicroSD?')) return;
+  try {
+    const res = await fetch('/api/ota/versions/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version: versionId })
+    });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || !j.success) {
+      alert('Erro ao apagar versão: ' + (j.error || ('HTTP ' + res.status)));
+    }
+    loadOtaSdVersions();
+  } catch (e) {
+    alert('Erro de rede ao apagar versão: ' + e.message);
+  }
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
+  loadOtaSdVersions();
   const panel = document.getElementById('otaProgressPanel');
   if (!panel) return;
   try {

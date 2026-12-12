@@ -53,6 +53,7 @@ int16_t currentLoraRssi = 0;
 float currentLoraSnr = 0.0f;
 char loraStatusStr[32] = "A aguardar...";
 RoverLoraDiagnostics roverLoraDiag;
+RoverBleDiagnostics roverBleDiag;
 
 RoverWebServer webServer(wifiConfig, gps, battery, actuators,
                          currentMotorStatus, lastControlReceivedTime,
@@ -593,7 +594,7 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
   case ROVER_PAGE_CONFIG_MENU:
     if (navY != 0) {
       roverDisplay.setConfigMenuIdx(
-          (roverDisplay.getConfigMenuIdx() + 10 + navY) % 10);
+          (roverDisplay.getConfigMenuIdx() + 11 + navY) % 11);
       forceDisplay = true;
     }
     if (navX == -1 || clickBack) {
@@ -637,7 +638,7 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
       } else if (idx == 8) {
         roverDisplay.setPage(ROVER_PAGE_CONFIG_LORA);
         printLog("[UI] Configuracoes -> LoRa\n");
-      } else {
+      } else if (idx == 9) {
         SDCardManager::SDProbeInfo info;
         sdCard.probeCard(info, false);
         roverDisplay.setSdProbeInfo(info);
@@ -648,6 +649,12 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
                  "size=%lluMB)\n",
                  info.cardPresent ? 1 : 0, info.mounted ? 1 : 0,
                  (unsigned long long)info.cardSizeMB);
+      } else {
+        roverDisplay.setBleTestBtnIdx(0);
+        roverDisplay.setPage(ROVER_PAGE_CONFIG_BLE);
+        interSerial.println("CMD:BLE_STAT");
+        interSerial.flush();
+        printLog("[UI] Configuracoes -> Teste BLE\n");
       }
       forceDisplay = true;
     }
@@ -1097,6 +1104,43 @@ static void handleRoverMenuInputs(uint32_t now, bool &forceDisplay) {
     }
     break;
 
+  case ROVER_PAGE_CONFIG_BLE:
+    if (navX != 0 || navY != 0) {
+      int step = (navX != 0) ? navX : navY;
+      roverDisplay.setBleTestBtnIdx((roverDisplay.getBleTestBtnIdx() + 4 + step) %
+                                    4);
+      forceDisplay = true;
+    }
+    if (clickBack) {
+      disarmRoverNav();
+      roverDisplay.setPage(ROVER_PAGE_CONFIG_MENU);
+      forceDisplay = true;
+      printLog("[UI] Teste BLE -> Configuracoes\n");
+    } else if (clickEnter) {
+      disarmRoverNav();
+      uint8_t bIdx = roverDisplay.getBleTestBtnIdx();
+      if (bIdx == 0) {
+        interSerial.println("CMD:BLE_TEST:PING");
+        roverDisplay.showFeedback("BLE PING -> RELOGIO!", 1600);
+        printLog("[UI] Teste BLE -> PING p/ Relogio\n");
+      } else if (bIdx == 1) {
+        interSerial.println("CMD:BLE_TEST:GO");
+        roverDisplay.showFeedback("BLE GO -> RELOGIO!", 1600);
+        printLog("[UI] Teste BLE -> GO p/ Relogio\n");
+      } else if (bIdx == 2) {
+        interSerial.println("CMD:BLE_TEST:LORA_PING");
+        roverDisplay.showFeedback("LORA PING -> BASE/SITE!", 1800);
+        printLog("[UI] Teste BLE -> PING LoRa p/ Base/Site\n");
+      } else {
+        interSerial.println("CMD:BLE_RESTART");
+        roverDisplay.showFeedback("A REINICIAR BLE C6...", 2000);
+        printLog("[UI] Teste BLE -> Reiniciar BLE no C6\n");
+      }
+      interSerial.flush();
+      forceDisplay = true;
+    }
+    break;
+
   case ROVER_PAGE_CONFIG_SD:
     if (roverDisplay.isSdConfirmActive()) {
       if (navX != 0 || navY != 0) {
@@ -1230,7 +1274,9 @@ void setup() {
            ROVER_BUILD_DATE);
   printLog("=======================================================\n");
 
-  // Desativar CS do SD durante boot
+  // Desativar CS dos periféricos SPI durante boot
+  pinMode(PIN_LCD_CS, OUTPUT);
+  digitalWrite(PIN_LCD_CS, HIGH);
   pinMode(PIN_SD_CS, OUTPUT);
   digitalWrite(PIN_SD_CS, HIGH);
 
@@ -1341,6 +1387,7 @@ void setup() {
   }
 
   webServer.setLoraDiagnosticsPtr(&roverLoraDiag);
+  webServer.setBleDiagnosticsPtr(&roverBleDiag);
   webServer.begin();
 
   // 6. Configurar UART Inter-ESP (TX=GPIO 2, RX=GPIO 1)
@@ -1808,6 +1855,33 @@ void loop() {
               gps.clearHome();
             }
           }
+        } else if (strncmp(rxBuf, "BLE_STAT:", 9) == 0) {
+          lastUartRxTime = now;
+          int act = 0, adv = 0, conn = 0;
+          char dName[16] = "WD-R01";
+          unsigned int rState = 0, rSec = 65535;
+          unsigned long advUpd = 0, rxCnt = 0, connCnt = 0, errFlg = 0;
+          int n = sscanf(rxBuf + 9, "%d:%d:%d:%15[^:]:%u:%u:%lu:%lu:%lu:%lu",
+                         &act, &adv, &conn, dName, &rState, &rSec, &advUpd,
+                         &rxCnt, &connCnt, &errFlg);
+          if (n >= 6) {
+            roverBleDiag.active = (act != 0);
+            roverBleDiag.advertising = (adv != 0);
+            roverBleDiag.clientConnected = (conn != 0);
+            strncpy(roverBleDiag.deviceName, dName,
+                    sizeof(roverBleDiag.deviceName) - 1);
+            roverBleDiag.deviceName[sizeof(roverBleDiag.deviceName) - 1] = '\0';
+            roverBleDiag.raceState = static_cast<uint8_t>(rState & 0xFF);
+            roverBleDiag.raceSec = static_cast<uint16_t>(rSec & 0xFFFF);
+            if (n >= 10) {
+              roverBleDiag.advUpdates = advUpd;
+              roverBleDiag.rxCheckIns = rxCnt;
+              roverBleDiag.gattConnects = connCnt;
+              roverBleDiag.errFlags = errFlg;
+            }
+            roverBleDiag.lastStatMs = now;
+            roverDisplay.setBleDiagnostics(roverBleDiag);
+          }
         } else if (strncmp(rxBuf, "BLE_CHECKIN:", 12) == 0) {
           lastUartRxTime = now;
           unsigned long rdrId = 0;
@@ -1837,6 +1911,12 @@ void loop() {
                                          UI_CYAN, 4500);
               triggerRoverLafvinBleFlash(0, 90, 120, 2500);
             }
+            snprintf(roverBleDiag.lastRxSummary,
+                     sizeof(roverBleDiag.lastRxSummary), "%s #%u (%04lX)",
+                     wd_ble_pass_type_label(static_cast<uint8_t>(passType)),
+                     spdCms, rdrId & 0xFFFFUL);
+            roverBleDiag.lastRxMs = now;
+            roverDisplay.setBleDiagnostics(roverBleDiag);
             forceDisplay = true;
             printLog("[LAFVIN ROVER] ★ %s\n", rxBuf);
           }
@@ -1903,6 +1983,11 @@ void loop() {
             roverDisplay.showBleBanner("SITE -> ROVER -> RELOGIO", l1, l2, col,
                                        4500);
             triggerRoverLafvinBleFlash(lr, lg, lb, 2800);
+            snprintf(roverBleDiag.lastSigSummary,
+                     sizeof(roverBleDiag.lastSigSummary), "%s (%u)", lbl,
+                     cmdId > 0 ? cmdId : rSec);
+            roverBleDiag.lastSigMs = now;
+            roverDisplay.setBleDiagnostics(roverBleDiag);
             forceDisplay = true;
             printLog("[LAFVIN ROVER] ★ BLE Signal Site->Relogio: %s (#%u)\n",
                      lbl, cmdId);
