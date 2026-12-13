@@ -41,6 +41,16 @@ enum AnchorStatus : uint8_t {
   ANCHOR_RETRACTING = 3 // "retracting"
 };
 
+// Human-in-the-loop buoy reposition & anchor drag state
+enum RepositionState : uint8_t {
+  REPOS_NONE = 0,              // "none"
+  REPOS_REQUESTED = 1,         // "requested" (anchor drag alert awaiting operator)
+  REPOS_RETRACTING_ANCHOR = 2, // "retracting_anchor" (winching anchor up before moving)
+  REPOS_MOVING_TO_TARGET = 3,  // "moving_to_target" (navigating back to target)
+  REPOS_RE_ANCHORING = 4,      // "re_anchoring" (dropping anchor back on target)
+  REPOS_DISMISSED = 5          // "dismissed" (operator accepted new position)
+};
+
 // Cloud action enum matching WindDragons Commands
 enum CloudAction : uint8_t {
   ACTION_NONE = 0,
@@ -69,9 +79,13 @@ enum CloudAction : uint8_t {
       20, // Set per-mode Nautical Animation bitmasks (packed in target_lat/lng
           // or single mode in target_depth_cm/duration_s)
   ACTION_BLE_SIGNAL =
-      21 // Broadcast regatta/ping signal over BLE WdBleBeaconV1
-         // (target_depth_cm=race_state, duration_s=race_sec/cmd_id,
-         // target_lat_deg7=(buoy_seq<<16)|circuit_id)
+      21, // Broadcast regatta/ping signal over BLE WdBleBeaconV1
+          // (target_depth_cm=race_state, duration_s=race_sec/cmd_id,
+          // target_lat_deg7=(buoy_seq<<16)|circuit_id)
+  ACTION_REPOSITION_BUOY =
+      22, // Operator-approved reposition: retract anchor -> navigate to target -> re-drop anchor
+  ACTION_DISMISS_DRAG =
+      23 // Operator dismisses anchor drag alert and sets current GPS as new anchor ref
 };
 
 // Bitmask de Animação e Sinalização Náutica (Fita WS2812B - GPIO 19)
@@ -192,17 +206,26 @@ struct __attribute__((packed)) PacketTelemetry {
       wind_flags; // Bit 7: active, Bit 6: true_wind (1=TWS/TWD, 0=AWS/AWA),
                   // Bits 3..2: mag_status (0..3), Bit 1: dir_ok, Bit 0: spd_ok
 
+  // Anchor Drag Watch & Safe Repositioning Telemetry (v4)
+  uint16_t drift_dist_dm;      // Drift from anchor/target in decimeters (0.1 m)
+  uint16_t drift_bearing_deg10; // Drift direction from target -> rover (deg * 10)
+  uint8_t drift_flags;         // Bits 7..5: RepositionState (0..7), Bit 4: anchor_ref_valid,
+                               // Bit 3: drag_alert, Bits 2..0: reserved
+  uint8_t watch_radius_m;      // Anchor watch / drag threshold radius in meters
+
   uint16_t checksum;
 };
 
-static_assert(sizeof(PacketTelemetry) == 42,
-              "PacketTelemetry must be 42 bytes");
+static_assert(sizeof(PacketTelemetry) == 48,
+              "PacketTelemetry must be 48 bytes");
 
 // Sizes of earlier PacketTelemetry revisions for backward-compatible RX
+static constexpr size_t LORA_V3_WIND_TELEMETRY_SIZE =
+    sizeof(PacketTelemetry) - 6;
 static constexpr size_t LORA_V2_BNO_TELEMETRY_SIZE =
-    sizeof(PacketTelemetry) - 7;
+    sizeof(PacketTelemetry) - 13;
 static constexpr size_t LORA_LEGACY_TELEMETRY_SIZE =
-    sizeof(PacketTelemetry) - 12;
+    sizeof(PacketTelemetry) - 18;
 
 inline uint8_t pack_compass_flags(bool active, uint8_t cal_sys, uint8_t cal_mag,
                                   uint8_t cal_gyro = 0, uint8_t cal_accel = 0,
@@ -244,6 +267,24 @@ inline uint8_t unpack_wind_mag_status(uint8_t flags) {
 inline bool unpack_wind_dir_ok(uint8_t flags) { return (flags & 0x02) != 0; }
 
 inline bool unpack_wind_spd_ok(uint8_t flags) { return (flags & 0x01) != 0; }
+
+inline uint8_t pack_drift_flags(uint8_t reposState, bool anchorRefValid,
+                                bool dragAlert) {
+  return ((reposState & 0x07) << 5) | (anchorRefValid ? 0x10 : 0x00) |
+         (dragAlert ? 0x08 : 0x00);
+}
+
+inline uint8_t unpack_reposition_state(uint8_t flags) {
+  return (flags >> 5) & 0x07;
+}
+
+inline bool unpack_anchor_ref_valid(uint8_t flags) {
+  return (flags & 0x10) != 0;
+}
+
+inline bool unpack_anchor_drag_alert(uint8_t flags) {
+  return (flags & 0x08) != 0;
+}
 
 // ------------------------------------------
 // 2. Manual Control Packet (Base -> Rover)
@@ -376,8 +417,30 @@ inline const char *get_action_str(uint8_t action) {
     return "SET_LED_ANIMS";
   case ACTION_BLE_SIGNAL:
     return "BLE_SIGNAL";
+  case ACTION_REPOSITION_BUOY:
+    return "REPOSITION_BUOY";
+  case ACTION_DISMISS_DRAG:
+    return "DISMISS_DRAG";
   default:
     return "NONE";
+  }
+}
+
+inline const char *get_reposition_state_str(uint8_t state) {
+  switch (state) {
+  case REPOS_REQUESTED:
+    return "requested";
+  case REPOS_RETRACTING_ANCHOR:
+    return "retracting_anchor";
+  case REPOS_MOVING_TO_TARGET:
+    return "moving_to_target";
+  case REPOS_RE_ANCHORING:
+    return "re_anchoring";
+  case REPOS_DISMISSED:
+    return "dismissed";
+  case REPOS_NONE:
+  default:
+    return "none";
   }
 }
 

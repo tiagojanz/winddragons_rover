@@ -2254,6 +2254,12 @@ private:
       sObj["anchor_status"] = get_anchor_status_str(sel->anchor_status);
       sObj["anchor_status_id"] = sel->anchor_status;
       sObj["anchor_depth_m"] = sel->anchor_depth_m;
+      sObj["drift_m"] = sel->drift_m;
+      sObj["drift_bearing_deg"] = sel->drift_bearing_deg;
+      sObj["watch_radius_m"] = sel->watch_radius_m;
+      sObj["anchor_ref_valid"] = sel->anchor_ref_valid;
+      sObj["anchor_drag_alert"] = sel->anchor_drag_alert;
+      sObj["reposition_state"] = get_reposition_state_str(sel->reposition_state);
       sObj["rssi"] = sel->rssi;
       sObj["last_cmd_id"] = sel->last_cmd_id;
       sObj["is_online"] = sel->is_online;
@@ -2316,6 +2322,12 @@ private:
       rObj["anchor_status"] = get_anchor_status_str(r.anchor_status);
       rObj["anchor_status_id"] = r.anchor_status;
       rObj["anchor_depth_m"] = r.anchor_depth_m;
+      rObj["drift_m"] = r.drift_m;
+      rObj["drift_bearing_deg"] = r.drift_bearing_deg;
+      rObj["watch_radius_m"] = r.watch_radius_m;
+      rObj["anchor_ref_valid"] = r.anchor_ref_valid;
+      rObj["anchor_drag_alert"] = r.anchor_drag_alert;
+      rObj["reposition_state"] = get_reposition_state_str(r.reposition_state);
       rObj["rssi"] = r.rssi;
       rObj["last_cmd_id"] = r.last_cmd_id;
       rObj["is_online"] = r.is_online;
@@ -2460,6 +2472,12 @@ private:
       rObj["motor_status"] = get_motor_status_str(r.motor_status);
       rObj["anchor_status"] = get_anchor_status_str(r.anchor_status);
       rObj["anchor_depth_m"] = r.anchor_depth_m;
+      rObj["drift_m"] = r.drift_m;
+      rObj["drift_bearing_deg"] = r.drift_bearing_deg;
+      rObj["watch_radius_m"] = r.watch_radius_m;
+      rObj["anchor_ref_valid"] = r.anchor_ref_valid;
+      rObj["anchor_drag_alert"] = r.anchor_drag_alert;
+      rObj["reposition_state"] = get_reposition_state_str(r.reposition_state);
       rObj["rssi"] = r.rssi;
       rObj["last_cmd_id"] = r.last_cmd_id;
       rObj["is_online"] = r.is_online;
@@ -2590,6 +2608,12 @@ private:
           r.motor_status = prev->motor_status;
           r.anchor_status = prev->anchor_status;
           r.anchor_depth_m = prev->anchor_depth_m;
+          r.drift_m = prev->drift_m;
+          r.drift_bearing_deg = prev->drift_bearing_deg;
+          r.watch_radius_m = prev->watch_radius_m;
+          r.anchor_ref_valid = prev->anchor_ref_valid;
+          r.anchor_drag_alert = prev->anchor_drag_alert;
+          r.reposition_state = prev->reposition_state;
           r.rssi = prev->rssi;
           r.last_seen_ms = prev->last_seen_ms;
           r.is_online = prev->is_online;
@@ -3367,6 +3391,44 @@ private:
           }
         }
       }
+    } else if (action == ACTION_REPOSITION_BUOY) {
+      clearWebControl();
+      if (lat == 0.0 && lng == 0.0 && r) {
+        lat = r->target_lat;
+        lng = r->target_lng;
+      }
+      bool ok = _fleet.queueSafeReposition(
+          targetRid, _fleet.nextCommandId(), lat, lng, depth, force, navPlan);
+      if (!ok && navPlan.target_blocked) {
+        JsonDocument errDoc;
+        errDoc["status"] = "blocked";
+        errDoc["requires_force"] = true;
+        errDoc["zone"] = navPlan.blocked_zone_name;
+        errDoc["rover_id"] = targetRid;
+        errDoc["msg"] = String("Alvo de recolocacao dentro de zona interdita ativa (") +
+                        navPlan.blocked_zone_name + ").";
+        String errOut;
+        serializeJson(errDoc, errOut);
+        _server.send(409, "application/json", errOut);
+        return;
+      }
+      latDeg7 = static_cast<int32_t>(round(lat * 10000000.0));
+      lngDeg7 = static_cast<int32_t>(round(lng * 10000000.0));
+      if (r) {
+        r->anchor_drag_alert = false;
+        r->reposition_state = REPOS_RETRACTING_ANCHOR;
+      }
+      msg = "Recolocacao aprovada para ROVER-" + String(targetRid) +
+            " (1. Recolher ancora -> 2. Navegar -> 3. Re-ancorar)";
+    } else if (action == ACTION_DISMISS_DRAG) {
+      if (r) {
+        r->anchor_drag_alert = false;
+        r->reposition_state = REPOS_DISMISSED;
+      }
+      _fleet.queueCommand(targetRid, _fleet.nextCommandId(), action, depth,
+                          duration, latDeg7, lngDeg7);
+      msg = "Deriva aceite para ROVER-" + String(targetRid) +
+            " (nova referencia definida)";
     } else {
       if (r && (lat != 0.0 || lng != 0.0)) {
         r->target_lat = lat;

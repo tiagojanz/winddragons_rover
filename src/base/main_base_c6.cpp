@@ -272,6 +272,7 @@ bool readAndForwardLoRaTelemetry(uint32_t now, uint8_t *outRoverId = nullptr,
     int state = radio.readData(buffer, len);
     if (state == RADIOLIB_ERR_NONE) {
       if ((len == (int)sizeof(PacketTelemetry) ||
+           len == (int)LORA_V3_WIND_TELEMETRY_SIZE ||
            len == (int)LORA_V2_BNO_TELEMETRY_SIZE ||
            len == (int)LORA_LEGACY_TELEMETRY_SIZE) &&
           buffer[0] == LORA_MAGIC_BYTE && buffer[1] == MSG_TELEMETRY) {
@@ -285,8 +286,7 @@ bool readAndForwardLoRaTelemetry(uint32_t now, uint8_t *outRoverId = nullptr,
           calc = calculate_checksum(buffer, sizeof(PacketTelemetry) -
                                                 sizeof(pktVal.checksum));
         } else {
-          // Pacote v2 (33 bytes, sem vento) ou legado (28 bytes, sem
-          // BNO055/vento)
+          // Pacote v3 (42B, sem deriva), v2 (35B, sem vento) ou legado (30B)
           size_t payloadLen = (size_t)len - sizeof(uint16_t);
           memcpy(&pktVal, buffer, payloadLen);
           memcpy(&rxChecksum, buffer + payloadLen, sizeof(uint16_t));
@@ -314,12 +314,12 @@ bool readAndForwardLoRaTelemetry(uint32_t now, uint8_t *outRoverId = nullptr,
           gotTelemetry = true;
 
           // Transmitir telemetria do Rover para o Lafvin Master via UART:
-          // TELEM:<id>:<voltMv>:<pct>:<lat7>:<lng7>:<spdCmS>:<head10>:<sats>:<fix>:<motSt>:<ancSt>:<depthCm>:<cmdId>:<rssi>:<snr>:<roll10>:<pitch10>:<cmpFlags>:<wSpd10>:<wGust10>:<wDir10>:<wFlags>
-          char telemLine[256];
+          // TELEM:<id>:<voltMv>:<pct>:<lat7>:<lng7>:<spdCmS>:<head10>:<sats>:<fix>:<motSt>:<ancSt>:<depthCm>:<cmdId>:<rssi>:<snr>:<roll10>:<pitch10>:<cmpFlags>:<wSpd10>:<wGust10>:<wDir10>:<wFlags>:<driftDm>:<driftBrg10>:<driftFlags>:<watchRadM>
+          char telemLine[320];
           snprintf(
               telemLine, sizeof(telemLine),
               "TELEM:%u:%u:%u:%ld:%ld:%u:%u:%u:%u:%u:%u:%u:%u:%.1f:%.1f:"
-              "%d:%d:%u:%u:%u:%u:%u\n",
+              "%d:%d:%u:%u:%u:%u:%u:%u:%u:%u:%u\n",
               pkt->rover_id, pkt->battery_mv, pkt->battery_pct,
               (long)pkt->lat_deg7, (long)pkt->lng_deg7, pkt->speed_cm_s,
               pkt->heading_deg10, pkt->satellites, pkt->fix_quality,
@@ -327,7 +327,9 @@ bool readAndForwardLoRaTelemetry(uint32_t now, uint8_t *outRoverId = nullptr,
               pkt->last_cmd_id, rssi, snr, (int)pkt->roll_deg10,
               (int)pkt->pitch_deg10, (unsigned)pkt->compass_flags,
               (unsigned)pkt->wind_speed_kn10, (unsigned)pkt->wind_gust_kn10,
-              (unsigned)pkt->wind_dir_deg10, (unsigned)pkt->wind_flags);
+              (unsigned)pkt->wind_dir_deg10, (unsigned)pkt->wind_flags,
+              (unsigned)pkt->drift_dist_dm, (unsigned)pkt->drift_bearing_deg10,
+              (unsigned)pkt->drift_flags, (unsigned)pkt->watch_radius_m);
           interSerial.print(telemLine);
           printLog(
               "[BASE C6] <<< RF Telemetria Rover #%u (Proa: %.1f° [%s] "

@@ -197,6 +197,57 @@ double navTargetLng = 0.0;
 float stationKeepingToleranceM = 2.0f;
 float waypointArrivalRadiusM = 1.0f;
 
+// Monitorização de deriva da âncora ("garrar") e recolocação segura
+double anchorRefLat = 0.0;
+double anchorRefLng = 0.0;
+bool anchorRefValid = false;
+uint16_t anchorDropDepthCm = 0;
+uint8_t anchorWatchRadiusM = 18;
+bool anchorWatchRefreshedOnDeploy = false;
+float currentDriftM = 0.0f;
+float currentDriftBearingDeg = 0.0f;
+bool anchorDragAlert = false;
+uint32_t anchorDragStartMs = 0;
+uint8_t repositionState = REPOS_NONE;
+double reposTargetLat = 0.0;
+double reposTargetLng = 0.0;
+uint16_t reposDropDepthCm = 0;
+uint32_t reposPhaseStartMs = 0;
+
+static const uint32_t ANCHOR_DRAG_DEBOUNCE_MS = 10000;
+static const uint32_t REPOS_RETRACT_TIMEOUT_MS = 90000;
+static const uint32_t REPOS_NAV_TIMEOUT_MS = 180000;
+static const uint32_t REPOS_DROP_TIMEOUT_MS = 30000;
+static const uint32_t REPOS_DISMISSED_HOLD_MS = 6000;
+
+static inline uint8_t computeAnchorWatchRadiusM(uint16_t depthCm) {
+  if (depthCm == 0) {
+    return 18;
+  }
+  float dM = depthCm / 100.0f;
+  return static_cast<uint8_t>(constrain(lroundf(dM * 1.15f + 5.0f), 12L, 35L));
+}
+
+static inline void cancelRepositionState(bool clearAnchorRef) {
+  repositionState = REPOS_NONE;
+  anchorDragAlert = false;
+  anchorDragStartMs = 0;
+  if (clearAnchorRef) {
+    anchorRefValid = false;
+    anchorWatchRefreshedOnDeploy = false;
+  }
+}
+
+static inline void updateDriftFromRef(double refLat, double refLng) {
+  currentDriftM = static_cast<float>(gps.distanceTo(refLat, refLng));
+  double brg = gps.courseTo(refLat, refLng) + 180.0;
+  while (brg >= 360.0)
+    brg -= 360.0;
+  while (brg < 0.0)
+    brg += 360.0;
+  currentDriftBearingDeg = static_cast<float>(brg);
+}
+
 void sendHomeStatToMaster() {
   char hmLine[96];
   // Formato: HOME_STAT:<hasHomeSet>:<homeLat7>:<homeLng7>
@@ -763,6 +814,19 @@ void sendLoRaTelemetry() {
                       anemometer.getMagStatus(), anemometer.isDirReady(),
                       anemometer.isSpdReady());
 
+  packet.drift_dist_dm = static_cast<uint16_t>(
+      constrain(roundf(currentDriftM * 10.0f), 0.0f, 65535.0f));
+  float dBrg = currentDriftBearingDeg;
+  while (dBrg >= 360.0f)
+    dBrg -= 360.0f;
+  while (dBrg < 0.0f)
+    dBrg += 360.0f;
+  packet.drift_bearing_deg10 =
+      static_cast<uint16_t>(constrain(roundf(dBrg * 10.0f), 0.0f, 3599.0f));
+  packet.drift_flags =
+      pack_drift_flags(repositionState, anchorRefValid, anchorDragAlert);
+  packet.watch_radius_m = anchorWatchRadiusM;
+
   packet.checksum =
       calculate_checksum(reinterpret_cast<const uint8_t *>(&packet),
                          sizeof(packet) - sizeof(packet.checksum));
@@ -953,10 +1017,12 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
       actuators.stopMotor();
       actuators.centerRudder();
       currentMotorStatus = MOTOR_IDLE;
+      cancelRepositionState(false);
     } else {
       // Override manual incondicional: sobrepõe-se sempre a qualquer modo
       // autónomo (HOLD / GOTO / RTL / ANCHORED)
       currentMotorStatus = MOTOR_MANUAL;
+      cancelRepositionState(ctrl->throttle != 0);
       actuators.setThrottle(ctrl->throttle);
       actuators.setRudder(ctrl->rudder);
     }
@@ -1003,6 +1069,7 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
 
     switch (cmd->action) {
     case ACTION_HOLD_STATION:
+      cancelRepositionState(false);
       if (cmd->target_lat_deg7 != 0 || cmd->target_lng_deg7 != 0) {
         stationTargetLat = cmd->target_lat_deg7 / 10000000.0;
         stationTargetLng = cmd->target_lng_deg7 / 10000000.0;
@@ -1015,6 +1082,7 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
       c6LedForceRefresh = true;
       break;
     case ACTION_STOP:
+      cancelRepositionState(true);
       actuators.emergencyStop();
       currentMotorStatus = MOTOR_IDLE;
       c6LedForceRefresh = true;
@@ -1022,13 +1090,41 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
     case ACTION_DROP_ANCHOR:
       actuators.stopMotor();
       actuators.centerRudder();
+      cancelRepositionState(false);
       if (!duplicateCmd || currentMotorStatus != MOTOR_ANCHORED) {
+        anchorDropDepthCm = cmd->target_depth_cm;
+        uint16_t effDepthCm = (cmd->target_depth_cm > 0)
+                                  ? cmd->target_depth_cm
+                                  : actuators.getAnchorDepthCm();
+        anchorWatchRadiusM =
+            (cmd->duration_s >= 5 && cmd->duration_s <= 60)
+                ? static_cast<uint8_t>(cmd->duration_s)
+                : computeAnchorWatchRadiusM(effDepthCm);
+        anchorWatchRefreshedOnDeploy = false;
+        if (cmd->target_lat_deg7 != 0 || cmd->target_lng_deg7 != 0) {
+          anchorRefLat = cmd->target_lat_deg7 / 10000000.0;
+          anchorRefLng = cmd->target_lng_deg7 / 10000000.0;
+          anchorRefValid = true;
+        } else if ((navTargetLat != 0.0 || navTargetLng != 0.0) &&
+                   gps.hasFix() &&
+                   gps.distanceTo(navTargetLat, navTargetLng) <= 200.0) {
+          anchorRefLat = navTargetLat;
+          anchorRefLng = navTargetLng;
+          anchorRefValid = true;
+        } else if (gps.hasFix()) {
+          anchorRefLat = gps.getLatitude();
+          anchorRefLng = gps.getLongitude();
+          anchorRefValid = true;
+        } else {
+          anchorRefValid = false;
+        }
         actuators.commandDropAnchor(cmd->target_depth_cm);
       }
       currentMotorStatus = MOTOR_ANCHORED;
       c6LedForceRefresh = true;
       break;
     case ACTION_RETRIEVE_ANCHOR:
+      cancelRepositionState(true);
       actuators.stopMotor();
       actuators.centerRudder();
       if (!duplicateCmd) {
@@ -1041,6 +1137,7 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
       actuators.stopWinch();
       break;
     case ACTION_NAVIGATE:
+      cancelRepositionState(true);
       if (cmd->target_lat_deg7 != 0 || cmd->target_lng_deg7 != 0) {
         navTargetLat = cmd->target_lat_deg7 / 10000000.0;
         navTargetLng = cmd->target_lng_deg7 / 10000000.0;
@@ -1052,6 +1149,7 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
       }
       break;
     case ACTION_RTL:
+      cancelRepositionState(true);
       if (cmd->target_lat_deg7 != 0 || cmd->target_lng_deg7 != 0) {
         setRoverHome(cmd->target_lat_deg7 / 10000000.0,
                      cmd->target_lng_deg7 / 10000000.0);
@@ -1101,6 +1199,7 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
     case ACTION_PING:
       break;
     case ACTION_MANUAL:
+      cancelRepositionState(false);
       if (!duplicateCmd || currentMotorStatus != MOTOR_MANUAL) {
         actuators.stopMotor();
         actuators.centerRudder();
@@ -1235,6 +1334,66 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
       sendBleStatToMaster();
       break;
     }
+    case ACTION_REPOSITION_BUOY: { // 22: Operador aprovou recolocação segura
+      if (!duplicateCmd || repositionState == REPOS_NONE ||
+          repositionState == REPOS_REQUESTED) {
+        double tgtLat = 0.0;
+        double tgtLng = 0.0;
+        if (cmd->target_lat_deg7 != 0 || cmd->target_lng_deg7 != 0) {
+          tgtLat = cmd->target_lat_deg7 / 10000000.0;
+          tgtLng = cmd->target_lng_deg7 / 10000000.0;
+        } else if (anchorRefValid) {
+          tgtLat = anchorRefLat;
+          tgtLng = anchorRefLng;
+        } else if (navTargetLat != 0.0 || navTargetLng != 0.0) {
+          tgtLat = navTargetLat;
+          tgtLng = navTargetLng;
+        }
+
+        if (tgtLat == 0.0 && tgtLng == 0.0) {
+          printLog("[C6 ROVER] ⚠ REPOSITION_BUOY ignorado: sem coordenadas alvo validas!\n");
+          break;
+        }
+
+        reposTargetLat = tgtLat;
+        reposTargetLng = tgtLng;
+        reposDropDepthCm =
+            (cmd->target_depth_cm > 0) ? cmd->target_depth_cm : anchorDropDepthCm;
+        actuators.stopMotor();
+        actuators.centerRudder();
+        anchorDragAlert = false;
+        anchorDragStartMs = 0;
+        repositionState = REPOS_RETRACTING_ANCHOR;
+        reposPhaseStartMs = millis();
+        currentMotorStatus = MOTOR_IDLE;
+        c6LedForceRefresh = true;
+
+        if (actuators.getAnchorStatus() != ANCHOR_RETRACTED) {
+          actuators.commandRetractAnchor();
+        }
+        printLog("[C6 ROVER] ★ RECOLOCACAO APROVADA -> 1) A recolher ancora "
+                 "(motor bloqueado) para alvo (%.6f, %.6f) depth=%ucm\n",
+                 reposTargetLat, reposTargetLng, reposDropDepthCm);
+      }
+      break;
+    }
+    case ACTION_DISMISS_DRAG: { // 23: Operador aceitou nova posição da boia
+      if (gps.hasFix()) {
+        anchorRefLat = gps.getLatitude();
+        anchorRefLng = gps.getLongitude();
+        anchorRefValid = true;
+      }
+      anchorDragAlert = false;
+      anchorDragStartMs = 0;
+      currentDriftM = 0.0f;
+      currentDriftBearingDeg = 0.0f;
+      repositionState = REPOS_DISMISSED;
+      reposPhaseStartMs = millis();
+      printLog("[C6 ROVER] ★ Alerta de deriva aceite pelo operador -> Nova "
+               "referencia de ancora (%.6f, %.6f)\n",
+               anchorRefLat, anchorRefLng);
+      break;
+    }
     default:
       break;
     }
@@ -1245,6 +1404,133 @@ void processIncomingLoRa(uint8_t *buffer, int len) {
     sendLoRaTelemetry();
     lastTelemetryTime = millis();
     sendLoraStatToMaster();
+  }
+}
+
+void updateAnchorDriftAndReposition(uint32_t now) {
+  // 1. Calcular telemetria de deriva ao vivo em função do estado ativo
+  if (!gps.hasFix()) {
+    currentDriftM = 0.0f;
+    currentDriftBearingDeg = 0.0f;
+  } else if (repositionState == REPOS_RETRACTING_ANCHOR ||
+             repositionState == REPOS_MOVING_TO_TARGET ||
+             repositionState == REPOS_RE_ANCHORING) {
+    updateDriftFromRef(reposTargetLat, reposTargetLng);
+  } else if (currentMotorStatus == MOTOR_ANCHORED) {
+    if (!anchorRefValid) {
+      anchorRefLat = gps.getLatitude();
+      anchorRefLng = gps.getLongitude();
+      anchorRefValid = true;
+    }
+    if (!anchorWatchRefreshedOnDeploy &&
+        actuators.getAnchorStatus() == ANCHOR_DEPLOYED &&
+        actuators.getAnchorDepthCm() > 0) {
+      anchorWatchRadiusM =
+          computeAnchorWatchRadiusM(actuators.getAnchorDepthCm());
+      anchorWatchRefreshedOnDeploy = true;
+    }
+    updateDriftFromRef(anchorRefLat, anchorRefLng);
+  } else if (currentMotorStatus == MOTOR_HOLDING_STATION &&
+             (stationTargetLat != 0.0 || stationTargetLng != 0.0)) {
+    updateDriftFromRef(stationTargetLat, stationTargetLng);
+  } else {
+    currentDriftM = 0.0f;
+    currentDriftBearingDeg = 0.0f;
+  }
+
+  // 2. Máquina de estados Human-in-the-Loop de recolocação segura
+  if (repositionState == REPOS_DISMISSED) {
+    if ((now - reposPhaseStartMs) >= REPOS_DISMISSED_HOLD_MS) {
+      repositionState = REPOS_NONE;
+    }
+    return;
+  }
+
+  if (repositionState == REPOS_NONE) {
+    if (currentMotorStatus == MOTOR_ANCHORED && anchorRefValid && gps.hasFix() &&
+        actuators.getAnchorStatus() != ANCHOR_DEPLOYING) {
+      if (currentDriftM > static_cast<float>(anchorWatchRadiusM)) {
+        if (anchorDragStartMs == 0) {
+          anchorDragStartMs = now;
+        } else if ((now - anchorDragStartMs) >= ANCHOR_DRAG_DEBOUNCE_MS) {
+          anchorDragAlert = true;
+          repositionState = REPOS_REQUESTED;
+          printLog("[C6 ROVER] ⚠ GARRAR DETETADO (Deriva=%.1fm > Raio=%um @ "
+                   "%.0f deg) -> Pedido de recolocacao enviado! Motor mantido PARADO.\n",
+                   currentDriftM, anchorWatchRadiusM, currentDriftBearingDeg);
+          sendLoRaTelemetry();
+        }
+      } else {
+        anchorDragStartMs = 0;
+      }
+    } else {
+      anchorDragStartMs = 0;
+    }
+    return;
+  }
+
+  if (repositionState == REPOS_RETRACTING_ANCHOR) {
+    // Regra de segurança: NUNCA rodar a hélice enquanto recolhe a âncora
+    actuators.stopMotor();
+    actuators.centerRudder();
+    if (actuators.getAnchorStatus() == ANCHOR_RETRACTED) {
+      repositionState = REPOS_MOVING_TO_TARGET;
+      reposPhaseStartMs = now;
+      navTargetLat = reposTargetLat;
+      navTargetLng = reposTargetLng;
+      currentMotorStatus = MOTOR_MOVING_TO_TARGET;
+      c6LedForceRefresh = true;
+      printLog("[C6 ROVER] ★ Ancora recolhida em seguranca -> 2) A navegar "
+               "para reposicionar em (%.6f, %.6f)\n",
+               navTargetLat, navTargetLng);
+      sendLoRaTelemetry();
+    } else if ((now - reposPhaseStartMs) >= REPOS_RETRACT_TIMEOUT_MS) {
+      actuators.stopWinch();
+      actuators.stopMotor();
+      actuators.centerRudder();
+      repositionState = REPOS_NONE;
+      currentMotorStatus = MOTOR_IDLE;
+      c6LedForceRefresh = true;
+      printLog("[C6 ROVER] ⚠ Timeout (90s) ao recolher ancora -> Recolocacao "
+               "abortada com seguranca (IDLE)!\n");
+      sendLoRaTelemetry();
+    }
+    return;
+  }
+
+  if (repositionState == REPOS_MOVING_TO_TARGET) {
+    if ((now - reposPhaseStartMs) >= REPOS_NAV_TIMEOUT_MS) {
+      actuators.stopMotor();
+      actuators.centerRudder();
+      repositionState = REPOS_NONE;
+      stationTargetLat = reposTargetLat;
+      stationTargetLng = reposTargetLng;
+      currentMotorStatus = MOTOR_HOLDING_STATION;
+      c6LedForceRefresh = true;
+      printLog("[C6 ROVER] ⚠ Timeout navegacao na recolocacao -> Modo HOLD_STATION.\n");
+      sendLoRaTelemetry();
+    }
+    return;
+  }
+
+  if (repositionState == REPOS_RE_ANCHORING) {
+    actuators.stopMotor();
+    actuators.centerRudder();
+    if (actuators.getAnchorStatus() == ANCHOR_DEPLOYED ||
+        (now - reposPhaseStartMs) >= REPOS_DROP_TIMEOUT_MS) {
+      uint16_t effDepthCm = (actuators.getAnchorDepthCm() > 0)
+                                ? actuators.getAnchorDepthCm()
+                                : reposDropDepthCm;
+      if (effDepthCm > 0) {
+        anchorWatchRadiusM = computeAnchorWatchRadiusM(effDepthCm);
+      }
+      anchorWatchRefreshedOnDeploy =
+          (actuators.getAnchorStatus() == ANCHOR_DEPLOYED);
+      repositionState = REPOS_NONE;
+      printLog("[C6 ROVER] ★ Recolocacao concluida e ancora trancada! Raio vigia=%um\n",
+               anchorWatchRadiusM);
+      sendLoRaTelemetry();
+    }
   }
 }
 
@@ -1274,8 +1560,17 @@ void updateAutonomousNavigation() {
       int8_t rudder =
           constrain(static_cast<int>(headingError * 1.6f), -100, 100);
       actuators.setRudder(rudder);
-      int8_t throttle =
-          (abs(headingError) > 50.0) ? 20 : ((distM < 3.5) ? 25 : 35);
+      // Throttle adaptativo dimensionado para vento 20-30 kt e mareta 50 cm
+      int8_t throttle = 70;
+      if (fabs(headingError) > 65.0) {
+        throttle = 28;
+      } else if (distM < 3.5) {
+        throttle = 30;
+      } else if (distM < 8.0) {
+        throttle = 45;
+      } else if (distM < 15.0) {
+        throttle = 60;
+      }
       actuators.setThrottle(throttle);
     } else {
       actuators.stopMotor();
@@ -1287,17 +1582,38 @@ void updateAutonomousNavigation() {
     if (distM <= waypointArrivalRadiusM) {
       actuators.stopMotor();
       actuators.centerRudder();
-      if (currentMotorStatus == MOTOR_MOVING_TO_TARGET) {
+      if (currentMotorStatus == MOTOR_MOVING_TO_TARGET &&
+          repositionState == REPOS_MOVING_TO_TARGET) {
+        repositionState = REPOS_RE_ANCHORING;
+        reposPhaseStartMs = millis();
+        currentMotorStatus = MOTOR_ANCHORED;
+        anchorRefLat = reposTargetLat;
+        anchorRefLng = reposTargetLng;
+        anchorRefValid = true;
+        anchorDragAlert = false;
+        anchorDragStartMs = 0;
+        anchorWatchRefreshedOnDeploy = false;
+        actuators.commandDropAnchor(reposDropDepthCm);
+        c6LedForceRefresh = true;
+        printLog("[C6 ROVER] ★ Chegada ao ponto de recolocacao (Dist=%.2fm) "
+                 "-> 3) A lancar ancora (depth=%ucm)!\n",
+                 distM, reposDropDepthCm);
+        sendLoRaTelemetry();
+      } else if (currentMotorStatus == MOTOR_MOVING_TO_TARGET) {
         stationTargetLat = navTargetLat;
         stationTargetLng = navTargetLng;
         currentMotorStatus = MOTOR_HOLDING_STATION;
+        c6LedForceRefresh = true;
+        printLog("[C6 ROVER] ★ Chegada ao Destino concluida (Dist=%.2fm <= "
+                 "Raio=%.2fm) -> HOLD_STATION!\n",
+                 distM, waypointArrivalRadiusM);
       } else {
         currentMotorStatus = MOTOR_IDLE;
+        c6LedForceRefresh = true;
+        printLog("[C6 ROVER] ★ Chegada a Home/RTL concluida (Dist=%.2fm <= "
+                 "Raio=%.2fm)!\n",
+                 distM, waypointArrivalRadiusM);
       }
-      c6LedForceRefresh = true;
-      printLog("[C6 ROVER] ★ Chegada a Home/Destino concluida (Dist=%.2fm <= "
-               "Raio=%.2fm)!\n",
-               distM, waypointArrivalRadiusM);
     } else {
       double targetCourse = gps.courseTo(navTargetLat, navTargetLng);
       double headingError = targetCourse - gps.getHeading();
@@ -1309,12 +1625,14 @@ void updateAutonomousNavigation() {
       int8_t rudder =
           constrain(static_cast<int>(headingError * 1.8f), -100, 100);
       actuators.setRudder(rudder);
-      int8_t throttle = 50;
-      if (abs(headingError) > 60.0) {
-        throttle = 25;
+      // Throttle adaptativo para vencer rajadas 20-30 kt com aproximação suave
+      int8_t throttle = 72;
+      if (fabs(headingError) > 65.0) {
+        throttle = 30;
       } else if (distM <= 3.5) {
-        // Aproximação final suave nos últimos 3.5 metros
-        throttle = 28;
+        throttle = 30;
+      } else if (distM <= 10.0) {
+        throttle = 50;
       }
       actuators.setThrottle(throttle);
     }
@@ -1739,6 +2057,7 @@ void handleIncomingCommand(const char *cmdStr) {
     printLog("[C6 ROVER] Joystick fisico onboard %s\n",
              joystickEnabled ? "ATIVADO" : "DESATIVADO (ignorado)");
   } else if (strcmp(cmdStr, "CMD:MODE:MANUAL") == 0) {
+    cancelRepositionState(false);
     actuators.stopMotor();
     actuators.centerRudder();
     currentMotorStatus = MOTOR_MANUAL;
@@ -1746,6 +2065,7 @@ void handleIncomingCommand(const char *cmdStr) {
     c6LedForceRefresh = true;
     printLog("[C6 ROVER] Modo Manual ativado via Web/Lafvin\n");
   } else if (strcmp(cmdStr, "CMD:MODE:HOLD") == 0) {
+    cancelRepositionState(false);
     stationTargetLat = gps.getLatitude();
     stationTargetLng = gps.getLongitude();
     currentMotorStatus = MOTOR_HOLDING_STATION;
@@ -1756,6 +2076,7 @@ void handleIncomingCommand(const char *cmdStr) {
     long tLat7 = 0, tLng7 = 0;
     if (sscanf(cmdStr + 14, "%ld:%ld", &tLat7, &tLng7) == 2 &&
         (tLat7 != 0 || tLng7 != 0)) {
+      cancelRepositionState(true);
       navTargetLat = (double)tLat7 / 10000000.0;
       navTargetLng = (double)tLng7 / 10000000.0;
       currentMotorStatus = MOTOR_MOVING_TO_TARGET;
@@ -1764,6 +2085,7 @@ void handleIncomingCommand(const char *cmdStr) {
                navTargetLat, navTargetLng);
     }
   } else if (strcmp(cmdStr, "CMD:MODE:RTL") == 0) {
+    cancelRepositionState(true);
     if (!hasHomeSet && gps.hasHome()) {
       homeLat = gps.getHomeLatitude();
       homeLng = gps.getHomeLongitude();
@@ -1893,10 +2215,22 @@ void handleIncomingCommand(const char *cmdStr) {
       }
     }
   } else if (strcmp(cmdStr, "CMD:EMERGENCY_STOP") == 0) {
+    cancelRepositionState(true);
     actuators.emergencyStop();
     currentMotorStatus = MOTOR_IDLE;
     c6LedForceRefresh = true;
   } else if (strcmp(cmdStr, "CMD:DROP_ANCHOR") == 0) {
+    cancelRepositionState(false);
+    anchorDropDepthCm = 0;
+    anchorWatchRadiusM = computeAnchorWatchRadiusM(0);
+    anchorWatchRefreshedOnDeploy = false;
+    if (gps.hasFix()) {
+      anchorRefLat = gps.getLatitude();
+      anchorRefLng = gps.getLongitude();
+      anchorRefValid = true;
+    } else {
+      anchorRefValid = false;
+    }
     actuators.stopMotor();
     actuators.centerRudder();
     actuators.commandDropAnchor(0);
@@ -1904,14 +2238,26 @@ void handleIncomingCommand(const char *cmdStr) {
     c6LedForceRefresh = true;
   } else if (strncmp(cmdStr, "CMD:DROP_ANCHOR:", 16) == 0) {
     int dep = atoi(cmdStr + 16);
+    cancelRepositionState(false);
+    anchorDropDepthCm = dep > 0 ? (uint16_t)dep : 0;
+    anchorWatchRadiusM = computeAnchorWatchRadiusM(anchorDropDepthCm);
+    anchorWatchRefreshedOnDeploy = false;
+    if (gps.hasFix()) {
+      anchorRefLat = gps.getLatitude();
+      anchorRefLng = gps.getLongitude();
+      anchorRefValid = true;
+    } else {
+      anchorRefValid = false;
+    }
     actuators.stopMotor();
     actuators.centerRudder();
-    actuators.commandDropAnchor(dep > 0 ? (uint16_t)dep : 0);
+    actuators.commandDropAnchor(anchorDropDepthCm);
     currentMotorStatus = MOTOR_ANCHORED;
     c6LedForceRefresh = true;
   } else if (strcmp(cmdStr, "CMD:RELEASE_ANCHOR") == 0) {
     actuators.releaseRack();
   } else if (strcmp(cmdStr, "CMD:RETRACT_ANCHOR") == 0) {
+    cancelRepositionState(true);
     actuators.stopMotor();
     actuators.centerRudder();
     actuators.commandRetractAnchor();
@@ -2482,10 +2828,11 @@ void loop() {
   updateC6StatusLed(now);
   updateBleBuoyAndCheckIns(now);
 
-  // 2. Navegação autónoma (10 Hz)
+  // 2. Vigia de âncora & Navegação autónoma (10 Hz)
   static uint32_t lastNavUpdate = 0;
   if (now - lastNavUpdate >= 100) {
     lastNavUpdate = now;
+    updateAnchorDriftAndReposition(now);
     updateAutonomousNavigation();
   }
 

@@ -86,7 +86,7 @@ private:
     const auto &pendingCi = fleetManager.getPendingWatchCheckIns();
     size_t sentCiCount = pendingCi.size();
     String requestBody;
-    requestBody.reserve(sentCiCount > 0 ? 1280 : 768);
+    requestBody.reserve(sentCiCount > 0 ? 2048 : 1280);
     {
       JsonDocument doc;
       doc["station_id"] = macStr;
@@ -145,6 +145,12 @@ private:
         rObj["motor_status"] = get_motor_status_str(r.motor_status);
         rObj["anchor_status"] = get_anchor_status_str(r.anchor_status);
         rObj["anchor_depth_m"] = serialized(String(r.anchor_depth_m, 2));
+        rObj["drift_m"] = serialized(String(r.drift_m, 1));
+        rObj["drift_bearing_deg"] = serialized(String(r.drift_bearing_deg, 1));
+        rObj["watch_radius_m"] = r.watch_radius_m;
+        rObj["anchor_ref_valid"] = r.anchor_ref_valid;
+        rObj["anchor_drag_alert"] = r.anchor_drag_alert;
+        rObj["reposition_state"] = get_reposition_state_str(r.reposition_state);
         rObj["rssi"] = r.rssi;
         rObj["home_set"] = r.home_set;
         rObj["last_cmd_id"] = r.last_cmd_id;
@@ -535,6 +541,12 @@ private:
     } else if (strcmp(actionStr, "BLE_SIGNAL") == 0 ||
                strcmp(actionStr, "WATCH_PING") == 0) {
       action = ACTION_BLE_SIGNAL;
+    } else if (strcmp(actionStr, "REPOSITION_BUOY") == 0 ||
+               strcmp(actionStr, "REPOSITION") == 0) {
+      action = ACTION_REPOSITION_BUOY;
+    } else if (strcmp(actionStr, "DISMISS_DRAG") == 0 ||
+               strcmp(actionStr, "RESET_ANCHOR_REF") == 0) {
+      action = ACTION_DISMISS_DRAG;
     }
 
     if (action != ACTION_NONE) {

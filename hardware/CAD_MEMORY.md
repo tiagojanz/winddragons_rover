@@ -15,8 +15,10 @@
 
 | Subsystem | Local `.fs` File | Feature Studio (`elementId`) | Part Studio / Assembly (`elementId`) | Key Parts / Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| **Master Assembly V2** | *(assembles all V2 below)* | — | **`Assembly_Completa_V2`** (`e9bcc652eca24be2d95fd840`) | **64 instances** (incl. `Compact_Winch_V2_3D` & `07_Oring_Poco_134x2p5`), overall bbox `Ø 470.7 × 607.1 mm` (`Z = [-1.35, +605.75] mm`), zero broken `partId`s |
+| **Master Assembly V2** | *(assembles all V2 below)* | — | **`Assembly_Completa_V2`** (`e9bcc652eca24be2d95fd840`) | **64 core instances** (incl. `Compact_Winch_V2_3D` & `07_Oring_Poco_134x2p5`) + `01_Molde_Espuma_45deg_x8` (`Circular pattern 1`, `8×`, verified **0 interferences**), overall buoy bbox `Ø 470.7 × 607.1 mm` (`Z = [-1.35, +605.75] mm`) |
 | **Buoy Quadrants V2 + Quick-Release Rudder/Motor** | `hardware/buoy_quadrants/WindDragons_Buoy_Quadrants_V2.fs` | **`Buoy_Quadrants_V2_Generator`** (`fc47db4a1731f14c97d879d8`) | **`quadrantes boia V2`** (`16a8211977ddc1cb16351e4f`) | `01_Quadrante_Bateria` (`Q1` `-18°` electronics cradle + LoRa RP-SMA bulkhead boss `MC_Antena_LoRa`)..`04_Quadrante_Motor` (`Q2` has `useCompactWinchV2 = true` dovetail rail; `Q3` open battery bay), `05_Engrenagem_26T_V2`, `06_Engrenagem_52T_Servo`, `07_Camisa_Berco_Motor`, `08_Trava_Engate_Rapido`, `09_Suporte_Servo_Ajustavel`, `10_Vedante_TPU90A` + `REF_*` (`REF_Antena_LoRa_433`). |
+| **35 mm PU Foam Collar Injection Mold (`8× 45°`)** | `hardware/buoy_quadrants/foam_collar_mold/WindDragons_Foam_Collar_Mold.fs` | **`Feature Studio 1`** | **`Molde_Espuma_Boia_3D`** | `01_Molde_Espuma_45deg_x8` (`264.54 cm³`, `0%` supports flat on Side A, 2× stiffening ribs, `24×` M4 brass inserts + `24×` M4×16/20, `2× Ø 12 mm` Sika Boom P ports + `3× Ø 4 mm` vents, `MC_Molde_Centro_Boia`) + 1:1 30" vinyl cutting SVG `vinil_desmoldante_45deg_1to1.svg` (`0` interferences in `Assembly_Completa_V2`). |
+| **Motor Socket Sanding Tool Kit (`Ø 60 × 20.5 mm`)** | `hardware/buoy_quadrants/socket_sander_tool/WindDragons_Motor_Socket_Sander.fs` | — *(local FS + STL kit)* | — | `01_Bolacha_Lixa_M8.stl`, `01B_Bolacha_Lixa_M6.stl`, `01C_Bolacha_Lixa_BitHex_1_4.stl` + depth-stop rings (`02..04` `1.5/2.0/2.5 mm`) + sandpaper stencil (`05_Molde_Corte_Lixa.stl`) via `generate_socket_sander_stls.py`. |
 | **Compact Quick-Release Anchor Winch V2 (20m + MG90S)** | `hardware/compact_winch/WindDragons_Compact_Winch_V2.fs` | **`Compact_Winch_V2_Generator`** (`f3edc86d1812208c11f868b4`) | **`Compact_Winch_V2_3D`** (`64cea06cf9701ff891ce966b`) | 9 printable parts (0% supports: `01_Chassi_Guincho_V2`, `02A_Tambor_Corpo`, `02B_Engrenagem_40T`, `03_Berco_Pivot_Injora`, `03B_Espacador_Pivo`, `04_Braco_Cam_MG90S`, `05_Engrenagem_26T_Injora`, plus live-derived `06A_Chamuca_Esq` & `06B_Chamuca_Dir` from `Base plate` `34e4bc7db4efc1c7152a0196`) + `REF_INJORA_35kg`, `REF_MG90S`, `REF_Placa_Hall_V2`, `REF_Iman_Tambor` (uncheck before STL export!) |
 | **Anchor Well Lid V2 + Elevated IMU + O-Ring** | `hardware/well_lid/WindDragons_Well_Lid_V2.fs` | **`Well_Lid_V2_Generator`** (`c2720da860119f423d02f9bc`) | **`Well_Lid_V2_3D`** (`c746b0374f7fbcd94b715a2f`) | `01_Well_Lid_Base` (+35 mm riser, integrated limit-switch bracket & axial O-ring gland), `02A_Torre_Poleia_IMU_Corpo` (45° chamuça bosses & 45° captive tube socket, 0% supports), `02B_Torre_Poleia_IMU_Tubo` (captive rope-guide tube w/ 45° collar, 0% supports), `03_Poleia_Guincho` (`Ø 30 × 11.7 mm`, `Ø 4.3 mm` bore), `03B/03C_Chamuca_Poleia` (`Ø 4.2 mm` bore), `04_Tampa_IMU`, `05_Batente_Ancora`, `06_Fim_Curso_Ref`, `07_Oring_Poco_134x2p5` (uncheck ref parts before STL export!) |
 | **Upper Clamp Collar (Cinta) + Pin-Lock Lid + Carbon Mast** | `hardware/top_clamp_lid/WindDragons_Top_Clamp_Lid.fs` | **`Top_Clamp_Lid_Generator`** (`057af60048c6eaa1c98d9cb0`) | **`Top_Clamp_Lid_3D`** (`c0b6cf55b53af8a7e61d4573`) | 5 real parts: `01_Cinta_Superior_Quadrantes`, `02A_Tampa_Lock_Pinos`, `02B_Torre_Mastro_Carbono`, `03_Varao_Carbono_12mm`, `04_Vedante_Tampa_TPU` |
@@ -120,3 +122,77 @@ Origin `(0, 0, 0)` = center of buoy well at the flat outer bottom face of the bu
    - **Assembly `partId` Hygiene**: Whenever a FeatureScript update adds/removes `opBoolean` / `opPattern` operations in a Part Studio, ALWAYS verify every instance's `partId` in `Assembly_Completa_V2` against live Part Studio `parts` and delete/re-insert any changed or removed `partId` so `Assembly_Completa_V2` stays at **0 broken links**.
    - **STL Export Checklist**: Uncheck reference-only checkboxes before exporting STLs (`Show Limit Switch Mockup (06_Fim_Curso_Ref)` in `Well_Lid_V2_3D`, `Include Reference Hardware` in `quadrantes boia V2` and `GPS_Anemometer_3D`, `Include Reference Stainless Washer` in `Sand_Anchor_3D`).
    - **Local Repo Sync**: Every Onshape Feature Studio edit MUST be mirrored verbatim into its matching `.fs` file in `hardware/`.
+
+---
+
+## 4. Hydrostatics, 35 mm PU Foam Collar Buoyancy & Rough-Weather Seakeeping / Mooring Study (`20–30 kt`, `50 cm` Chop, `10 m` Depth)
+
+> All displacement, stability (`GZ`), and hydrodynamic values below are computed directly from the exact `quadrantes boia V2` + `Top_Clamp_Lid_3D` + `WindDragons_Foam_Collar_Mold` geometry in seawater (`ρ = 1025 kg/m³`), subtracting the free-flooding central anchor well (`Ø 134 × 129.5 mm` = `1.83 L`).
+
+### A. Displaced Volume & Buoyancy (`Ø 468 mm` Hull vs `+35 mm` PU Foam Collar → `Ø 538 mm`)
+
+| Configuration / Height Slice | Original Hull | With `35 mm` PU Foam Collar | Delta / Notes |
+| :--- | :---: | :---: | :--- |
+| **Open Anchor Well (subtracted, `Z = 0..129.5 mm`)** | `1.83 L` | `1.83 L` | Flooded up to `05_Batente_Ancora` |
+| **PU Foam Collar Alone (`Z = 24.0..111.8 mm`, `10×10 mm` 45° bevels)** | — | **`+4.69 L`** | **`+4.81 kg`** gross seawater lift (`+4.64 kg` net @ `35–40 kg/m³` PU) |
+| **Hull Only (without lid, `Z = 0..197.7 mm`)** | `26.29 L` (`26.95 kg`) | **`30.98 L` (`31.76 kg`)** | `+4.69 L` (`+17.8%`) |
+| **Total Watertight Buoy (`Z = 0..246.5 mm` incl. `Top_Clamp_Lid_3D`)** | `28.71 L` (`29.43 kg`) | **`33.40 L` (`34.24 kg`)** | **`+16.3%`** total displacement |
+
+#### Cumulative Submerged Volume at Key Hull Levels
+
+| Hull Elevation (`Z_world`) | Original Hull | With `35 mm` Foam Collar |
+| :--- | :---: | :---: |
+| `Z = 24.0 mm` (end of `R24` bottom fillet / foam lower lip) | `3.61 L` (`3.70 kg`) | `3.61 L` (`3.70 kg`) |
+| `Z = 85.0 mm` (top of fixed quadrant well wall) | `13.25 L` (`13.58 kg`) | `16.54 L` (`16.95 kg`) |
+| `Z = 111.8 mm` (top of cylindrical belt & foam collar) | `17.48 L` (`17.91 kg`) | `22.17 L` (`22.72 kg`) |
+| `Z = 129.5 mm` (watertight well-lid riser ceiling) | `20.16 L` (`20.66 kg`) | `24.85 L` (`25.47 kg`) |
+| `Z = 194.5 mm` (top lid skirt lower edge) | `26.13 L` (`26.79 kg`) | `30.82 L` (`31.59 kg`) |
+| `Z = 211.5 mm` (`04_Vedante_Tampa_TPU` seal plane) | `26.98 L` (`27.65 kg`) | `31.67 L` (`32.46 kg`) |
+
+### B. Static Draft, Freeboard, Immersion Stiffness (`TPC`) & Metacentric Stability (`Seawater 1025 kg/m³`, `KG = 75 mm`)
+
+| Total Buoy Mass | Original Draft / Well Margin (`85 mm`) / `GM` / Reserve | **With `35 mm` Foam: Draft / Well Margin / `A_wp` / `TPC` / `GM` / Reserve** |
+| :--- | :--- | :--- |
+| `5.0 kg` *(anchored light)* | `32.0 mm` / `+53.0 mm` / `GM = 421 mm` / `24.43 kg` | **`30.3 mm`** / `+54.7 mm` / `2069 cm²` / `2.12 kg/cm` / `GM = 734 mm` / **`29.24 kg`** |
+| `6.0 kg` *(anchored nominal)* | `38.1 mm` / `+46.9 mm` / `1.62 kg/cm` / `GM = 345 mm` / `23.43 kg` | **`35.0 mm`** / **`+50.0 mm`** / `2132 cm²` / **`2.19 kg/cm` (`+35%`)** / **`GM = 641 mm` (`+86%`)** / **`28.24 kg`** |
+| `8.0 kg` *(wet sand anchor stowed)* | `50.5 mm` / `+34.5 mm` / `GM = 251 mm` / `21.43 kg` | **`44.1 mm`** / `+40.9 mm` / `2132 cm²` / `2.19 kg/cm` / `GM = 473 mm` / **`26.24 kg`** |
+| `10.0 kg` *(heavy payload)* | `62.9 mm` / `+22.1 mm` / `GM = 197 mm` / `19.43 kg` | **`53.3 mm`** / `+31.7 mm` / `2132 cm²` / `2.19 kg/cm` / `GM = 373 mm` / **`24.24 kg`** |
+
+- At nominal `6.0 kg` anchored displacement, freeboard to the top lid skirt (`Z = 194.5 mm`) increases to **`159.5 mm`**, and the static waterline sits **`+50.0 mm`** below the fixed well rim (`Z = 85 mm`) and **`+94.5 mm`** below the sealed `Well_Lid_V2` ceiling (`Z = 129.5 mm`).
+
+### C. Large-Angle Righting Moment `GZ(θ)` (`m = 6.0 kg`, `KG = 75 mm`)
+
+| Heel Angle (`θ`) | `GZ` Orig (`mm`) | Righting Moment Orig (`N·m`) | `GZ` + Foam (`mm`) | **Righting Moment + Foam (`N·m`)** | Gain |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| `5°` | `30.1` | `1.77` | `48.4` | **`2.85`** | `+60.9%` |
+| `10°` | `59.3` | `3.49` | `86.8` | **`5.11`** | `+46.3%` |
+| `15°` | `80.8` | `4.76` | `109.8` | **`6.46`** | `+35.8%` |
+| `20°` | `92.6` | `5.45` | `120.4` | **`7.08`** | `+30.0%` |
+| `25–30°` *(Peak)* | `98.5 @ 30°` | `5.80 @ 30°` | `123.2 @ 25°` | **`7.25 @ 25°`** | **`+25.0%`** |
+| `45°` | `86.8` | `5.11` | `103.8` | **`6.11`** | `+19.6%` |
+| `60°` | `63.5` | `3.74` | `74.0` | **`4.35`** | `+16.5%` |
+
+- **Angle of Vanishing Stability (AVS @ `m = 6.0 kg`)**: `95.5°` (`KG = 60 mm` with submerged thruster ballast), `89.3°` (`KG = 75 mm`), `83.6°` (`KG = 90 mm`). Keep the 6S LiPo battery flat on the `Q3` floor (`Z = 3 mm`) and thruster pod submerged below `Q4` (`Z <= 0`) to maximize righting energy and avoid bi-stability past `~90°`.
+
+### D. Rough-Weather Behavior & Mooring Study (`20–30 kt` Wind, `50 cm` Chop, `10 m` Depth)
+
+1. **Aerodynamic Wind Load** (`Cd·A = 0.0754 m²`, `z_CE = 195 mm`, incl. exposed hull+foam, `32.7°` cone, lid, LoRa antenna, `Ø 12 mm` carbon mast, GPS + coaxial anemometer + guard cage):
+   - **`20 kt` (`10.3 m/s`)**: `F_wind = 4.9 N` (`0.50 kgf`), `M_wind = 0.88 N·m` → static heel **`~1.5°`**
+   - **`25 kt` (`12.9 m/s`)**: `F_wind = 7.6 N` (`0.78 kgf`), `M_wind = 1.37 N·m` → static heel **`~2.4°`**
+   - **`30 kt` (`15.4 m/s`)**: `F_wind = 11.0 N` (`1.12 kgf`), `M_wind = 1.97 N·m` → static heel **`~3.5°`**
+   - **`35 kt` gust (`18.0 m/s`)**: `F_wind = 15.0 N` (`1.53 kgf`), `M_wind = 2.69 N·m` → static heel **`~4.7°`** (only `37%` of `7.25 N·m` peak righting moment → **zero wind-capsize risk**).
+2. **`50 cm` Wind Chop Seakeeping (`H_s = 0.50 m`, `T_w ≈ 2.2–3.0 s`, `λ ≈ 7.5–14 m`, max slope `~9°`, orbital velocity `u_orb ≈ 0.63 m/s`)**:
+   - **Natural periods (`m = 6.0 kg` + foam)**: `T_heave ≈ 0.77 s` (`m_added ≈ 26 kg`), `T_roll ≈ 0.99 s` — both well below `T_w` → **non-resonant surface-follower** (rides crests smoothly; foam lower `10 × 10 mm` 45° bevel acts as a spray deflector).
+   - **Dynamic roll/pitch**: `±10°–15°` typical (`±18°–22°` on breaking steep crests). Coaxial anemometer (`Z = 605 mm`) sees `~2–3%` cosine attenuation and `±0.35 m/s` (`±0.7 kt`) lateral swing noise, smoothed cleanly by a `3–5 s` rolling average.
+3. **Total Horizontal Mooring Demand `F_H` (Wind + Viscous/Chop Wave Drift `~6.8 N` + Current on Hull/Thruster/Line)**:
+   - **Weak wind-driven drift (`0.35 m/s ≈ 0.7 kt`)**: `20 kt` → **`13.7 N` (`1.4 kgf`) mean / `24.4 N` (`2.5 kgf`) crest+gust peak**; `30 kt` → **`19.8 N` (`2.0 kgf`) mean / `33.2 N` (`3.4 kgf`) peak**.
+   - **Strong estuary/tidal current (`0.75 m/s ≈ 1.5 kt`)**: `20 kt` → **`20.9 N` (`2.1 kgf`) mean / `36.8 N` (`3.8 kgf`) peak**; `30 kt` → **`27.0 N` (`2.8 kgf`) mean / `45.6 N` (`4.6 kgf`) peak**.
+   - **Central fairlead `(0, 0, 0)` effect**: Zero bow-diving pitch moment; peak vertical pull `F_V = 1.0–2.1 kgf` adds only `+5..10 mm` dynamic draft (`T ≈ 40–45 mm`, still `+40–45 mm` below the `85 mm` well rim).
+4. **CRITICAL MOORING FINDING AT `10 m` DEPTH (`d_crest = 10.25 m`) — Bottleneck is Anchor Holding + Scope**:
+   - With `20 m` of `Ø 2.0 mm` line: **Scope = `2.0:1`**, line angle **`β = 30.8°`**, upward pull on anchor **`F_V = 0.60 × F_H`**, watch radius `17.3 m`.
+   - The smooth cylindrical `Sand_Anchor_3D` (`~1.0 kg` / `10 N` submerged deadweight, `μ ≈ 0.65`) holds only **`4.7 N` (`0.48 kgf`) at 2:1** and **`5.4 N` (`0.55 kgf`) at 3.5:1** — **`3×–8×` below `20–30 kt` demand and WILL DRAG**.
+   - **Recommended Mooring Upgrade for `10 m` Depth @ `20–30 kt`** *(within `Compact_Winch_V2` `~10 kg` haul capacity)*:
+     1. **Line**: Spool **`30–35 m` of `Ø 1.5 mm` Dyneema** (`3.0–3.5:1` scope, `β = 16.6°–19.5°`, halves upward anchor lift to `0.30–0.36 × F_H`, watch radius `28.3–33.5 m`).
+     2. **Anchor**: Use a **`1.0–1.5 kg` fluked/folding-grapnel steel anchor + `1.0–1.5 m` of `5–6 mm` stainless chain (`~1 kg`)** (`60–100+ N` = `6–10 kgf` holding power in sand, `> 2×` safety margin at `30 kt + 1.5 kt` current, total `~2.0–2.3 kg` submerged haul load).
+     3. **Snubber**: Fit a **`1.0–1.5 m` marine elastic bungee snubber** in parallel with a slack Dyneema safety loop to damp wave-crest snap loads.
+     4. **Foam Sealing**: Seal cured 1K `Sika Boom P` collar with epoxy + marine topcoat/PU paint to prevent UV degradation and saltwater ingress into open-cut skin pores.

@@ -207,6 +207,12 @@ struct FleetRover {
   uint8_t motor_status;
   uint8_t anchor_status;
   float anchor_depth_m; // Profundidade real atingida (medida por encoder)
+  float drift_m;        // Deriva atual face ao ponto de ancoragem / alvo
+  float drift_bearing_deg; // Direção da deriva (alvo -> rover)
+  uint8_t watch_radius_m;  // Raio de vigia da âncora (m)
+  bool anchor_ref_valid;
+  bool anchor_drag_alert;
+  uint8_t reposition_state; // RepositionState enum
   int16_t rssi;
   uint16_t last_cmd_id;
   uint32_t last_seen_ms;
@@ -704,6 +710,12 @@ public:
         r.motor_status = pkt.motor_status;
         r.anchor_status = pkt.anchor_status;
         r.anchor_depth_m = pkt.anchor_depth_cm / 100.0f;
+        r.drift_m = pkt.drift_dist_dm / 10.0f;
+        r.drift_bearing_deg = pkt.drift_bearing_deg10 / 10.0f;
+        r.watch_radius_m = pkt.watch_radius_m;
+        r.anchor_ref_valid = unpack_anchor_ref_valid(pkt.drift_flags);
+        r.anchor_drag_alert = unpack_anchor_drag_alert(pkt.drift_flags);
+        r.reposition_state = unpack_reposition_state(pkt.drift_flags);
         r.rssi = rssi;
         r.last_cmd_id = pkt.last_cmd_id;
         r.last_seen_ms = millis();
@@ -766,6 +778,12 @@ public:
       r.motor_status = pkt.motor_status;
       r.anchor_status = pkt.anchor_status;
       r.anchor_depth_m = pkt.anchor_depth_cm / 100.0f;
+      r.drift_m = pkt.drift_dist_dm / 10.0f;
+      r.drift_bearing_deg = pkt.drift_bearing_deg10 / 10.0f;
+      r.watch_radius_m = pkt.watch_radius_m;
+      r.anchor_ref_valid = unpack_anchor_ref_valid(pkt.drift_flags);
+      r.anchor_drag_alert = unpack_anchor_drag_alert(pkt.drift_flags);
+      r.reposition_state = unpack_reposition_state(pkt.drift_flags);
       r.rssi = rssi;
       r.last_cmd_id = pkt.last_cmd_id;
       r.last_seen_ms = millis();
@@ -875,12 +893,12 @@ public:
     return action == ACTION_STOP || action == ACTION_MANUAL ||
            action == ACTION_HOLD_STATION || action == ACTION_DROP_ANCHOR ||
            action == ACTION_RETRIEVE_ANCHOR || action == ACTION_NAVIGATE ||
-           action == ACTION_RTL;
+           action == ACTION_RTL || action == ACTION_REPOSITION_BUOY;
   }
 
   static bool isReliableTrackedAction(uint8_t action) {
     return isModeOrNavAction(action) || action == ACTION_SET_HOME ||
-           action == ACTION_BLE_SIGNAL;
+           action == ACTION_BLE_SIGNAL || action == ACTION_DISMISS_DRAG;
   }
 
   void cancelPendingForRover(uint8_t roverId, bool onlyModeActions = false,
@@ -1336,6 +1354,48 @@ public:
     int32_t lngDeg7 = static_cast<int32_t>(round(targetLng * 10000000.0));
     queueCommand(roverId, cmdId, ACTION_NAVIGATE, 0, 0, latDeg7, lngDeg7,
                  false);
+    return true;
+  }
+
+  bool queueSafeReposition(uint8_t roverId, uint16_t cmdId, double targetLat,
+                           double targetLng, uint16_t depthCm, bool force,
+                           SafeRoutePlan &outPlan) {
+    memset(&outPlan, 0, sizeof(outPlan));
+    FleetRover *rv = (roverId != BROADCAST_ROVER_ID) ? getRoverById(roverId)
+                                                     : nullptr;
+    double effLat = targetLat;
+    double effLng = targetLng;
+    if (effLat == 0.0 && effLng == 0.0 && rv &&
+        (rv->target_lat != 0.0 || rv->target_lng != 0.0)) {
+      effLat = rv->target_lat;
+      effLng = rv->target_lng;
+    }
+    if (rv && (effLat != 0.0 || effLng != 0.0)) {
+      rv->target_lat = effLat;
+      rv->target_lng = effLng;
+    }
+
+    if (getActiveNoGoZoneCount() > 0 && (effLat != 0.0 || effLng != 0.0)) {
+      GeoPoint toPt = {effLat, effLng};
+      bool hasRoverGps = (rv && (rv->lat != 0.0 || rv->lng != 0.0));
+      GeoPoint fromPt = hasRoverGps ? GeoPoint{rv->lat, rv->lng} : toPt;
+      NoGoNav::planSafeRoute(fromPt, toPt, _noGoZones, _noGoZoneCount, outPlan);
+      if (outPlan.target_blocked && !force) {
+        Serial.printf("[NO-GO] ★ Recolocacao Rover #%u bloqueada por '%s'!\n",
+                      roverId, outPlan.blocked_zone_name);
+        webConsole.logf("[NO-GO] Recolocacao R%u bloqueada: '%s'", roverId,
+                        outPlan.blocked_zone_name);
+        return false;
+      }
+    } else {
+      outPlan.safe = true;
+    }
+
+    clearRoverRoute(roverId);
+    int32_t latDeg7 = static_cast<int32_t>(round(effLat * 10000000.0));
+    int32_t lngDeg7 = static_cast<int32_t>(round(effLng * 10000000.0));
+    queueCommand(roverId, cmdId, ACTION_REPOSITION_BUOY, depthCm, 0, latDeg7,
+                 lngDeg7);
     return true;
   }
 

@@ -1486,9 +1486,19 @@ private:
                             : ((r.battery_pct < 50) ? UI_YELLOW : UI_GREEN);
         canvas->setTextColor(bCol);
         canvas->printf("Bat:%u%%", r.battery_pct);
-        canvas->setTextColor(UI_LIGHTGREY);
-        canvas->printf(" | %ddBm | %s", r.rssi,
-                       get_motor_status_str(r.motor_status));
+        if (r.anchor_drag_alert || r.reposition_state == REPOS_REQUESTED) {
+          canvas->setTextColor(UI_RED);
+          canvas->printf(" | GARRAR %.0fm!", r.drift_m);
+        } else if (r.reposition_state == REPOS_RETRACTING_ANCHOR ||
+                   r.reposition_state == REPOS_MOVING_TO_TARGET ||
+                   r.reposition_state == REPOS_RE_ANCHORING) {
+          canvas->setTextColor(UI_CYAN);
+          canvas->printf(" | RECOL %.0fm", r.drift_m);
+        } else {
+          canvas->setTextColor(UI_LIGHTGREY);
+          canvas->printf(" | %ddBm | %s", r.rssi,
+                         get_motor_status_str(r.motor_status));
+        }
       } else {
         canvas->printf("%.16s | OFFLINE", strlen(r.name) > 0 ? r.name : r.code);
       }
@@ -1578,7 +1588,22 @@ private:
 
     canvas->setTextColor(UI_LIGHTGREY);
     canvas->setCursor(10, cardY + 96);
-    if (r->lat != 0.0 || r->lng != 0.0) {
+    if (r->anchor_drag_alert || r->reposition_state == REPOS_REQUESTED) {
+      canvas->setTextColor(UI_RED);
+      canvas->printf("GARRAR %.0fm/%um", r->drift_m, r->watch_radius_m);
+    } else if (r->reposition_state == REPOS_RETRACTING_ANCHOR ||
+               r->reposition_state == REPOS_MOVING_TO_TARGET ||
+               r->reposition_state == REPOS_RE_ANCHORING) {
+      canvas->setTextColor(UI_CYAN);
+      canvas->printf("RECOL:%.0fm %.0fd", r->drift_m, r->drift_bearing_deg);
+    } else if (r->drift_m > 0.5f && (r->motor_status == MOTOR_ANCHORED ||
+                                     r->motor_status == MOTOR_HOLDING_STATION)) {
+      canvas->setTextColor(
+          (r->watch_radius_m > 0 && r->drift_m > r->watch_radius_m * 0.75f)
+              ? UI_YELLOW
+              : UI_GREEN);
+      canvas->printf("DRV:%.1fm/%um", r->drift_m, r->watch_radius_m);
+    } else if (r->lat != 0.0 || r->lng != 0.0) {
       canvas->printf("%.4f, %.4f", r->lat, r->lng);
     } else {
       canvas->print("GPS: Sem Fix");

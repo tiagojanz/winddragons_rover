@@ -612,6 +612,9 @@
   </button>
 </div>
 
+<!-- Alertas de Deriva / Garrar e Recolocação Ativa de Bóia -->
+<div id="baseDriftAlertsBar" style="display:none;margin:0 0 10px 0;flex-direction:column;gap:8px;"></div>
+
 <!-- ===================================================================== -->
 <!-- TAB 1: MAPA GPS INTERATIVO -->
 <!-- ===================================================================== -->
@@ -724,6 +727,22 @@
       <div class="stat-box">
         <div class="stat-label">Sinal LoRa</div>
         <div class="stat-value" id="curRssi" style="color:var(--green);">0 dBm</div>
+      </div>
+    </div>
+
+    <!-- Telemetria de Deriva & Vigia de Âncora -->
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:10px;">
+      <div class="stat-box">
+        <div class="stat-label">Deriva Atual</div>
+        <div class="stat-value" id="curDrift" style="color:var(--green);font-size:1.05rem;">0.0 m</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Direção / Raio Vigia</div>
+        <div class="stat-value" id="curDriftMeta" style="color:var(--primary);font-size:1.0rem;">--° / 18m</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Recolocação</div>
+        <div class="stat-value" id="curReposState" style="color:var(--muted);font-size:0.95rem;">Normal</div>
       </div>
     </div>
 
@@ -1187,6 +1206,8 @@ let lastNoGoRev = -1;
 let noGoZonesCache = [];
 let roverRouteLines = {};
 let roverRouteWps = {};
+let watchCircles = {};
+let lastAlertSig = '';
 
 // --- GESTÃO DE ABAS / TABS ---
 function switchMissionTab(tabId) {
@@ -2089,17 +2110,165 @@ function updateRoverTargetDisplay(rov) {
 
     if (roverMarkers[id]) {
       const currentLatLng = roverMarkers[id].getLatLng();
+      const rState = String(rov.reposition_state || 'none').toLowerCase();
+      const isDraggingAlert = !!rov.anchor_drag_alert || rState === 'requested';
+      const isRepositioning = ['retracting_anchor', 'moving_to_target', 're_anchoring'].includes(rState);
+      const lineColor = isDraggingAlert ? '#ef4444' : (isRepositioning ? '#f59e0b' : '#06b6d4');
       if (!targetLines[id]) {
         targetLines[id] = L.polyline([currentLatLng, targetLatLng], {
-          color: '#06b6d4', weight: 2, opacity: 0.8, dashArray: '6, 8'
+          color: lineColor, weight: isDraggingAlert ? 3 : 2, opacity: 0.85, dashArray: '6, 8'
         }).addTo(map);
       } else {
         targetLines[id].setLatLngs([currentLatLng, targetLatLng]);
+        targetLines[id].setStyle({ color: lineColor, weight: isDraggingAlert ? 3 : 2 });
       }
+    }
+
+    const rStateC = String(rov.reposition_state || 'none').toLowerCase();
+    const isDraggingAlertC = !!rov.anchor_drag_alert || rStateC === 'requested';
+    const isRepositioningC = ['retracting_anchor', 'moving_to_target', 're_anchoring'].includes(rStateC);
+    const isAnchoredC = rov.motor_status === 'anchored' || rov.anchor_status === 'deployed';
+    if (isAnchoredC || isDraggingAlertC || isRepositioningC) {
+      const wRad = Math.max(8, Number(rov.watch_radius_m || 18));
+      const cCol = isDraggingAlertC ? '#ef4444' : (isRepositioningC ? '#f59e0b' : '#22c55e');
+      if (!watchCircles[id]) {
+        watchCircles[id] = L.circle(targetLatLng, {
+          radius: wRad, color: cCol, weight: 1.5, dashArray: '4, 5', fillColor: cCol, fillOpacity: isDraggingAlertC ? 0.14 : 0.05, interactive: false
+        }).addTo(map);
+      } else {
+        watchCircles[id].setLatLng(targetLatLng);
+        watchCircles[id].setRadius(wRad);
+        watchCircles[id].setStyle({ color: cCol, fillColor: cCol, fillOpacity: isDraggingAlertC ? 0.14 : 0.05 });
+      }
+    } else if (watchCircles[id]) {
+      map.removeLayer(watchCircles[id]);
+      delete watchCircles[id];
     }
   } else {
     if (targetMarkers[id]) { map.removeLayer(targetMarkers[id]); delete targetMarkers[id]; }
     if (targetLines[id]) { map.removeLayer(targetLines[id]); delete targetLines[id]; }
+    if (watchCircles[id]) { map.removeLayer(watchCircles[id]); delete watchCircles[id]; }
+  }
+}
+
+function getReposLabelPt(st) {
+  const mapLbl = {
+    requested: 'Pedido de Recolocação',
+    retracting_anchor: 'A recolher âncora (motor travado)',
+    moving_to_target: 'Em trânsito para o alvo',
+    re_anchoring: 'A lançar âncora no alvo',
+    dismissed: 'Posição aceite',
+    none: 'Normal'
+  };
+  return mapLbl[st] || 'Normal';
+}
+
+function approveRepositionBase(roverId, force = false) {
+  const rov = currentRoversData.find(x => x.id === Number(roverId));
+  const code = (rov && rov.code) ? rov.code : ('ROVER-' + roverId);
+  if (!force && !confirm(`Aprovar recolocação automática de ${code}?\n\nO Rover irá: 1) Recolher a âncora com o motor parado, 2) Navegar ao ponto alvo, 3) Re-ancorar e notificar o Portal.`)) {
+    return;
+  }
+  const body = { action: 22, rover_id: Number(roverId), force: !!force };
+  if (rov && (rov.target_lat || rov.target_lng)) {
+    body.lat = rov.target_lat;
+    body.lng = rov.target_lng;
+  }
+  fetch('/api/control/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  })
+  .then(async r => ({ status: r.status, data: await r.json() }))
+  .then(({ status, data: res }) => {
+    if (status === 409 && res && res.requires_force) {
+      if (confirm((res.msg || 'Alvo em zona interdita ativa!') + ' Forçar recolocação?')) {
+        approveRepositionBase(roverId, true);
+      }
+      return;
+    }
+    showToast(res.msg || `Recolocação iniciada para ${code}`);
+    loadAllData();
+  })
+  .catch(() => showToast('⚠️ Erro ao enviar ordem de recolocação', true));
+}
+
+function dismissDragBase(roverId) {
+  fetch('/api/control/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 23, rover_id: Number(roverId) })
+  })
+  .then(r => r.json())
+  .then(res => {
+    showToast(res.msg || 'Alerta de deriva aceite como nova referência');
+    loadAllData();
+  })
+  .catch(() => showToast('⚠️ Erro ao aceitar posição', true));
+}
+
+function renderBaseDriftAlerts(rovers) {
+  const bar = document.getElementById('baseDriftAlertsBar');
+  if (!bar) return;
+  const list = Array.isArray(rovers) ? rovers : [];
+  const reqs = list.filter(r => !!r.anchor_drag_alert || r.reposition_state === 'requested');
+  const moving = list.filter(r => ['retracting_anchor', 'moving_to_target', 're_anchoring'].includes(r.reposition_state));
+
+  if (reqs.length === 0 && moving.length === 0) {
+    bar.style.display = 'none';
+    bar.innerHTML = '';
+    lastAlertSig = '';
+    return;
+  }
+
+  let html = '';
+  reqs.forEach(r => {
+    const code = r.code || ('R' + r.id);
+    const driftTxt = Number(r.drift_m || 0).toFixed(1);
+    const brgTxt = Number(r.drift_bearing_deg || 0).toFixed(0);
+    const radTxt = Number(r.watch_radius_m || 18);
+    html += `
+      <div style="background:rgba(239,68,68,0.16);border:1px solid #ef4444;border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div style="font-size:0.84rem;color:#fecaca;">
+          <strong style="color:#fca5a5;"><i class="fa-solid fa-triangle-exclamation"></i> BÓIA A GARRAR (${code})</strong>
+          <span style="margin-left:6px;">Deriva <b>${driftTxt} m</b> @ ${brgTxt}° (Raio vigia ${radTxt} m). A aguardar ordem do operador.</span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" onclick="approveRepositionBase(${r.id})" class="btn" style="background:#ef4444;color:#fff;padding:7px 11px;font-size:0.78rem;font-weight:700;">
+            <i class="fa-solid fa-arrows-to-dot"></i> Aprovar Recolocação
+          </button>
+          <button type="button" onclick="dismissDragBase(${r.id})" class="btn btn-secondary" style="padding:7px 10px;font-size:0.78rem;">
+            <i class="fa-solid fa-check"></i> Aceitar Posição
+          </button>
+        </div>
+      </div>`;
+  });
+
+  moving.forEach(r => {
+    const code = r.code || ('R' + r.id);
+    const phase = getReposLabelPt(r.reposition_state);
+    const driftTxt = Number(r.drift_m || 0).toFixed(1);
+    html += `
+      <div style="background:rgba(245,158,11,0.16);border:1px solid #f59e0b;border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div style="font-size:0.84rem;color:#fde68a;">
+          <strong style="color:#fbbf24;"><i class="fa-solid fa-triangle-exclamation"></i> BOIA EM MOVIMENTO (${code})</strong>
+          <span style="margin-left:6px;">${phase} • Distância ao alvo: <b>${driftTxt} m</b>.</span>
+        </div>
+        <button type="button" onclick="changeRover(${r.id}); sendEmergencyStop();" class="btn" style="background:#dc2626;color:#fff;padding:6px 10px;font-size:0.76rem;font-weight:700;">
+          <i class="fa-solid fa-ban"></i> Parar
+        </button>
+      </div>`;
+  });
+
+  bar.style.display = 'flex';
+  bar.innerHTML = html;
+
+  const sig = reqs.map(r => r.id + ':req').concat(moving.map(r => r.id + ':' + r.reposition_state)).join('|');
+  if (sig && sig !== lastAlertSig) {
+    lastAlertSig = sig;
+    if (reqs.length > 0) {
+      showToast(`⚠️ ${reqs[0].code || ('R' + reqs[0].id)} a garrar (${Number(reqs[0].drift_m || 0).toFixed(1)}m)!`, true);
+    }
   }
 }
 
@@ -2428,6 +2597,28 @@ function loadAllData(forceMapCenter = false) {
         document.getElementById('curAnchor').innerText = sel.anchor_status !== undefined ? sel.anchor_status : 'retracted';
         document.getElementById('curDepth').innerText = (sel.anchor_depth_m || 0).toFixed(1) + ' m';
         document.getElementById('curRssi').innerText = (sel.rssi || 0) + ' dBm';
+        const elDrift = document.getElementById('curDrift');
+        const elDriftMeta = document.getElementById('curDriftMeta');
+        const elRepos = document.getElementById('curReposState');
+        const dM = Number(sel.drift_m || 0);
+        const dBrg = Number(sel.drift_bearing_deg || 0);
+        const wRad = Number(sel.watch_radius_m || 18);
+        const rState = String(sel.reposition_state || 'none');
+        if (elDrift) {
+          elDrift.innerText = dM.toFixed(1) + ' m';
+          elDrift.style.color = (sel.anchor_drag_alert || rState === 'requested')
+            ? 'var(--red)'
+            : ((wRad > 0 && dM > wRad * 0.75) ? 'var(--yellow)' : 'var(--green)');
+        }
+        if (elDriftMeta) {
+          elDriftMeta.innerText = `${dBrg.toFixed(0)}° / Raio ${wRad}m`;
+        }
+        if (elRepos) {
+          elRepos.innerText = getReposLabelPt(rState);
+          elRepos.style.color = (rState === 'requested')
+            ? 'var(--red)'
+            : (['retracting_anchor', 'moving_to_target', 're_anchoring'].includes(rState) ? 'var(--yellow)' : 'var(--muted)');
+        }
         const cmdHomeEl = document.getElementById('cmdHomeBadge');
         if (cmdHomeEl) {
           const hmOk = !!sel.home_set;
@@ -2528,6 +2719,7 @@ function loadAllData(forceMapCenter = false) {
         `;
       });
       if (batListHtml) document.getElementById('fleetBatteryList').innerHTML = batListHtml;
+      renderBaseDriftAlerts(currentRoversData);
 
       // Marcadores do Mapa
       if (!isDragging && map) {
@@ -2564,6 +2756,12 @@ function loadAllData(forceMapCenter = false) {
           if (!activeRoverIds.has(String(k))) {
             roverRouteWps[k].forEach(m => map.removeLayer(m));
             delete roverRouteWps[k];
+          }
+        });
+        Object.keys(watchCircles).forEach(k => {
+          if (!activeRoverIds.has(String(k))) {
+            map.removeLayer(watchCircles[k]);
+            delete watchCircles[k];
           }
         });
 
