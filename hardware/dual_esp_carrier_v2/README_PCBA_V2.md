@@ -161,10 +161,10 @@ Para dispensar o Power Module externo e monitorizar **célula a célula** bateri
 
 Todos os ficheiros prontos para upload encontram-se em [`jlcpcb_pcba/`](./jlcpcb_pcba/):
 
-- **Pacote Único JLCONE / JLCDFM**: [`Dual_ESP_Carrier_V2_JLCPCB_One.zip`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_JLCPCB_One.zip) — contém na raiz os **9 Gerbers de fabrico + 2 ficheiros de furação Excellon (`PTH.drl`, `NPTH.drl`) + `BOM.csv` + `CPL.csv`**.
-- **Ficheiros individuais (Checkout Web em 2 passos)**: [`Dual_ESP_Carrier_V2_Gerber.zip`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_Gerber.zip) (Gerbers/Drill limpos), [`Dual_ESP_Carrier_V2_BOM.csv`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_BOM.csv) e [`Dual_ESP_Carrier_V2_CPL.csv`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_CPL.csv).
+- **Pacote Único JLCONE / JLCDFM**: [`Dual_ESP_Carrier_V2.2_JLCPCB_One.zip`](./jlcpcb_pcba/Dual_ESP_Carrier_V2.2_JLCPCB_One.zip) — contém na raiz os **9 Gerbers de fabrico + 2 ficheiros de furação Excellon (`PTH.drl`, `NPTH.drl`) + `BOM.csv` + `CPL.csv`**.
+- **Ficheiros individuais (Checkout Web em 2 passos)**: [`Dual_ESP_Carrier_V2.2_Gerber.zip`](./jlcpcb_pcba/Dual_ESP_Carrier_V2.2_Gerber.zip) (Gerbers/Drill limpos), [`Dual_ESP_Carrier_V2.2_BOM.csv`](./jlcpcb_pcba/Dual_ESP_Carrier_V2.2_BOM.csv), [`Dual_ESP_Carrier_V2.2_CPL.csv`](./jlcpcb_pcba/Dual_ESP_Carrier_V2.2_CPL.csv) e RFQ completo em [`Dual_ESP_Carrier_V2.2_RFQ_BOM.xlsx`](./jlcpcb_pcba/Dual_ESP_Carrier_V2.2_RFQ_BOM.xlsx).
 
-1. **Upload Gerber (ou Pacote Único)**: carregar [`Dual_ESP_Carrier_V2_JLCPCB_One.zip`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_JLCPCB_One.zip) na app **JLCONE** / **JLCDFM**, ou carregar [`Dual_ESP_Carrier_V2_Gerber.zip`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_Gerber.zip) na etapa inicial da encomenda web JLCPCB (2 camadas, `100.0 × 100.0 mm`, `1.6 mm` FR4, cor à escolha — verde ou preto mate ficam excelentes com a serigrafia branca dupla face).
+1. **Upload Gerber (ou Pacote Único)**: carregar [`Dual_ESP_Carrier_V2.2_JLCPCB_One.zip`](./jlcpcb_pcba/Dual_ESP_Carrier_V2.2_JLCPCB_One.zip) na app **JLCONE** / **JLCDFM**, ou carregar [`Dual_ESP_Carrier_V2.2_Gerber.zip`](./jlcpcb_pcba/Dual_ESP_Carrier_V2.2_Gerber.zip) na etapa inicial da encomenda web JLCPCB (2 camadas, `100.0 × 100.0 mm`, `1.6 mm` FR4, cor à escolha — verde ou preto mate ficam excelentes com a serigrafia branca dupla face).
 2. **Ativar "PCB Assembly"**:
    - **Assembly Side**: **Top Side** *(todos os **92 componentes** estão exclusivamente na layer `Top` / `F.Cu`: 90 SMD incluindo **`U_LORA` Ra-02** e **`ANEMO_SUB`** + soldadura THT de `J_USBC` e `JOY1`)*.
    - **PCBA Type**: **Economic / Standard PCBA** conforme indicado na cotação JLCPCB para os módulos `ESP32-C6-WROOM-1-N8` e `Ra-02` e soldadura THT mista de `JOY1` e das patilhas de `J_USBC`.
@@ -180,8 +180,8 @@ Todos os ficheiros prontos para upload encontram-se em [`jlcpcb_pcba/`](./jlcpcb
      - **`SW1..SW4`, `SW_C6_BOOT`, `SW_C6_RST`** (`6× SKRKAEE020`, **LCSC `C115357`**): os 4 botões frontais + 2 botões dedicados de `BOOT`/`RST` do `U_C6`.
      - **`U_HALL`** (`DRV5033FAQDBZR`, **LCSC `C2869057`**) + sub-placa **`ANEMO_SUB`** (`U_WDIR` `AS5600-ASOM` **LCSC `C79815`**, `U_WCNT` `PCF8583T` **LCSC `C163722`**, `U_WSPD` `DRV5033AJQDBZR` **LCSC `C2655041`**, `R_WPU` `10k`, `C_W1`/`C_W2` `100nF`) + todos os restantes passivos, buck e carregador.
 3. **Carregar BOM & CPL**:
-   - BOM: [`Dual_ESP_Carrier_V2_BOM.csv`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_BOM.csv) (**38 linhas agrupadas / 92 peças** com códigos **LCSC Part #**).
-   - CPL: [`Dual_ESP_Carrier_V2_CPL.csv`](./jlcpcb_pcba/Dual_ESP_Carrier_V2_CPL.csv) (**92 linhas**, correspondência 1-para-1 exata com a BOM, todas na layer `Top`).
+   - BOM: [`Dual_ESP_Carrier_V2.2_BOM.csv`](./jlcpcb_pcba/Dual_ESP_Carrier_V2.2_BOM.csv) (**38 linhas agrupadas / 92 peças** com códigos **LCSC Part #**).
+   - CPL: [`Dual_ESP_Carrier_V2.2_CPL.csv`](./jlcpcb_pcba/Dual_ESP_Carrier_V2.2_CPL.csv) (**92 linhas**, correspondência 1-para-1 exata com a BOM, todas na layer `Top`).
 4. **Conferir visualmente no JLCPCB Component Placement Viewer** antes de finalizar:
    - **`U_C6` (`C5366877`, ESP32-C6-WROOM-1-N8)**: confirmar a antena PCB voltada **para baixo (sul)** sobre a zona `ANTENNA KEEPOUT` e Pino 1 (`GND`) no canto superior direito (`180°` no CPL).
    - **`U_LORA` (`C90039`, Ai-Thinker Ra-02)**: confirmar Pino 1 (`GND`) e ficha IPEX/U.FL na zona **inferior (sul)** do módulo (`180°` no CPL), alinhados sobre os 16 pads castelados sem tocar no `C_BIN` à direita.

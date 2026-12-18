@@ -32,6 +32,8 @@ KICAD_FP_DIR = "/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints"
 KICAD_CLI = "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"
 
 PROJECT_NAME = "Dual_ESP_Carrier_V2"
+BOARD_REV = "V2.2"
+PCBA_PREFIX = f"Dual_ESP_Carrier_{BOARD_REV}"
 PCB_PATH = os.path.join(BASE_DIR, f"{PROJECT_NAME}.kicad_pcb")
 PRO_PATH = os.path.join(BASE_DIR, f"{PROJECT_NAME}.kicad_pro")
 PRL_PATH = os.path.join(BASE_DIR, f"{PROJECT_NAME}.kicad_prl")
@@ -3811,7 +3813,7 @@ def export_manufacturing_and_renders():
         "--output", GERBER_DIR + "/", PCB_PATH,
     ], check=True, env=render_env)
 
-    zip_path = os.path.join(PCBA_DIR, f"{PROJECT_NAME}_Gerber.zip")
+    zip_path = os.path.join(PCBA_DIR, f"{PCBA_PREFIX}_Gerber.zip")
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for fn in sorted(os.listdir(GERBER_DIR)):
             zf.write(os.path.join(GERBER_DIR, fn), arcname=fn)
@@ -3852,7 +3854,7 @@ def export_manufacturing_and_renders():
                 })
         os.remove(pos_file)
 
-    cpl_path = os.path.join(PCBA_DIR, f"{PROJECT_NAME}_CPL.csv")
+    cpl_path = os.path.join(PCBA_DIR, f"{PCBA_PREFIX}_CPL.csv")
     with open(cpl_path, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=["Designator", "Mid X", "Mid Y", "Layer", "Rotation"])
         writer.writeheader()
@@ -3873,7 +3875,7 @@ def export_manufacturing_and_renders():
         key = (val, fp_name, lcsc)
         grouped.setdefault(key, []).append(ref)
 
-    bom_path = os.path.join(PCBA_DIR, f"{PROJECT_NAME}_BOM.csv")
+    bom_path = os.path.join(PCBA_DIR, f"{PCBA_PREFIX}_BOM.csv")
     with open(bom_path, "w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["Comment", "Designator", "Footprint", "LCSC Part #"])
@@ -3882,7 +3884,7 @@ def export_manufacturing_and_renders():
     print(f"Exported BOM ({len(bom_refs)} parts in {len(grouped)} lines): {bom_path}")
 
     # Unified single archive for JLCONE / JLCDFM containing clean Gerbers + Drills + BOM.csv + CPL.csv at root
-    one_zip_path = os.path.join(PCBA_DIR, f"{PROJECT_NAME}_JLCPCB_One.zip")
+    one_zip_path = os.path.join(PCBA_DIR, f"{PCBA_PREFIX}_JLCPCB_One.zip")
     with zipfile.ZipFile(one_zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for fn in sorted(os.listdir(GERBER_DIR)):
             zf.write(os.path.join(GERBER_DIR, fn), arcname=fn)

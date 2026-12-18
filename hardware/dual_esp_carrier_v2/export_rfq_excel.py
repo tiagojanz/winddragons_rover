@@ -7,7 +7,7 @@ Zero external dependencies (pure Python 3 stdlib OOXML generator). Combines:
                             (Waveshare ESP32-C6-LCD-1.47, Quectel LC29H, GY-BNO055), RF pigtail/antenna,
                             and mating cable harnesses.
   2. PCBA_Top_BOM           - All 38 grouped lines / 92 Top-Side PCBA components parsed directly from
-                            jlcpcb_pcba/Dual_ESP_Carrier_V2_BOM.csv (with LCSC Part #s).
+                            jlcpcb_pcba/Dual_ESP_Carrier_V2.2_BOM.csv (with LCSC Part #s).
   3. Complete_RFQ_BOM       - Master consolidated RFQ table with editable Unit Price column and live formulas.
   4. Technical_Notes_RFQ    - PCB fabrication, assembly side, and mechanical/inspection notes for suppliers.
 """
@@ -24,8 +24,10 @@ from typing import Any
 from xml.sax.saxutils import escape
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-BOM_CSV_PATH = os.path.join(BASE_DIR, "jlcpcb_pcba", "Dual_ESP_Carrier_V2_BOM.csv")
-XLSX_OUT_PATH = os.path.join(BASE_DIR, "jlcpcb_pcba", "Dual_ESP_Carrier_V2_RFQ_BOM.xlsx")
+BOARD_REV = "V2.2"
+PCBA_PREFIX = f"Dual_ESP_Carrier_{BOARD_REV}"
+BOM_CSV_PATH = os.path.join(BASE_DIR, "jlcpcb_pcba", f"{PCBA_PREFIX}_BOM.csv")
+XLSX_OUT_PATH = os.path.join(BASE_DIR, "jlcpcb_pcba", f"{PCBA_PREFIX}_RFQ_BOM.xlsx")
 
 
 @dataclass
@@ -944,7 +946,7 @@ def _build_notes_sheet(pcba_bom: list[dict[str, Any]]) -> dict[str, Any]:
         ("Plug-in External Modules (Socket / Cable)", "1) Waveshare ESP32-C6-LCD-1.47 -> plugs into J1/J2 (Top).\n2) Quectel LC29H GNSS (7-pin, Rover) -> plugs into J6 (Bottom).\n3) GY-BNO055 IMU -> connects via 4-pin cable to J_IMU (keep PS0/PS1 jumpers open).\n4) LoRa 433 MHz RF Chain (always connect antenna BEFORE powering U_LORA Ra-02; RP-SMA is intentional to prevent swapping with GPS SMA):\n   a) Internal box pigtail: IPEX1 (U.FL) -> RP-SMA Female bulkhead (center pin) mounted in C.A.T.A.P.U.L.T. box LORA 433 hole.\n   b) Box-to-hull jumper (Rover): RG316 ~200mm RP-SMA Male (90 deg preferred or straight, center hole) -> RP-SMA Female bulkhead (center pin, w/ O-ring) mounted in buoy hull Q1 antenna boss.\n   c) Antenna: 433 MHz STRAIGHT FIXED (~173mm, no hinge) RP-SMA Male (center hole) screwed onto hull bulkhead (or directly onto box on Base)."),
         ("Critical Polarity / Orientation Inspection", "• U_C6 (ESP32-C6-WROOM-1-N8): PCB antenna facing south (over ANTENNA KEEPOUT zone), Pin 1 at 180 deg.\n• U_LORA (Ra-02): U.FL connector facing south (180 deg), pads aligned clear of C_BIN.\n• JOY1 (Alps RKJXV122400R): verify potentiometer/switch pin orientation per Dual_ESP_Carrier_V2_3d_top.png.\n• J_USBC: receptacle protrudes 1.40 mm past right board edge.\n• J_SW_EXT (S2B-XH-A): right-angle external hull power switch port on right edge (onboard SW_PWR removed in V2.2).\n• D_CHG: active-low sink on IP2326 LED pin (cathode toward R_LED1); verify cathode mark on D_CHG & D_WS_5V."),
         ("Anemometer Sub-Board (ANEMO_SUB) - Optional Coaxial", f"Includes {sum(it['qty'] for it in pcba_bom if 'Anemometer' in it['subsys'])} Top-SMT components (U_WDIR AS5600-ASOM, U_WSPD DRV5033AJQDBZR, U_WCNT PCF8583T, R_WPU 10k, 2x 100nF). Bottom side completely flat."),
-        ("Files Included in Package", "• Gerbers + Excellon Drill (PTH/NPTH) + BOM.csv + CPL.csv in Dual_ESP_Carrier_V2_JLCPCB_One.zip\n• Complete RFQ Excel in Dual_ESP_Carrier_V2_RFQ_BOM.xlsx"),
+        ("Files Included in Package", f"• Gerbers + Excellon Drill (PTH/NPTH): {PCBA_PREFIX}_Gerber.zip\n• PCBA BOM & Pick-and-Place (CPL): {PCBA_PREFIX}_BOM.csv, {PCBA_PREFIX}_CPL.csv\n• Complete RFQ Excel: {PCBA_PREFIX}_RFQ_BOM.xlsx"),
     ]
 
     pcba_sum_row = len(pcba_bom) + 2
