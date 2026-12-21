@@ -11,5 +11,9 @@ Este repositório (`rover`) faz parte de um ecossistema integrado de 3 projetos 
 - **Garmin ↔ Site**: `GET /wind/api/1.0/quiver`, `GET /wind/api/1.0/garmin/version` e ingestão `.FIT` via Garmin Cloud Webhooks (`/api/garmin/*`, Developer Fields `0..7`).
 - **Apple Watch ↔ Site**: `POST /api/watch/login`, `GET /wind/api/1.0/quiver` e `POST /wind/api/1.0/activities/upload` (`.gpx`).
 
+## Acesso SSH ao Servidor
+- Sempre que for necessário aceder ao servidor de produção WindDragons (`winddragons.app`), usar o alias SSH **`ssh windragons_server`** (configurado sem password em `~/.ssh/config`).
+- Nunca guardar IPs, portas ou passwords no repositório; operar apenas sobre o processo/serviço `winddragons` (ex.: `pm2 restart winddragons`), nunca interferir com serviços `nexum`.
+
 > [!NOTE]
 > Para a arquitetura completa, diagramas, tabelas MySQL, pinouts, protocolos e contratos de API entre os 3 projetos, lê `/Users/tiagotorredovale/Documents/projectos/winddragon/WINDDRAGONS_ECOSYSTEM_MEMORY.md`.
