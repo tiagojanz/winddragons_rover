@@ -44,6 +44,8 @@ export const ANT_BORE_BOUNDS   = { (millimeter) : [6.2, 6.5, 7.0] } as LengthBou
 export const BULKHEAD_T_BOUNDS = { (millimeter) : [3.0, 4.0, 5.0] } as LengthBoundSpec;
 export const SEAM_BAND_BOUNDS  = { (millimeter) : [22.0, 28.0, 36.0] } as LengthBoundSpec;
 export const SEAM_CLR_BOUNDS   = { (millimeter) : [0.10, 0.20, 0.40] } as LengthBoundSpec;
+export const EYELET_BORE_BOUNDS = { (millimeter) : [6.5, 8.0, 10.0] } as LengthBoundSpec;
+export const EYELET_WALL_BOUNDS = { (millimeter) : [3.5, 5.0, 7.0] } as LengthBoundSpec;
 
 export enum AntennaMountQuad
 {
@@ -127,6 +129,12 @@ export const windDragonsBuoyQuadrantsV2 = defineFeature(function(context is Cont
 
         annotation { "Name" : "Add Male/Female Seam Tongue-and-Groove", "Default" : true }
         definition.addSeamInterlock is boolean;
+
+        annotation { "Name" : "Upper Eyelet Bore Dia (8mm for 6mm rope)" }
+        isLength(definition.eyeletBoreDia, EYELET_BORE_BOUNDS);
+
+        annotation { "Name" : "Upper Eyelet Wall Thickness" }
+        isLength(definition.eyeletWall, EYELET_WALL_BOUNDS);
     }
     {
         const zAxis = line(vector(0, 0, 0) * millimeter, vector(0, 0, 1));
@@ -270,7 +278,8 @@ export const windDragonsBuoyQuadrantsV2 = defineFeature(function(context is Cont
             var qBatUpg = upgradeQuadrantWellAndCollar(context, id + "upgQ1", qBateria, 1, 1, 6.399 * degree,
                 wellRIn, wellROut, zWellTop, zCollarTop,
                 definition.bulkheadThick, definition.seamBandWidth, definition.seamJointClr,
-                definition.addAntiWarpRib, definition.addSeamInterlock);
+                definition.addAntiWarpRib, definition.addSeamInterlock,
+                definition.eyeletBoreDia, definition.eyeletWall);
             var qBatOut = buildElectronicsQuadrant(context, id + "placa", qBatUpg, definition.caseClear);
             if (definition.antennaQuad == AntennaMountQuad.Q1_ELECTRONICS)
             {
@@ -282,14 +291,16 @@ export const windDragonsBuoyQuadrantsV2 = defineFeature(function(context is Cont
             var qAncUpg = upgradeQuadrantWellAndCollar(context, id + "upgQ2", qAncoraBase, 1, -1, -83.601 * degree,
                 wellRIn, wellROut, zWellTop, zCollarTop,
                 definition.bulkheadThick, definition.seamBandWidth, definition.seamJointClr,
-                definition.addAntiWarpRib, definition.addSeamInterlock);
+                definition.addAntiWarpRib, definition.addSeamInterlock,
+                definition.eyeletBoreDia, definition.eyeletWall);
             var qAncOut = buildAnchorWinchQuadrant(context, id + "winchPed", qAncUpg, wellROut, definition.useCompactWinchV2);
             nameAndColor(context, qAncOut, "02_Quadrante_Ancora", color(0.88, 0.45, 0.08));
 
             var qPlacaOut = upgradeQuadrantWellAndCollar(context, id + "upgQ3", qPlaca, -1, 1, 96.399 * degree,
                 wellRIn, wellROut, zWellTop, zCollarTop,
                 definition.bulkheadThick, definition.seamBandWidth, definition.seamJointClr,
-                definition.addAntiWarpRib, definition.addSeamInterlock);
+                definition.addAntiWarpRib, definition.addSeamInterlock,
+                definition.eyeletBoreDia, definition.eyeletWall);
             if (definition.antennaQuad == AntennaMountQuad.Q3_ORANGE)
             {
                 qPlacaOut = addLoraAntennaBoss(context, id + "antBossQ3", qPlacaOut,
@@ -300,7 +311,8 @@ export const windDragonsBuoyQuadrantsV2 = defineFeature(function(context is Cont
             var qMotUpg = upgradeQuadrantWellAndCollar(context, id + "upgQ4", qMotorBase, -1, -1, -173.601 * degree,
                 wellRIn, wellROut, zWellTop, zCollarTop,
                 definition.bulkheadThick, definition.seamBandWidth, definition.seamJointClr,
-                definition.addAntiWarpRib, definition.addSeamInterlock);
+                definition.addAntiWarpRib, definition.addSeamInterlock,
+                definition.eyeletBoreDia, definition.eyeletWall);
             qMotorOut = buildMotorQuadrant(context, id + "motor", qMotUpg,
                 xs, ys, servoFrame, definition.pipeBoreDia, pipeOD, spigotOD, zShoulder, zSpigotTop);
             nameAndColor(context, qMotorOut, "04_Quadrante_Motor", color(0.45, 0.58, 0.72));
@@ -747,7 +759,8 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
                                       zWellTop is ValueWithUnits, zCollarTop is ValueWithUnits,
                                       tWall is ValueWithUnits, bandW is ValueWithUnits,
                                       jointClr is ValueWithUnits,
-                                      addAntiWarpRib is boolean, addSeamInterlock is boolean) returns Query
+                                      addAntiWarpRib is boolean, addSeamInterlock is boolean,
+                                      eyeletBoreDia is ValueWithUnits, eyeletWall is ValueWithUnits) returns Query
 {
     const zAxis   = line(vector(0, 0, 0) * millimeter, vector(0, 0, 1));
     const xzPlane = plane(vector(0, 0, 0) * millimeter, vector(0, -1, 0), vector(1, 0, 0));
@@ -817,6 +830,30 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
     // Thicken original asymmetric bulkheads inward to symmetric tWall (preserves seam mating planes X=0, Y=0)
     qCut = thickenBulkheadFace(context, id + "thkY", qCut, vector(0, ySign, 0), tYOrig, tWall - tYOrig);
     qCut = thickenBulkheadFace(context, id + "thkX", qCut, vector(xSign, 0, 0), tXOrig, tWall - tXOrig);
+
+    // 1B. Remove the old tiny Ø4.0 / Ø9.65 mm upper seam eyelets above outer cone (+0.05 mm offset avoids coplanar cone cut)
+    const zEyeCutLo = 151.0 * millimeter;
+    const zEyeCutHi = 167.0 * millimeter;
+    const rEyeCutLo = (227.1048 - slopeRate * (151.0 - 124.4276)) * millimeter;
+    const rEyeCutHi = (227.1048 - slopeRate * (167.0 - 124.4276)) * millimeter;
+    var skCutOldEye = newSketchOnPlane(context, id + "skCutOldEye", { "sketchPlane" : xzPlane });
+    skPolyline(skCutOldEye, "oe", {
+        "points" : [
+            vector(rEyeCutLo +  0.05 * millimeter, zEyeCutLo),
+            vector(rEyeCutLo + 22.00 * millimeter, zEyeCutLo),
+            vector(rEyeCutHi + 22.00 * millimeter, zEyeCutHi),
+            vector(rEyeCutHi +  0.05 * millimeter, zEyeCutHi),
+            vector(rEyeCutLo +  0.05 * millimeter, zEyeCutLo)
+        ]
+    });
+    skSolve(skCutOldEye);
+    opRevolve(context, id + "revCutOldEye", {
+        "entities" : qSketchRegion(id + "skCutOldEye"),
+        "axis" : zAxis,
+        "angleForward" : 360 * degree
+    });
+    opDeleteBodies(context, id + "delSkCutOldEye", { "entities" : qCreatedBy(id + "skCutOldEye", EntityType.BODY) });
+    qCut = doSubtract(context, id + "subOldEyelets", qCut, [qCreatedBy(id + "revCutOldEye", EntityType.BODY)]);
 
     // 2. Build 90-deg quadrant sector of new well tube (R = wellRIn..wellROut, Z = 0..zWellTop)
     fCylinder(context, id + "wOut", {
@@ -1031,6 +1068,84 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
         }
     }
 
+    // 4B. Upgraded symmetric upper seam eyelets (sized for 6 mm rope, default Ø8.0 bore / 5.0 wall -> Ø18.0 OD, 0% supports)
+    const nOutR   = 0.540320;
+    const nOutZ   = 0.841459;
+    const cOut    = 227.1048 + slopeRate * 124.4276; // 420.8820
+    const rBase   = 177.25;
+    const zBase   = 124.4276 + (227.1048 - rBase) / slopeRate; // 156.4408
+    const rBore   = eyeletBoreDia / 2;
+    const rOuter  = rBore + eyeletWall;
+    const hCenter = (rBore / millimeter) + 4.0;
+    const rEyeC   = (rBase + hCenter * nOutR) * millimeter; // 181.573 mm
+    const zEyeC   = (zBase + hCenter * nOutZ) * millimeter; // 163.172 mm
+
+    const cos15     = 0.965926;
+    const sin15     = 0.258819;
+    const pTanLowR  = (rEyeC / millimeter) + (rOuter / millimeter) * cos15;
+    const pTanLowZ  = (zEyeC / millimeter) - (rOuter / millimeter) * sin15;
+    const sLow      = (pTanLowR + slopeRate * pTanLowZ - cOut) / (sin15 + slopeRate * cos15);
+    const pConeLowR = pTanLowR - sLow * sin15;
+    const pConeLowZ = pTanLowZ - sLow * cos15;
+    const pRootLow  = vector(pConeLowR - 2.0 * nOutR, pConeLowZ - 2.0 * nOutZ) * millimeter;
+
+    const invSq2   = 0.707107;
+    const pTanUpR  = (rEyeC / millimeter) - (rOuter / millimeter) * invSq2;
+    const pTanUpZ  = (zEyeC / millimeter) + (rOuter / millimeter) * invSq2;
+    const sUp      = (pTanUpR + slopeRate * pTanUpZ - cOut) / (invSq2 * (1.0 + slopeRate));
+    const pConeUpR = pTanUpR - sUp * invSq2;
+    const pConeUpZ = pTanUpZ - sUp * invSq2;
+    const pRootUp  = vector(pConeUpR - 2.0 * nOutR, pConeUpZ - 2.0 * nOutZ) * millimeter;
+
+    const eyePts = [
+        pRootLow,
+        vector(pTanLowR, pTanLowZ) * millimeter,
+        vector(rEyeC, zEyeC),
+        vector(pTanUpR, pTanUpZ) * millimeter,
+        pRootUp,
+        pRootLow
+    ];
+
+    // Y-seam half-eyelet (Y in [yStart, yStart + tWall])
+    const plEyeY = plane(vector(0 * millimeter, yStart, 0 * millimeter), vector(0, -xSign, 0), vector(xSign, 0, 0));
+    var skEyeY = newSketchOnPlane(context, id + "skEyeY", { "sketchPlane" : plEyeY });
+    skPolyline(skEyeY, "ey", { "points" : eyePts });
+    skSolve(skEyeY);
+    opExtrude(context, id + "extEyeY", {
+        "entities" : qSketchRegion(id + "skEyeY"),
+        "direction" : vector(0, 1, 0),
+        "endBound" : BoundingType.BLIND,
+        "endDepth" : tWall
+    });
+    opDeleteBodies(context, id + "delSkEyeY", { "entities" : qCreatedBy(id + "skEyeY", EntityType.BODY) });
+    fCylinder(context, id + "tipEyeY", {
+        "bottomCenter" : vector(xSign * rEyeC, yStart,         zEyeC),
+        "topCenter"    : vector(xSign * rEyeC, yStart + tWall, zEyeC),
+        "radius"       : rOuter
+    });
+    addList = append(addList, qCreatedBy(id + "extEyeY", EntityType.BODY));
+    addList = append(addList, qCreatedBy(id + "tipEyeY", EntityType.BODY));
+
+    // X-seam half-eyelet (X in [xStart, xStart + tWall])
+    const plEyeX = plane(vector(xStart, 0 * millimeter, 0 * millimeter), vector(ySign, 0, 0), vector(0, ySign, 0));
+    var skEyeX = newSketchOnPlane(context, id + "skEyeX", { "sketchPlane" : plEyeX });
+    skPolyline(skEyeX, "ex", { "points" : eyePts });
+    skSolve(skEyeX);
+    opExtrude(context, id + "extEyeX", {
+        "entities" : qSketchRegion(id + "skEyeX"),
+        "direction" : vector(1, 0, 0),
+        "endBound" : BoundingType.BLIND,
+        "endDepth" : tWall
+    });
+    opDeleteBodies(context, id + "delSkEyeX", { "entities" : qCreatedBy(id + "skEyeX", EntityType.BODY) });
+    fCylinder(context, id + "tipEyeX", {
+        "bottomCenter" : vector(xStart,         ySign * rEyeC, zEyeC),
+        "topCenter"    : vector(xStart + tWall, ySign * rEyeC, zEyeC),
+        "radius"       : rOuter
+    });
+    addList = append(addList, qCreatedBy(id + "extEyeX", EntityType.BODY));
+    addList = append(addList, qCreatedBy(id + "tipEyeX", EntityType.BODY));
+
     var merged = doUnion(context, id + "upgU", addList);
 
     // 5. Drill clean Ø 3.0 mm M3 mounting bore (25 mm deep) in the new boss + clear well bore
@@ -1157,6 +1272,36 @@ function upgradeQuadrantWellAndCollar(context is Context, id is Id, qBody is Que
             finalCuts = append(finalCuts, qCreatedBy(id + ("newM4X" ~ i), EntityType.BODY));
         }
     }
+
+    // 5B. Drill enlarged upper seam eyelet through-bores + 0.8 mm 45-deg outer rope-entry chamfers (mating planes stay flat)
+    const yOuter = ySign * tWall;
+    const xOuter = xSign * tWall;
+    fCylinder(context, id + "eyeBoreY", {
+        "bottomCenter" : vector(xSign * rEyeC, yStart - 1.5 * millimeter,         zEyeC),
+        "topCenter"    : vector(xSign * rEyeC, yStart + tWall + 1.5 * millimeter, zEyeC),
+        "radius"       : rBore
+    });
+    fCone(context, id + "eyeChY", {
+        "bottomCenter" : vector(xSign * rEyeC, yOuter + ySign * 0.1 * millimeter, zEyeC),
+        "topCenter"    : vector(xSign * rEyeC, yOuter - ySign * 0.8 * millimeter, zEyeC),
+        "bottomRadius" : rBore + 0.9 * millimeter,
+        "topRadius"    : rBore
+    });
+    fCylinder(context, id + "eyeBoreX", {
+        "bottomCenter" : vector(xStart - 1.5 * millimeter,         ySign * rEyeC, zEyeC),
+        "topCenter"    : vector(xStart + tWall + 1.5 * millimeter, ySign * rEyeC, zEyeC),
+        "radius"       : rBore
+    });
+    fCone(context, id + "eyeChX", {
+        "bottomCenter" : vector(xOuter + xSign * 0.1 * millimeter, ySign * rEyeC, zEyeC),
+        "topCenter"    : vector(xOuter - xSign * 0.8 * millimeter, ySign * rEyeC, zEyeC),
+        "bottomRadius" : rBore + 0.9 * millimeter,
+        "topRadius"    : rBore
+    });
+    finalCuts = append(finalCuts, qCreatedBy(id + "eyeBoreY", EntityType.BODY));
+    finalCuts = append(finalCuts, qCreatedBy(id + "eyeChY", EntityType.BODY));
+    finalCuts = append(finalCuts, qCreatedBy(id + "eyeBoreX", EntityType.BODY));
+    finalCuts = append(finalCuts, qCreatedBy(id + "eyeChX", EntityType.BODY));
 
     return doSubtract(context, id + "upgFinal", merged, finalCuts);
 }
